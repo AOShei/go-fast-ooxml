@@ -283,6 +283,9 @@ func TestTextInheritance(t *testing.T) {
 // Reading text allocates the text of each paragraph, once, and nothing
 // for each run beyond the spans that mark something.
 func TestTextAllocations(t *testing.T) {
+	if blocktextCheck {
+		t.Skip("blocktext checks AppendClean's text, which allocates")
+	}
 	pal := palette()
 	var body strings.Builder
 	body.WriteString(`<p:txBody xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="` + nsDraw + `"><a:bodyPr/><a:lstStyle/>`)

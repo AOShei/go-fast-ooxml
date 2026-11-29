@@ -7,6 +7,21 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- The text of DrawingML paragraphs (slides, notes, comments, slide
+  tables, text boxes in sheets) is built by core's `blocktext`, as in
+  the other go-fast libraries, by its rules:
+  - Spaces just before a line break (`a:br`) are dropped.
+  - A span covers no white space at its ends, and a span over white
+    space only is dropped.
+  - Two spans that say the same (style, link, display reasons) with
+    only white space between them, line breaks included, are one.
+
+  In the Common Crawl batch, 20 of 1,980 files change in their text,
+  all by the first rule, and 46 with spans; `testdata/corpus` is
+  unchanged.
+
 ### Fixed
 
 - Ruby (`w:ruby`, a pronunciation guide set above text, as in

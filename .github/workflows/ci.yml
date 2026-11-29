@@ -58,6 +58,13 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: go test -short -tags xmlscanpoison ./...
 
+      # Text handed to blocktext's AppendClean must be clean already
+      # (cleaned once, by clean.Append). With the blocktextcheck tag core
+      # checks every such piece and panics on one that is not.
+      - name: Test, clean text checked
+        if: matrix.os == 'ubuntu-latest'
+        run: go test -short -tags blocktextcheck ./...
+
       # The allocation budgets are not measured under the race detector.
       - name: Allocation budgets
         run: go test -run 'TestAllocationBudgets' -v .
