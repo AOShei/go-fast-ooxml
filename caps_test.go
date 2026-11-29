@@ -341,3 +341,22 @@ func TestCutsKeepCharacters(t *testing.T) {
 		t.Error("a character cut in two is U+FFFD")
 	}
 }
+
+// An Office 2003 custom property is named by its element. A name of up
+// to 4,096 bytes is kept whole, though the scanner keeps only 1,024 bytes
+// of a name to match the end tag; a longer one is cut at 4,096 bytes and
+// the cut is reported.
+func TestOffice2003CustomNamesKeptTo4KiB(t *testing.T) {
+	long, longer := strings.Repeat("k", 2000), strings.Repeat("m", 5000)
+	ss := ssBook(`<CustomDocumentProperties xmlns="urn:schemas-microsoft-com:office:office">` +
+		`<` + long + `>a</` + long + `><` + longer + `>b</` + longer + `></CustomDocumentProperties>` +
+		`<Worksheet ss:Name="S"><Table><Row><Cell><Data ss:Type="String">cell</Data></Cell></Row></Table></Worksheet>`)
+	doc := capsExtract(t, ss)
+	saysOnce(t, doc, -1, "custom property names longer than 4096 bytes were cut there", "(1 name, 904 bytes left out)")
+	if got := doc.Metadata.Extra["custom."+long]; got != "a" {
+		t.Errorf("a name of 2,000 bytes: property %q", got)
+	}
+	if got := doc.Metadata.Extra["custom."+longer[:4096]]; got != "b" {
+		t.Errorf("a name of 5,000 bytes: property %q", got)
+	}
+}

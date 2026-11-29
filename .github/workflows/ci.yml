@@ -72,7 +72,7 @@ jobs:
         run: |
           fuzz() {
             for attempt in 1 2; do
-              if out=$(go test -run '^$' -fuzz "^$1\$" -fuzztime "$2" "$3" 2>&1); then
+              if out=$(go test -run '^$' -fuzz "^$1\$" -fuzztime "$2" -fuzzminimizetime 0s "$3" 2>&1); then
                 echo "$out" | tail -n 2
                 return 0
               fi
@@ -98,6 +98,18 @@ jobs:
           fuzz FuzzWordML 30s .
           fuzz FuzzFromR1C1 20s ./internal/formula
           fuzz FuzzEncryptionInfo 20s ./internal/crypt
+
+      # A failing input is written to testdata/fuzz on the runner, which
+      # is gone when the job ends: print it, so that it can be added as
+      # a seed. It is not minimized (-fuzzminimizetime 0s): minimizing a
+      # whole document can take longer than the run.
+      - name: Show failing fuzz inputs
+        if: failure() && matrix.os == 'ubuntu-latest'
+        run: |
+          git status --porcelain -uall | awk '/testdata\/fuzz/ {print $2}' | while read -r f; do
+            echo "== $f"
+            cat "$f"
+          done
 
   dependencies:
     # The series rule: the standard library and go-fast modules only.

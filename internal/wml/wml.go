@@ -398,7 +398,7 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 	})
 	if off {
 		for i := range out {
-			hideWhole(&out[i], gofastcore.DisplayHidden)
+			out[i].SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 	}
 	return out
@@ -435,10 +435,7 @@ func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Disp
 			if whole := b.DisplayWhole(); whole != 0 {
 				spans = append(spans, gofastcore.Span{Start: at, End: at + len(text), Display: whole})
 			}
-			for _, sp := range cells {
-				sp.Start, sp.End = sp.Start+at, sp.End+at
-				spans = append(spans, sp)
-			}
+			spans = gofastcore.AppendSpansShifted(spans, cells, at)
 			continue
 		}
 		// A label written in front of the text shifts its spans.
@@ -446,10 +443,7 @@ func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Disp
 		if whole := b.DisplayWhole(); whole != 0 {
 			spans = append(spans, gofastcore.Span{Start: shift, End: at + len(text), Display: whole})
 		}
-		for _, sp := range b.Spans {
-			sp.Start, sp.End = sp.Start+shift, sp.End+shift
-			spans = append(spans, sp)
-		}
+		spans = gofastcore.AppendSpansShifted(spans, b.Spans, shift)
 	}
 	text := sb.String()
 	settled, hidden := settle(spans, 0, len(text), []byte(text))
@@ -491,14 +485,7 @@ func tableText(t *gofastcore.Table) (string, []gofastcore.Span) {
 	full := tb.String()
 	lead := len(full) - len(strings.TrimLeftFunc(full, unicode.IsSpace))
 	text := strings.TrimSpace(full)
-	kept := spans[:0]
-	for _, sp := range spans {
-		sp.Start, sp.End = max(sp.Start-lead, 0), min(sp.End-lead, len(text))
-		if sp.Start < sp.End {
-			kept = append(kept, sp)
-		}
-	}
-	return text, kept
+	return text, gofastcore.AppendSpansIn(spans[:0], spans, lead, lead+len(text), text)
 }
 
 // flatten gives the text of blocks as it is written into a table cell, a

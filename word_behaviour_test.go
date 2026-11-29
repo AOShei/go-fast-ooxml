@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"io"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -598,6 +599,68 @@ func TestWordRuby(t *testing.T) {
 	// The base text, then its pronunciation guide in full-width
 	// parentheses: both are kept.
 	expectBlocks(t, doc, "paragraph \"In \u6771\u4eac\uff08\u3068\u3046\u304d\u3087\u3046\uff09 today.\"")
+}
+
+// The guide's formatting is said of the guide, where it is written after
+// the base, not of the base text that took its place.
+func TestWordRubySpans(t *testing.T) {
+	const guide, base = "\u3068\u3046", "\u6771\u4eac"
+	ruby := func(rt string) string {
+		return `<w:ruby><w:rubyPr/><w:rt>` + run(rt+text(guide)) + `</w:rt><w:rubyBase>` + run(text(base)) + `</w:rubyBase></w:ruby>`
+	}
+	for _, c := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"bold guide", para(run(text("In ")) + run(ruby(`<w:rPr><w:b/></w:rPr>`))), []string{guide + " bold"}},
+		{"hidden guide", para(run(text("In ")) + run(ruby(`<w:rPr><w:vanish/></w:rPr>`))), []string{guide + " hidden"}},
+		// The guide's run is formatted as the run before it: that span
+		// is not extended over the base.
+		{"as the text before", para(run(`<w:rPr><w:b/></w:rPr>`+text("In")) + run(ruby(`<w:rPr><w:b/></w:rPr>`))), []string{"In bold", guide + " bold"}},
+		// The ruby's own run is formatted: its span covers base and
+		// guide, and the guide's comes after it.
+		{"in an italic run", para(run(text("In ")) + run(`<w:rPr><w:i/></w:rPr>`+ruby(`<w:rPr><w:b/></w:rPr>`))),
+			[]string{base + "\uff08" + guide + "\uff09 italic", guide + " bold"}},
+	} {
+		doc := word(t, ooxmltest.Docx(c.body), &gofastcore.Options{Spans: true})
+		b := doc.Parts[0].Blocks[0]
+		var got []string
+		for _, sp := range b.Spans {
+			d := sp.Style.String()
+			if sp.Display != 0 {
+				d = strings.TrimSpace(d + " " + sp.Display.String())
+			}
+			got = append(got, b.Text[sp.Start:sp.End]+" "+d)
+		}
+		slices.Sort(got) // spans may come in any order
+		slices.Sort(c.want)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q has spans %q, want %q", c.name, b.Text, got, c.want)
+		}
+	}
+}
+
+// A ruby in a tracked deletion is read as the deletion's other runs are:
+// its text is in w:delText and goes to the deletion's note, and nothing
+// of it is said of the paragraph's text.
+func TestWordDeletedRuby(t *testing.T) {
+	for _, tag := range []string{"delText", "t"} {
+		rt := func(s string) string { return `<w:` + tag + `>` + s + `</w:` + tag + `>` }
+		ruby := `<w:ruby><w:rubyPr/><w:rt><w:r><w:rPr><w:b/></w:rPr>` + rt("kan") + `</w:r></w:rt><w:rubyBase><w:r>` + rt("KANJI") + `</w:r></w:rubyBase></w:ruby>`
+		body := para(run(text("see ")) + `<w:del w:id="1" w:author="a"><w:r>` + ruby + `</w:r></w:del>` + run(text("after words")))
+		doc := word(t, ooxmltest.Docx(body), &gofastcore.Options{Spans: true})
+		var got []string
+		for _, b := range doc.Parts[0].Blocks {
+			got = append(got, fmt.Sprintf("%s %q %d", b.Kind, b.Text, len(b.Spans)))
+		}
+		want := []string{`paragraph "see after words" 0`, "note \"KANJI\uff08kan\uff09\" 0"}
+		if tag == "t" {
+			want = want[:1] // w:t in a deletion is not its text
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("w:%s: blocks %q, want %q", tag, got, want)
+		}
+	}
 }
 
 func TestWordNotesAreGivenOnce(t *testing.T) {

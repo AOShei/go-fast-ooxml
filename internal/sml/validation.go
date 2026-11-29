@@ -128,7 +128,7 @@ func (sh *sheet) choices() []placed {
 		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: string(text), Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteChoices}}
 		b.Loc.Range = where.String()
 		if !v.arrow || sh.allHidden(v.ranges, cols) {
-			b.Display = gofastcore.DisplayHidden
+			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 		first := v.ranges[0]
 		for _, r := range v.ranges[1:] {
