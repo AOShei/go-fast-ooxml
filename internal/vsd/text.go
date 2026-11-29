@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 )
