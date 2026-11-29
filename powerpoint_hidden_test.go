@@ -64,7 +64,7 @@ func TestPowerPointTextWithNoFill(t *testing.T) {
 	)}), nil)
 	expectSlides(t, doc,
 		`slide 1 ""`,
-		`  paragraph "Seen. Neither filled nor outlined." display=no_ink ["Neither filled nor outlined." no_ink]`,
+		`  paragraph "Seen. Neither filled nor outlined." display=no_ink [" Neither filled nor outlined." no_ink]`,
 		`  paragraph "Outlined letters are seen"`,
 		`  paragraph "An outline of nothing is not" display=no_ink`,
 		`  paragraph "Filled with nothing at all" display=no_ink`,
@@ -190,7 +190,7 @@ func TestPowerPointHiddenTextOnTheMaster(t *testing.T) {
 			want := []string{
 				fmt.Sprintf(`  paragraph "Slide %d"`, p.Number),
 				`  header "Beside every slide"`,
-				`  footer "Confi\u202edential and no ink" display=no_ink ["and no ink" no_ink]`,
+				`  footer "Confi\u202edential and no ink" display=no_ink [" and no ink" no_ink]`,
 			}
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Fatalf("%d workers, slide %d:\n got  %q\n want %q", workers, p.Number, got, want)
