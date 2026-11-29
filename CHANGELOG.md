@@ -21,6 +21,12 @@ minor version may change the API.
   In the Common Crawl batch, 20 of 1,980 files change in their text,
   all by the first rule, and 46 with spans; `testdata/corpus` is
   unchanged.
+- The text of Visio shapes is built by core's `blocktext`, as in the
+  other go-fast libraries, by its rules: a span covers no white space at
+  its ends, a span over white space only is dropped, two spans that say
+  the same with only white space between them are one, and a display
+  reason that covers all of a paragraph is the paragraph's, not a span's.
+  No Visio file of the test corpora changes, with spans or without.
 
 ### Fixed
 
