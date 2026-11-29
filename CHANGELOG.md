@@ -9,39 +9,7 @@ minor version may change the API.
 
 ### Changed
 
-- The text of DrawingML paragraphs (slides, notes, comments, slide
-  tables, text boxes in sheets) is built by core's `blocktext`, as in
-  the other go-fast libraries, by its rules:
-  - Spaces just before a line break (`a:br`) are dropped.
-  - A span covers no white space at its ends, and a span over white
-    space only is dropped.
-  - Two spans that say the same (style, link, display reasons) with
-    only white space between them, line breaks included, are one.
-
-  In the Common Crawl batch, 20 of 1,980 files change in their text,
-  all by the first rule, and 46 with spans; `testdata/corpus` is
-  unchanged.
-- The text of Visio shapes is built by core's `blocktext`, as in the
-  other go-fast libraries, by its rules: a span covers no white space at
-  its ends, a span over white space only is dropped, two spans that say
-  the same with only white space between them are one, and a display
-  reason that covers all of a paragraph is the paragraph's, not a span's.
-  No Visio file of the test corpora changes, with spans or without.
-
-### Fixed
-
-- Ruby (`w:ruby`, a pronunciation guide set above text, as in
-  Japanese): the guide is written after its base text, in full-width
-  parentheses, but its spans were left where the guide had been read,
-  over the base text. A bold or hidden guide made the base text bold or
-  hidden. The guide's spans now go with it. A ruby in a tracked
-  deletion is read as the deletion's other runs are: its text, in
-  `w:delText`, went missing from the deletion's note, and a span of it
-  could be left over the text after the deletion.
-
-### Changed
-
-- go-fast-core v0.1.25 is required.
+- go-fast-core v0.1.26 is required.
   - An Office 2003 custom property is named by its element, and the
     scanner now gives a start tag the whole name. A name of up to 4,096
     bytes is kept whole, as the README says; before, one over 1,024
@@ -53,8 +21,53 @@ minor version may change the API.
     table regions, wherever ooxml declares one: pictures, thematic
     breaks, charts, diagrams, slide tables, headers and footers, text
     boxes in cells, validation notes, Visio text. No span outside Word
-    carries such a reason today, so nothing changes in the output.
-- No file of the test corpora changes, with spans or without.
+    carries such a reason today. These two changes leave every file of
+    the test corpora as 0.7.4 read it, with spans or without.
+  - Spans follow core's rule for white space. A style or a link covers
+    no white space at its ends, as `unicode.IsSpace` reads it, the
+    no-break space and the other Unicode spaces included. A span with
+    display reasons (hidden, no ink) covers the white space the file
+    writes inside it, and the white space that would be left at the
+    end of its block once it is gone, so that taking the hidden text
+    out leaves the text the file shows. No text changes. With spans,
+    201 of the 7,700 files of `testdata/corpus` and 616 of the 1,980 of
+    the Common Crawl batch change, all where a style or link span ended
+    in white space: Word's spans (in documents of their own, and
+    embedded in one presentation), and in the slides of 4 presentations
+    a no-break space. No display span changes in either.
+- The text of DrawingML paragraphs (slides, notes, comments, slide
+  tables, text boxes in sheets) is built by core's `blocktext`, as in
+  the other go-fast libraries, by its rules:
+  - Spaces just before a line break (`a:br`) are dropped.
+  - A span covers no white space at its ends, and a span over white
+    space only is dropped.
+  - Two spans that say the same (style, link, display reasons) with
+    only white space between them, line breaks included, are one.
+
+  In `testdata/corpus`, 25 of 7,700 files change in their text, all by
+  the first rule, and 57 with spans; in the Common Crawl batch, 20 of
+  1,980 files change in their text, again all by the first rule, and
+  46 with spans.
+- The text of Visio shapes is built by core's `blocktext`, as in the
+  other go-fast libraries, by its rules: a span covers no white space at
+  its ends, a span over white space only is dropped, two spans that say
+  the same with only white space between them are one, and a display
+  reason that covers all of a paragraph is the paragraph's, not a span's.
+  No Visio file of the test corpora changes in its text. With spans, a
+  style span no longer ends in white space in 2 Visio files of
+  `testdata/corpus`, 1 of the 26 dev files and 1 of the 12 held-out
+  files.
+
+### Fixed
+
+- Ruby (`w:ruby`, a pronunciation guide set above text, as in
+  Japanese): the guide is written after its base text, in full-width
+  parentheses, but its spans were left where the guide had been read,
+  over the base text. A bold or hidden guide made the base text bold or
+  hidden. The guide's spans now go with it. A ruby in a tracked
+  deletion is read as the deletion's other runs are: its text, in
+  `w:delText`, went missing from the deletion's note, and a span of it
+  could be left over the text after the deletion.
 
 ## [0.7.4] - 2026-11-28
 
