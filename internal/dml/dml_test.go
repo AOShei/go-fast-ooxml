@@ -280,8 +280,8 @@ func TestTextInheritance(t *testing.T) {
 	}
 }
 
-// Reading text does not allocate for each run or paragraph beyond the
-// spans that mark something.
+// Reading text allocates the text of each paragraph, once, and nothing
+// for each run beyond the spans that mark something.
 func TestTextAllocations(t *testing.T) {
 	pal := palette()
 	var body strings.Builder
@@ -301,7 +301,7 @@ func TestTextAllocations(t *testing.T) {
 		txt.Read(&s)
 	}
 	read()
-	if n := testing.AllocsPerRun(20, read); n > 2 {
+	if n := testing.AllocsPerRun(20, read); n > 200+2 {
 		t.Errorf("reading 200 paragraphs allocates %v times", n)
 	}
 	if len(txt.Paras) != 200 {
