@@ -52,6 +52,9 @@ func TestAllocationBudgets(t *testing.T) {
 	if underRace {
 		t.Skip("the race detector allocates too")
 	}
+	if blocktextCheck {
+		t.Skip("blocktext checks AppendClean's text, which allocates")
+	}
 	sentence := "The quarterly figures for the northern region were revised after the audit. "
 	word := func(n int) []byte {
 		var body strings.Builder

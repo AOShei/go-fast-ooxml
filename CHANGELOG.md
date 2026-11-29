@@ -48,6 +48,22 @@ minor version may change the API.
   the first rule, and 57 with spans; in the Common Crawl batch, 20 of
   1,980 files change in their text, again all by the first rule, and
   46 with spans.
+- The text of Word paragraphs (the body, tables, headers and footers,
+  notes, comments, text boxes, tracked deletions) is built by core's
+  `blocktext`, as in the other go-fast libraries, by its rules:
+  - Spaces just before a line break (`w:br`) are dropped.
+  - A style or link span covers no white space at its ends, and a span
+    over white space only is dropped; a hidden or no-ink span covers
+    the white space the file writes inside it, and the white space
+    that would be left at the end of its paragraph once it is gone.
+  - Two spans that say the same with only white space between them,
+    line breaks included, are one.
+
+  In `testdata/corpus`, 37 of 7,700 files change in their text and 84
+  with spans; in the Common Crawl batch, 140 of 1,980 and 307; of the
+  42 Office 2003 XML files, 1 with spans only. Every text change is the
+  first rule, in 796 paragraphs. One is a footer whose lines are joined
+  into one: "Convocatoria  Proyectos" becomes "Convocatoria Proyectos".
 - The text of Visio shapes is built by core's `blocktext`, as in the
   other go-fast libraries, by its rules: a span covers no white space at
   its ends, a span over white space only is dropped, two spans that say

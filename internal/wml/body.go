@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/charset"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/hidden"
@@ -29,8 +29,16 @@ type parser struct {
 	name string             // the part being read
 	rels map[string]opc.Rel // its relationships, by id
 
-	text    []byte             // text of the paragraphs being built, innermost last
-	spans   []gofastcore.Span  // their spans, offsets counted from each paragraph's start
+	// The text of a paragraph is built by core's builder, one for each
+	// paragraph being read (a text box's paragraphs sit inside a run of
+	// another) and for a tracked deletion's text. A piece of text is
+	// cleaned once, here, and handed to the builder as clean text.
+	bts     []*blocktext.Builder
+	nest    int                // builders in use
+	runs    []runState         // the runs being read, innermost last: a ruby's runs sit in a run
+	cur     int                // the run being read, as its index in runs plus one; 0 outside one
+	guide   *[]piece           // when set, text is recorded here, not written: a ruby's guide
+	raw     []byte             // a piece of text as read
 	scratch []byte             // for cleaning a piece of text
 	symbols []byte             // for translating text in a symbol font
 	para    paraState          // the paragraph being read
@@ -198,15 +206,14 @@ type paraProps struct {
 
 // paraState is what the runs of the paragraph being read need to know.
 type paraState struct {
-	start     int                // where its text begins in parser.text
-	spanStart int                // where its spans begin in parser.spans
-	base      *runProps          // the formatting its style and the defaults give its text
-	own       uint8              // the on/off properties its style switches on, apart from the defaults
-	declared  gofastcore.Display // what that formatting declares about the display of its text
-	flags     clean.Flags        // how its text is cleaned
-	verbatim  bool               // it is code: its text is kept as written
-	display   []byte             // the text of its display equations
-	lead      int                // a thematic break before its text: its index in parser.after, plus one
+	bt       *blocktext.Builder // its text and spans
+	base     *runProps          // the formatting its style and the defaults give its text
+	own      uint8              // the on/off properties its style switches on, apart from the defaults
+	declared gofastcore.Display // what that formatting declares about the display of its text
+	flags    clean.Flags        // how its text is cleaned
+	verbatim bool               // it is code: its text is kept as written
+	display  []byte             // the text of its display equations
+	lead     int                // a thematic break before its text: its index in parser.after, plus one
 }
 
 var noFormatting runProps
@@ -530,9 +537,9 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 	}
 	// A paragraph can sit inside another's run, in a text box; the outer
 	// one's state is put back when this one is done.
-	outer, outerHref, outerDepth := p.para, p.href, p.hrefDepth
-	p.para = paraState{start: len(p.text), spanStart: len(p.spans)}
-	p.href, p.hrefDepth = "", 0
+	outer, outerHref, outerDepth, outerRun, outerGuide := p.para, p.href, p.hrefDepth, p.cur, p.guide
+	p.para = paraState{bt: p.builder()}
+	p.href, p.hrefDepth, p.cur, p.guide = "", 0, 0, nil
 	p.format(&pp)
 	depth := s.Depth()
 	for {
@@ -583,14 +590,13 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		case ns.Math:
 			// An equation, in UnicodeMath, the linear form Word shows.
 			display := s.Is(ns.Math, "oMathPara")
-			start := len(p.text)
-			p.text = omml.Linear(s, p.text)
-			p.tidy(start)
+			p.raw = omml.Linear(s, p.raw[:0])
+			t := p.write(p.raw)
 			if display {
 				if len(p.para.display) > 0 {
 					p.para.display = append(p.para.display, '\n')
 				}
-				p.para.display = append(p.para.display, p.text[start:]...)
+				p.para.display = append(p.para.display, t...)
 			}
 		default:
 			s.Skip()
@@ -607,9 +613,8 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		b.Attrs[gofastcore.AttrNotation] = gofastcore.NotationUnicodeMath
 	}
 	lead := p.para.lead
-	p.text = p.text[:p.para.start]
-	p.spans = p.spans[:p.para.spanStart]
-	p.para, p.href, p.hrefDepth = outer, outerHref, outerDepth
+	p.nest--
+	p.para, p.href, p.hrefDepth, p.cur, p.guide = outer, outerHref, outerDepth, outerRun, outerGuide
 	if !ok {
 		return
 	}
@@ -655,20 +660,116 @@ func (p *parser) format(pp *paraProps) {
 		}
 	}
 	st.declared = st.base.display()
+	st.bt.Flags, st.bt.KeepIndent = st.flags, st.verbatim // code keeps its indentation
 }
 
-// tidy cleans the text appended since start, in place: valid UTF-8, no
-// control characters, ligatures expanded in prose. Cleaning each piece as
-// it arrives keeps the offsets of the pieces true.
-func (p *parser) tidy(start int) {
-	piece := p.text[start:]
-	if clean.Plain(piece) {
+// builder returns a builder for the text of a paragraph or a deletion,
+// empty; the caller gives it back by taking one from p.nest when done.
+func (p *parser) builder() *blocktext.Builder {
+	if p.nest == len(p.bts) {
+		p.bts = append(p.bts, new(blocktext.Builder))
+	}
+	b := p.bts[p.nest]
+	p.nest++
+	b.Reset()
+	b.KeepIndent, b.KeepTrailing = false, false
+	return b
+}
+
+// runState is the run being read: what its formatting says of its text,
+// worked out when its first text comes, after its properties.
+type runState struct {
+	direct  runProps
+	deleted bool
+	known   bool               // span and hidden are worked out
+	span    gofastcore.Span    // what its text is marked with; zero for nothing
+	hidden  gofastcore.Display // what its formatting declares about its display
+	bt      *blocktext.Builder // where span is open, if it is
+	h       blocktext.Span
+}
+
+// piece is text of a ruby's guide, kept until it is written after the
+// base: cleaned text with its run's span, or a line break.
+type piece struct {
+	span gofastcore.Span
+	text []byte
+	brk  bool
+}
+
+// open opens the span of the run being read in the paragraph's builder,
+// before its first text.
+func (p *parser) open() {
+	if p.cur == 0 {
 		return
 	}
-	var removed int
-	p.scratch, removed = clean.Append(p.scratch[:0], piece, p.para.flags)
-	p.r.removed += removed
-	p.text = append(p.text[:start], p.scratch...)
+	rs := &p.runs[p.cur-1]
+	if rs.known {
+		return
+	}
+	p.runFormat(rs)
+	if rs.span != (gofastcore.Span{}) && p.guide == nil {
+		rs.bt = p.para.bt
+		rs.h = rs.bt.Open(rs.span)
+	}
+}
+
+// write hands a piece of text to the paragraph: cleaned once, by the
+// conventions of its builder (valid UTF-8, no control characters,
+// ligatures as letters in prose), and written as clean text, in the span
+// of its run; or recorded, for a ruby's guide. It returns the piece as
+// written, good until the next write.
+func (p *parser) write(b []byte) []byte {
+	if len(b) == 0 {
+		return b
+	}
+	bt := p.para.bt
+	if !clean.Plain(b) {
+		var removed int
+		p.scratch, removed = clean.Append(p.scratch[:0], b, bt.Flags)
+		p.r.removed += removed
+		b = p.scratch
+	}
+	p.open()
+	if p.guide != nil {
+		var span gofastcore.Span
+		if p.cur > 0 {
+			span = p.runs[p.cur-1].span
+		}
+		*p.guide = append(*p.guide, piece{span: span, text: append([]byte(nil), b...)})
+		return b
+	}
+	bt.AppendClean(b)
+	return b
+}
+
+// lineBreak writes a line break (w:br, w:cr): white space before it is
+// dropped.
+func (p *parser) lineBreak() {
+	p.open()
+	if p.guide != nil {
+		*p.guide = append(*p.guide, piece{brk: true})
+		return
+	}
+	p.para.bt.LineBreak()
+}
+
+// put writes a piece of a ruby's guide where the guide is written.
+func (p *parser) put(pc piece) {
+	if p.guide != nil {
+		*p.guide = append(*p.guide, pc) // a ruby in a guide
+		return
+	}
+	bt := p.para.bt
+	switch {
+	case pc.brk:
+		bt.LineBreak()
+	case pc.span != gofastcore.Span{}:
+		h := bt.Open(pc.span)
+		bt.AppendClean(pc.text)
+		bt.Close(h)
+	default:
+		bt.AppendClean(pc.text)
+	}
 }
 
 // linkTarget returns where the w:hyperlink element being read points: an
@@ -684,27 +785,6 @@ func (p *parser) linkTarget() string {
 		return "#" + p.r.lost.Address(string(anchor))
 	}
 	return ""
-}
-
-// span records the formatting of the text of the current paragraph from
-// start to the end of what has been read, joining it to the span before
-// if that one ends where this begins and says the same.
-func (p *parser) span(start int, style gofastcore.Style, href string, hidden gofastcore.Display) {
-	from, to := start-p.para.start, len(p.text)-p.para.start
-	if to <= from {
-		return
-	}
-	s := gofastcore.Span{Start: from, End: to, Style: style, Href: href, Display: hidden}
-	if gofastcore.ExtendLastSpan(p.spans[p.para.spanStart:], s) {
-		return
-	}
-	// One address may be linked to any number of times: it counts against
-	// the text the document may hold each time it is written.
-	if href != "" && !p.r.text.Take(len(href)) {
-		p.s.Abort(warn.ErrText)
-		return
-	}
-	p.spans = append(p.spans, s)
 }
 
 // block turns the paragraph that has just been read into a block.
@@ -723,25 +803,10 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 		}
 		kind = st.role
 	}
-	// The text was cleaned as it was read; what is left is to trim it.
-	// Code keeps its indentation.
-	raw := p.text[p.para.start:]
-	from, to := 0, len(raw)
-	for to > 0 {
-		r, size := utf8.DecodeLastRune(raw[:to])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		to -= size
-	}
-	for !p.para.verbatim && from < to {
-		r, size := utf8.DecodeRune(raw[from:to])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		from += size
-	}
-	if from == to {
+	// The text was cleaned as it was read; the builder trims it, but code
+	// keeps its indentation.
+	text, spans, display := p.para.bt.Finish()
+	if text == "" {
 		// An empty paragraph is spacing. A numbered one still counts in
 		// its list, as it does in Word.
 		if numID > 0 {
@@ -752,17 +817,21 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	// Every paragraph is counted here, wherever it stands: in the body,
 	// a table cell, a note, a header, a text box. A paragraph the
 	// document has no room for ends the reading; what was read is kept.
-	cost := to - from
+	// One address may be linked to any number of times: it counts
+	// against the text the document may hold each time it is written.
+	cost := len(text)
 	if p.cell == nil {
 		cost += gofastcore.BlockCost // a block; a cell's paragraphs are charged with its table
+	}
+	for _, sp := range spans {
+		cost += len(sp.Href)
 	}
 	if !p.r.text.Take(cost) {
 		p.s.Abort(warn.ErrText)
 		return gofastcore.Block{}, false
 	}
 
-	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: string(raw[from:to])}
-	b.Spans, b.Display = settle(p.spans[p.para.spanStart:], from, to, raw)
+	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text, Spans: spans, Display: display}
 	var marker string
 	var ordered, listed bool
 	if numID > 0 {
@@ -824,8 +893,13 @@ func (p *parser) label(pp *paraProps, numID int, ilvl int8) (marker string, orde
 // inside a tracked deletion, where the text is in w:delText.
 func (p *parser) run(deleted bool) {
 	s := &p.s
-	start, hung := len(p.text), len(p.after)
-	var direct runProps
+	hung := len(p.after)
+	// The run's state is kept in p.runs, not on the heap of its own: a
+	// ruby's runs, read inside it, may move it, so it is found by index.
+	p.runs = append(p.runs, runState{deleted: deleted})
+	i := len(p.runs) - 1
+	outerRun := p.cur
+	p.cur = i + 1
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -847,30 +921,31 @@ func (p *parser) run(deleted bool) {
 		}
 		switch string(s.Local()) {
 		case "rPr":
-			readRunProps(s, &direct)
+			readRunProps(s, &p.runs[i].direct)
 		case "t":
 			if deleted || p.inCode() {
 				s.Skip()
 				continue
 			}
-			p.runText(p.runFont(&direct))
+			p.runText(p.runFont(&p.runs[i].direct))
 		case "delText":
 			if deleted && !p.inCode() {
-				p.runText(p.runFont(&direct))
+				p.runText(p.runFont(&p.runs[i].direct))
 			} else {
 				s.Skip()
 			}
 		case "tab", "ptab":
-			p.text = append(p.text, '\t')
+			p.write(tabText)
 		case "br", "cr":
-			p.text = append(p.text, '\n')
+			p.lineBreak()
 		case "noBreakHyphen":
-			p.text = append(p.text, "\u2011"...)
+			p.write(noBreakHyphen)
 		case "softHyphen":
-			p.text = append(p.text, "\u00AD"...)
+			p.write(softHyphen)
 		case "sym":
 			p.symbol()
 		case "ruby":
+			p.open() // the run's span covers the base and the guide
 			p.ruby(deleted)
 		case "footnoteReference":
 			p.noteRef(p.r.footnotes, 0)
@@ -901,14 +976,49 @@ func (p *parser) run(deleted bool) {
 			s.Skip()
 		}
 	}
-	if deleted || len(p.text) == start && len(p.after) == hung {
+	p.cur = outerRun
+	rs := &p.runs[i]
+	defer func() { p.runs = p.runs[:i] }()
+	if deleted || !rs.known && len(p.after) == hung {
 		return
 	}
-	// Everything the run added is cleaned here, in one place, before its
-	// extent is recorded.
-	p.tidy(start)
-	// What the run's formatting means for its text. A run that sets
-	// nothing of its own has its paragraph's answer.
+	p.runFormat(rs)
+	// What hangs on a hidden run is hidden with it: the footnote whose
+	// reference it holds, the text box or picture anchored in it. A
+	// comment is not; it is shown in the margin whatever it is about.
+	if rs.hidden&gofastcore.DisplayHidden != 0 {
+		for i := hung; i < len(p.after); i++ {
+			if b := &p.after[i]; b.Kind != gofastcore.KindNote {
+				b.SetDisplayWhole(gofastcore.DisplayHidden)
+			}
+		}
+	}
+	if rs.bt != nil {
+		rs.bt.Close(rs.h)
+	}
+}
+
+// Text a run writes for an element.
+var (
+	tabText       = []byte{'\t'}
+	noBreakHyphen = []byte("\u2011")
+	softHyphen    = []byte("\u00AD")
+	rubyOpen      = []byte("\uFF08")
+	rubyClose     = []byte("\uFF09")
+)
+
+// runFormat works out, once, what a run's formatting means for its text.
+// A run that sets nothing of its own has its paragraph's answer. A
+// deleted run's text is not the paragraph's, and is marked with nothing.
+func (p *parser) runFormat(rs *runState) {
+	if rs.known {
+		return
+	}
+	rs.known = true
+	if rs.deleted {
+		return
+	}
+	direct := &rs.direct
 	hidden := p.para.declared
 	var style gofastcore.Style
 	href := ""
@@ -935,18 +1045,9 @@ func (p *parser) run(deleted bool) {
 		direct.under(p.para.base)
 		hidden = direct.display()
 	}
-	// What hangs on a hidden run is hidden with it: the footnote whose
-	// reference it holds, the text box or picture anchored in it. A
-	// comment is not; it is shown in the margin whatever it is about.
-	if hidden&gofastcore.DisplayHidden != 0 {
-		for i := hung; i < len(p.after); i++ {
-			if b := &p.after[i]; b.Kind != gofastcore.KindNote {
-				b.SetDisplayWhole(gofastcore.DisplayHidden)
-			}
-		}
-	}
+	rs.hidden = hidden
 	if hidden != 0 || style != 0 || href != "" {
-		p.span(start, style, href, hidden)
+		rs.span = gofastcore.Span{Style: style, Href: href, Display: hidden}
 	}
 }
 
@@ -1002,35 +1103,31 @@ func (p *parser) runText(font symbol.Font) {
 	s := &p.s
 	space, _ := s.Attr(xmlscan.SpaceXML, "space")
 	preserve := string(space) == "preserve"
-	start := len(p.text)
-	p.text = s.AppendText(p.text)
+	p.raw = s.AppendText(p.raw[:0])
+	t := p.raw
 	if font != symbol.None {
 		// Text typed in a symbol font: each character is a code of the
 		// font ("J" in Wingdings is a smiling face).
 		var missing int
-		p.symbols, missing = font.Translate(p.symbols[:0], p.text[start:])
-		p.text = append(p.text[:start], p.symbols...)
+		p.symbols, missing = font.Translate(p.symbols[:0], t)
+		t = p.symbols
 		p.r.unmapped += missing
 	}
+	if !preserve {
+		i, j := 0, len(t)
+		for i < j && (t[i] == ' ' || t[i] == '\n' || t[i] == '\t') {
+			i++
+		}
+		for j > i && (t[j-1] == ' ' || t[j-1] == '\n' || t[j-1] == '\t') {
+			j--
+		}
+		t = t[i:j]
+	}
+	p.write(t)
 	// A paragraph is counted when it is complete; one that has by itself
 	// outgrown what is left is not read to its end first.
-	if n := len(p.text) - p.para.start; n > 1<<16 && int64(n) > p.r.text.Left() {
+	if n := p.para.bt.Len(); n > 1<<16 && int64(n) > p.r.text.Left() {
 		p.s.Abort(warn.ErrText)
-	}
-	if preserve {
-		return
-	}
-	t := p.text[start:]
-	i, j := 0, len(t)
-	for i < j && (t[i] == ' ' || t[i] == '\n' || t[i] == '\t') {
-		i++
-	}
-	for j > i && (t[j-1] == ' ' || t[j-1] == '\n' || t[j-1] == '\t') {
-		j--
-	}
-	if i > 0 || j < len(t) {
-		n := copy(t, t[i:j])
-		p.text = p.text[:start+n]
 	}
 }
 
@@ -1041,8 +1138,7 @@ func (p *parser) runText(font symbol.Font) {
 // where its runs' text is in w:delText.
 func (p *parser) ruby(deleted bool) {
 	s := &p.s
-	var guide []byte
-	var guideSpans []gofastcore.Span // offsets in guide
+	var guide []piece
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -1052,30 +1148,29 @@ func (p *parser) ruby(deleted bool) {
 		if k != xmlscan.Start || s.Depth() != depth+1 {
 			continue
 		}
-		start := len(p.text)
 		switch {
 		case s.Is(ns.Word, "rt"):
-			// The guide's runs record their spans apart, where no span
-			// of the paragraph's can be extended over them; the spans go
-			// with the guide to where it is written.
-			spans, spanStart := p.spans, p.para.spanStart
-			p.spans, p.para.spanStart = nil, 0
+			// The guide comes first in the file and is written after the
+			// base: its text is kept, with its runs' spans, until then.
+			outer := p.guide
+			p.guide = &guide
 			p.rubyRuns(deleted)
-			guideSpans = gofastcore.AppendSpansShifted(guideSpans, p.spans, len(guide)-(start-p.para.start))
-			p.spans, p.para.spanStart = spans, spanStart
-			guide = append(guide, p.text[start:]...)
-			p.text = p.text[:start]
+			p.guide = outer
 		case s.Is(ns.Word, "rubyBase"):
 			p.rubyRuns(deleted)
 		default:
 			s.Skip()
 		}
 	}
-	if len(guide) > 0 {
-		p.text = append(p.text, "\uFF08"...)
-		p.spans = gofastcore.AppendSpansShifted(p.spans, guideSpans, len(p.text)-p.para.start)
-		p.text = append(p.text, guide...)
-		p.text = append(p.text, "\uFF09"...)
+	for _, pc := range guide {
+		if len(pc.text) > 0 {
+			p.write(rubyOpen)
+			for _, pc := range guide {
+				p.put(pc)
+			}
+			p.write(rubyClose)
+			break
+		}
 	}
 }
 
@@ -1124,9 +1219,7 @@ func (p *parser) symbol() {
 	// Through the same door as all other text, so that what holds for
 	// text holds for a character given by number.
 	var buf [utf8.UTFMax]byte
-	var removed int
-	p.text, removed = clean.Append(p.text, buf[:utf8.EncodeRune(buf[:], r)], p.para.flags)
-	p.r.removed += removed
+	p.write(buf[:utf8.EncodeRune(buf[:], r)])
 }
 
 // noteRef handles a reference to a footnote or endnote: the note becomes a
@@ -1181,7 +1274,10 @@ func (p *parser) deletion() {
 		attrs[gofastcore.AttrDate] = d
 	}
 	p.r.deleted++
-	start := len(p.text)
+	// The deleted text is built apart, by a builder of its own.
+	para := p.para.bt
+	p.para.bt = p.builder()
+	p.para.bt.Flags = clean.Ligatures
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -1197,8 +1293,9 @@ func (p *parser) deletion() {
 			s.Skip()
 		}
 	}
-	text := p.clean(p.text[start:], clean.Prose)
-	p.text = p.text[:start]
+	text, _, _ := p.para.bt.Finish()
+	p.nest--
+	p.para.bt = para
 	if text != "" {
 		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Attrs: attrs})
 	}
@@ -1354,7 +1451,7 @@ func (p *parser) horizontalLine(deleted, unseen bool) {
 	if unseen {
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
-	if len(bytes.TrimSpace(p.text[p.para.start:])) == 0 && p.para.lead == 0 {
+	if len(bytes.TrimSpace(p.para.bt.Text())) == 0 && p.para.lead == 0 {
 		p.para.lead = len(p.after) + 1
 	}
 	p.after = append(p.after, b)
