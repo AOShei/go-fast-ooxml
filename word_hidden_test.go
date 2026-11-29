@@ -231,7 +231,7 @@ func TestWordHiddenTextInNotesAndCells(t *testing.T) {
 	doc := word(t, pkg, nil)
 	expectBlocks(t, doc,
 		`paragraph "A claim. Another."`,
-		`footnote {1} "The source. And an instruction." display=hidden ["And an instruction." hidden]`,
+		`footnote {1} "The source. And an instruction." display=hidden [" And an instruction." hidden]`,
 		`footnote {2} "Entirely in white.\nBoth paragraphs."`,
 		`note "Visible remark.\nTiny remark." author=A type=comment`,
 		`table display=hidden header=0 [["plain" "seen unseen"]] display_cell(0,1 hidden)`,
