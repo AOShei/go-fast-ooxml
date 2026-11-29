@@ -9,7 +9,7 @@ minor version may change the API.
 
 ### Changed
 
-- go-fast-core v0.1.26 is required.
+- go-fast-core v0.1.28 is required.
   - An Office 2003 custom property is named by its element, and the
     scanner now gives a start tag the whole name. A name of up to 4,096
     bytes is kept whole, as the README says; before, one over 1,024
@@ -51,7 +51,9 @@ minor version may change the API.
 - The text of Word paragraphs (the body, tables, headers and footers,
   notes, comments, text boxes, tracked deletions) is built by core's
   `blocktext`, as in the other go-fast libraries, by its rules:
-  - Spaces just before a line break (`w:br`) are dropped.
+  - Spaces just before a line break (`w:br`) are dropped, unless the
+    break is hidden and they are not: then they are kept, and the line
+    feed is hidden with the break, as 0.7.4 read it.
   - A style or link span covers no white space at its ends, and a span
     over white space only is dropped; a hidden or no-ink span covers
     the white space the file writes inside it, and the white space

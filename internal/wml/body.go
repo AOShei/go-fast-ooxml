@@ -689,7 +689,7 @@ type runState struct {
 }
 
 // piece is text of a ruby's guide, kept until it is written after the
-// base: cleaned text with its run's span, or a line break.
+// base: cleaned text or a line break, with its run's span.
 type piece struct {
 	span gofastcore.Span
 	text []byte
@@ -742,12 +742,17 @@ func (p *parser) write(b []byte) []byte {
 	return b
 }
 
-// lineBreak writes a line break (w:br, w:cr): white space before it is
-// dropped.
+// lineBreak writes a line break (w:br, w:cr), in the span of its run:
+// white space before it is dropped, unless the run hides the break and
+// not that white space. In a ruby's guide it is recorded with the span.
 func (p *parser) lineBreak() {
 	p.open()
 	if p.guide != nil {
-		*p.guide = append(*p.guide, piece{brk: true})
+		var span gofastcore.Span
+		if p.cur > 0 {
+			span = p.runs[p.cur-1].span
+		}
+		*p.guide = append(*p.guide, piece{span: span, brk: true})
 		return
 	}
 	p.para.bt.LineBreak()
@@ -760,16 +765,21 @@ func (p *parser) put(pc piece) {
 		return
 	}
 	bt := p.para.bt
-	switch {
-	case pc.brk:
-		bt.LineBreak()
-	case pc.span != gofastcore.Span{}:
-		h := bt.Open(pc.span)
-		bt.AppendClean(pc.text)
-		bt.Close(h)
-	default:
+	if pc.span == (gofastcore.Span{}) {
+		if pc.brk {
+			bt.LineBreak()
+		} else {
+			bt.AppendClean(pc.text)
+		}
+		return
+	}
+	h := bt.Open(pc.span)
+	if pc.brk {
+		bt.LineBreak() // in its span, as a break outside a guide is
+	} else {
 		bt.AppendClean(pc.text)
 	}
+	bt.Close(h)
 }
 
 // linkTarget returns where the w:hyperlink element being read points: an

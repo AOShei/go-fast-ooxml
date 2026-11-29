@@ -129,6 +129,30 @@ func TestWordHiddenTextDoesNotDisturbVisibleText(t *testing.T) {
 	}
 }
 
+// A line break in hidden text is hidden with it, and white space shown
+// before it is kept: taking the hidden text out gives the text Word
+// shows. In a ruby's guide, written after the base, the same holds.
+func TestWordHiddenLineBreak(t *testing.T) {
+	const guide, base = "to ", "\u6771\u4eac"
+	hidBr := run(`<w:rPr>` + vanish + `</w:rPr><w:br/>`)
+	ruby := `<w:ruby><w:rubyPr/><w:rt>` + run(text(guide)) + hidBr + run(text("u")) + `</w:rt><w:rubyBase>` + run(text(base)) + `</w:rubyBase></w:ruby>`
+	body := para(run(text("four "))+hidBr+run(text("five."))) +
+		para(run(text("one "))+run(`<w:rPr><w:vanish/></w:rPr><w:br/>`+text("two"))+run(text(" three."))) +
+		para(run(text("In "))+run(ruby)+run(text(" today.")))
+	doc := word(t, ooxmltest.Docx(body), &gofastcore.Options{Spans: true})
+	expectBlocks(t, doc,
+		`paragraph "four \nfive." display=hidden ["\n" hidden]`,
+		`paragraph "one \ntwo three." display=hidden ["\ntwo" hidden]`,
+		"paragraph \"In "+base+"\uff08to \\nu\uff09 today.\" display=hidden [\"\\n\" hidden]",
+	)
+	for i, want := range []string{"four five.", "one  three.", "In " + base + "\uff08to u\uff09 today."} {
+		if got := doc.Parts[0].Blocks[i].DisplayedText(gofastcore.DisplayAny); got != want {
+			t.Errorf("block %d without hidden text: %q, want %q", i, got, want)
+		}
+	}
+	ooxmltest.CheckDocument(t, doc)
+}
+
 // A header or footer the document's own settings switch off is declared
 // hidden: a first-page one where no section has a different first page,
 // an even-page one where the document does not have different odd and
