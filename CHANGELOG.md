@@ -7,6 +7,34 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- Ruby (`w:ruby`, a pronunciation guide set above text, as in
+  Japanese): the guide is written after its base text, in full-width
+  parentheses, but its spans were left where the guide had been read,
+  over the base text. A bold or hidden guide made the base text bold or
+  hidden. The guide's spans now go with it. A ruby in a tracked
+  deletion is read as the deletion's other runs are: its text, in
+  `w:delText`, went missing from the deletion's note, and a span of it
+  could be left over the text after the deletion.
+
+### Changed
+
+- go-fast-core v0.1.25 is required.
+  - An Office 2003 custom property is named by its element, and the
+    scanner now gives a start tag the whole name. A name of up to 4,096
+    bytes is kept whole, as the README says; before, one over 1,024
+    bytes was cut there with no warning. A longer one is cut at 4,096
+    bytes, with the `limit.exceeded` warning.
+  - Spans are moved, joined and trimmed by core's functions, and a
+    reason that holds for a whole block is set by core's
+    `Block.SetDisplayWhole`, which takes it off the block's spans and
+    table regions, wherever ooxml declares one: pictures, thematic
+    breaks, charts, diagrams, slide tables, headers and footers, text
+    boxes in cells, validation notes, Visio text. No span outside Word
+    carries such a reason today, so nothing changes in the output.
+- No file of the test corpora changes, with spans or without.
+
 ## [0.7.4] - 2026-11-28
 
 ### Changed
