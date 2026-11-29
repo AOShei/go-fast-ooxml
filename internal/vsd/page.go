@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
@@ -55,6 +56,11 @@ type page struct {
 	damaged  []string
 	lost     warn.Lost
 	unread   map[string]int
+
+	// A paragraph of a shape's text as it is read: core's builder keeps
+	// its text and spans; a piece of text is cleaned once, into piece.
+	bt    blocktext.Builder
+	piece []byte
 }
 
 func (pg *page) reset(ref *pageRef, room *gofastcore.TextBudget) {
