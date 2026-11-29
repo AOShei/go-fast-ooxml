@@ -53,6 +53,30 @@ func TestPowerPointHiddenSlidesAndShapes(t *testing.T) {
 	)
 }
 
+// A title of several paragraphs is one heading, a line each. A line with
+// no ink takes the line break that sets it apart, so that taking the
+// unseen text out leaves no empty line.
+func TestPowerPointTitleWithAnUnseenLine(t *testing.T) {
+	title := func(paras ...string) string {
+		return ooxmltest.Shape(2, ph("title", -1), "", ooxmltest.TextBody(paras...))
+	}
+	doc := powerpoint(t, deck(
+		ooxmltest.Slide{Shapes: title(dpara("", plain("First")), dpara("", drun("", `<a:noFill/>`, "Unseen")), dpara("", plain("Last")))},
+		ooxmltest.Slide{Shapes: title(dpara("", drun("", `<a:noFill/>`, "Unseen")), dpara("", plain("Seen")))},
+	), nil)
+	expectSlides(t, doc,
+		`slide 1 "First Unseen Last"`,
+		`  heading[1] "First\nUnseen\nLast" display=no_ink ["\nUnseen" no_ink]`,
+		`slide 2 "Unseen Seen"`,
+		`  heading[1] "Unseen\nSeen" display=no_ink ["Unseen\n" no_ink]`,
+	)
+	for i, want := range []string{"First\nLast", "Seen"} {
+		if got := doc.Parts[i].Blocks[0].DisplayedText(gofastcore.DisplayAny); got != want {
+			t.Errorf("slide %d's title without unseen text: %q, want %q", i+1, got, want)
+		}
+	}
+}
+
 func TestPowerPointTextWithNoFill(t *testing.T) {
 	doc := powerpoint(t, deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 200, "",
 		dpara("", plain("Seen. "), drun("", `<a:noFill/>`, "Neither filled nor outlined.")),

@@ -78,6 +78,14 @@ minor version may change the API.
 
 ### Fixed
 
+- A note, comment, header or footer of several paragraphs, and a
+  PowerPoint title of several, is one block with a line per paragraph.
+  A paragraph hidden whole, or drawn with no ink, was marked without the
+  line break that sets it apart, so taking the hidden text out left an
+  empty line: a comment "One." / hidden "Two." / "Three." gave
+  "One.\n\nThree.". The line break now goes with it, as core's
+  `blocktext.Lines` joins lines, and so does a list label written in
+  front of such a paragraph. No file of the test corpora changes.
 - Ruby (`w:ruby`, a pronunciation guide set above text, as in
   Japanese): the guide is written after its base text, in full-width
   parentheses, but its spans were left where the guide had been read,

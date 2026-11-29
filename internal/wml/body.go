@@ -880,12 +880,6 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	return b, true
 }
 
-// settle turns the spans collected while a paragraph was read into the
-// spans and display reasons of its block.
-func settle(collected []gofastcore.Span, from, to int, raw []byte) ([]gofastcore.Span, gofastcore.Display) {
-	return hidden.Settle(collected, from, to, raw)
-}
-
 // label advances the paragraph's list and returns its label.
 func (p *parser) label(pp *paraProps, numID int, ilvl int8) (marker string, ordered, ok bool) {
 	level := int(ilvl)
@@ -1613,7 +1607,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 			if from < to {
 				p.produced++
 				b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: string(line[from:to])}
-				b.Spans, b.Display = settle(spans, from, to, line)
+				b.Spans, b.Display = hidden.Settle(spans, from, to, line)
 				emit(b)
 			}
 		}
