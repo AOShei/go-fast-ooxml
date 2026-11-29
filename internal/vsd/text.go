@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 )
@@ -126,20 +127,19 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 				if !cur.set {
 					cur.ix, cur.set = paraIX, true
 				}
-				var removed int
-				pg.piece, removed = clean.Append(pg.piece[:0], []byte(text[:i]), clean.Ligatures)
-				pg.removed += removed
 				st := style
 				if !spans {
 					st = 0
 				}
+				removed := bt.Removed
 				if st != 0 || disp != 0 {
 					h := bt.Open(gofastcore.Span{Style: st, Display: disp})
-					bt.AppendClean(pg.piece)
+					bt.AppendString(text[:i], blocktext.Keep)
 					bt.Close(h)
 				} else {
-					bt.AppendClean(pg.piece)
+					bt.AppendString(text[:i], blocktext.Keep)
 				}
+				pg.removed += bt.Removed - removed
 			}
 			if i == len(text) {
 				return
