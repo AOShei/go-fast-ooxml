@@ -262,7 +262,7 @@ func TestTextInheritance(t *testing.T) {
 	}
 	var got []para
 	for _, p := range txt.Paras {
-		got = append(got, para{string(txt.Buf[p.Start:p.End]), p.Marker, p.Display.String(), p.Level, len(p.Spans), p.Size})
+		got = append(got, para{p.Text, p.Marker, p.Display.String(), p.Level, len(p.Spans), p.Size})
 	}
 	want := []para{
 		{"size from the nearer style, no ink and bullet from the farther", "•", "no_ink", 0, 0, 24},
@@ -280,9 +280,12 @@ func TestTextInheritance(t *testing.T) {
 	}
 }
 
-// Reading text does not allocate for each run or paragraph beyond the
-// spans that mark something.
+// Reading text allocates the text of each paragraph, once, and nothing
+// for each run beyond the spans that mark something.
 func TestTextAllocations(t *testing.T) {
+	if blocktextCheck {
+		t.Skip("blocktext checks AppendClean's text, which allocates")
+	}
 	pal := palette()
 	var body strings.Builder
 	body.WriteString(`<p:txBody xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="` + nsDraw + `"><a:bodyPr/><a:lstStyle/>`)
@@ -301,7 +304,7 @@ func TestTextAllocations(t *testing.T) {
 		txt.Read(&s)
 	}
 	read()
-	if n := testing.AllocsPerRun(20, read); n > 2 {
+	if n := testing.AllocsPerRun(20, read); n > 200+2 {
 		t.Errorf("reading 200 paragraphs allocates %v times", n)
 	}
 	if len(txt.Paras) != 200 {

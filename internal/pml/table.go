@@ -130,14 +130,14 @@ func (pg *page) table(sh *props) {
 						switch len(t.Paras) {
 						case 0:
 						case 1:
-							text = string(t.Buf[t.Paras[0].Start:t.Paras[0].End])
+							text = t.Paras[0].Text
 						default:
 							var sb strings.Builder
 							for i := range t.Paras {
 								if i > 0 {
 									sb.WriteByte('\n')
 								}
-								sb.Write(t.Buf[t.Paras[i].Start:t.Paras[i].End])
+								sb.WriteString(t.Paras[i].Text)
 							}
 							text = sb.String()
 						}

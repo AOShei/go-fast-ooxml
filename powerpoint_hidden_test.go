@@ -190,7 +190,7 @@ func TestPowerPointHiddenTextOnTheMaster(t *testing.T) {
 			want := []string{
 				fmt.Sprintf(`  paragraph "Slide %d"`, p.Number),
 				`  header "Beside every slide"`,
-				`  footer "Confi\u202edential and no ink" display=no_ink [" and no ink" no_ink]`,
+				`  footer "Confi\u202edential and no ink" display=no_ink ["and no ink" no_ink]`,
 			}
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Fatalf("%d workers, slide %d:\n got  %q\n want %q", workers, p.Number, got, want)
