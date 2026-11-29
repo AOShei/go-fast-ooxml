@@ -2,8 +2,6 @@ package vsd
 
 import (
 	"strconv"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/clean"
@@ -17,19 +15,13 @@ const (
 	styleUnderline = 4
 )
 
-// run is a stretch of a paragraph's text in one format.
-type run struct {
-	start, end int
-	style      gofastcore.Style
-	display    gofastcore.Display
-}
-
 // para is a paragraph of a shape's text as it is put together.
 type para struct {
-	buf  []byte
-	runs []run
-	ix   int32 // its Paragraph row
-	set  bool  // ix is settled: the paragraph has text
+	text    string // trimmed, as the builder gives it
+	spans   []gofastcore.Span
+	display gofastcore.Display
+	ix      int32 // its Paragraph row
+	set     bool  // ix is settled: the paragraph has text
 }
 
 // format returns the style and display reasons of the runs that take
@@ -117,6 +109,13 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 	char := int32(0)
 	style, disp := v.format(0)
 	paraIX := int32(0)
+	bt := &pg.bt
+	bt.Reset()
+	bt.Flags = clean.Ligatures
+	end := func() {
+		cur.text, cur.spans, cur.display = bt.Finish()
+		paras = append(paras, cur)
+	}
 	add := func(text string) {
 		for len(text) > 0 {
 			i := 0
@@ -127,14 +126,19 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 				if !cur.set {
 					cur.ix, cur.set = paraIX, true
 				}
-				start := len(cur.buf)
 				var removed int
-				cur.buf, removed = clean.Append(cur.buf, []byte(text[:i]), clean.Ligatures)
+				pg.piece, removed = clean.Append(pg.piece[:0], []byte(text[:i]), clean.Ligatures)
 				pg.removed += removed
-				if n := len(cur.runs); n > 0 && cur.runs[n-1].end == start && cur.runs[n-1].style == style && cur.runs[n-1].display == disp {
-					cur.runs[n-1].end = len(cur.buf)
+				st := style
+				if !spans {
+					st = 0
+				}
+				if st != 0 || disp != 0 {
+					h := bt.Open(gofastcore.Span{Style: st, Display: disp})
+					bt.AppendClean(pg.piece)
+					bt.Close(h)
 				} else {
-					cur.runs = append(cur.runs, run{start: start, end: len(cur.buf), style: style, display: disp})
+					bt.AppendClean(pg.piece)
 				}
 			}
 			if i == len(text) {
@@ -148,7 +152,7 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 			if !cur.set {
 				cur.ix = paraIX
 			}
-			paras = append(paras, cur)
+			end()
 			cur = para{}
 			text = text[i+1:]
 		}
@@ -173,13 +177,13 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 			}
 		}
 	}
-	if len(cur.buf) > 0 {
-		paras = append(paras, cur)
+	if !bt.Empty() {
+		end()
 	}
 
 	var made []gofastcore.Block
 	for i := range paras {
-		b, ok := pg.block(v, &paras[i], spans, href)
+		b, ok := pg.block(v, &paras[i], href)
 		if !ok {
 			continue
 		}
@@ -212,43 +216,11 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 }
 
 // block makes a block of a paragraph; ok is false if it has no text.
-func (pg *page) block(v view, p *para, spans bool, href string) (gofastcore.Block, bool) {
-	buf := p.buf
-	lead := 0
-	for lead < len(buf) {
-		r, size := utf8.DecodeRune(buf[lead:])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		lead += size
-	}
-	end := len(buf)
-	for end > lead {
-		r, size := utf8.DecodeLastRune(buf[:end])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		end -= size
-	}
-	if end <= lead {
+func (pg *page) block(v view, p *para, href string) (gofastcore.Block, bool) {
+	if p.text == "" {
 		return gofastcore.Block{}, false
 	}
-	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: string(buf[lead:end])}
-	for _, r := range p.runs {
-		s, e := max(r.start, lead)-lead, min(r.end, end)-lead
-		if s >= e {
-			continue
-		}
-		style := r.style
-		if !spans {
-			style = 0
-		}
-		if style == 0 && r.display == 0 {
-			continue
-		}
-		b.Spans = append(b.Spans, gofastcore.Span{Start: s, End: e, Style: style, Display: r.display})
-		b.Display |= r.display
-	}
+	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.text, Spans: p.spans, Display: p.display}
 	if href != "" {
 		b.Spans = append(b.Spans, gofastcore.Span{Start: 0, End: len(b.Text), Href: href})
 	}
