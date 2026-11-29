@@ -462,7 +462,7 @@ func (sh *sheet) textBody(s *xmlscan.Scanner, out []placed, pal *dml.Palette, ro
 	t.Removed, t.Unmapped = 0, 0
 	for i := range t.Paras {
 		p := &t.Paras[i]
-		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: string(t.Buf[p.Start:p.End]), Spans: p.Spans, Display: p.Display}
+		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Text, Spans: p.Spans, Display: p.Display}
 		if p.Listed {
 			b.Kind, b.Level, b.Ordered, b.Marker = gofastcore.KindListItem, uint8(p.Level+1), p.Ordered, p.Marker
 		}

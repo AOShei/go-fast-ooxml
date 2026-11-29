@@ -3,13 +3,11 @@ package dml
 import (
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/charset"
 	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/label"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-core/xmlscan"
@@ -256,14 +254,14 @@ func StartsProgram(action []byte) bool {
 
 // Para is one paragraph of a text body that has text.
 type Para struct {
-	Start, End int                // its text, trimmed, in Text.Buf
-	Spans      []gofastcore.Span  // formatting, links, and ranges the file declares not shown
-	Display    gofastcore.Display // every reason the file declares for part of it
-	Level      int                // from 0
-	Listed     bool               // it has a bullet or a number
-	Ordered    bool               // a number
-	Marker     string             // the bullet or number as shown
-	Size       float64            // the size its first text is shown at, in points
+	Text    string             // trimmed
+	Spans   []gofastcore.Span  // formatting, links, and ranges the file declares not shown
+	Display gofastcore.Display // every reason the file declares for part of it
+	Level   int                // from 0
+	Listed  bool               // it has a bullet or a number
+	Ordered bool               // a number
+	Marker  string             // the bullet or number as shown
+	Size    float64            // the size its first text is shown at, in points
 }
 
 // defaultSize is the size of text that nothing gives a size, in
@@ -301,7 +299,6 @@ type Text struct {
 	// SlideNumber, if not empty, is what a slide-number field shows.
 	SlideNumber string
 
-	Buf   []byte  // the text of the paragraphs
 	Paras []Para  // the paragraphs that have text
 	Scale float64 // the share of its size the text is shown at (autofit)
 
@@ -309,7 +306,11 @@ type Text struct {
 	Unmapped int // codes of symbol fonts with no character, over all bodies
 	Programs int // links that start a program or run a macro, over all bodies
 
-	spans  []gofastcore.Span
+	// The paragraph being read: its text, spans and display reasons are
+	// kept by core's builder. A run's text is cleaned once, into piece,
+	// and handed to the builder as clean text.
+	bt     blocktext.Builder
+	piece  []byte
 	raw    []byte
 	sym    []byte // for translating text in a symbol font
 	own    *ListStyle
@@ -326,7 +327,7 @@ type Text struct {
 // Read reads the text body whose Start token is current (p:txBody,
 // xdr:txBody, a:txBody) and consumes it.
 func (t *Text) Read(s *xmlscan.Scanner) {
-	t.Buf, t.Paras, t.spans = t.Buf[:0], t.Paras[:0], t.spans[:0]
+	t.Paras = t.Paras[:0]
 	t.Scale = 1
 	t.own = nil
 	t.have = [maxLevels]bool{}
@@ -407,7 +408,8 @@ func (t *Text) level(l int) *RunProps {
 
 // para reads one paragraph (a:p).
 func (t *Text) para(s *xmlscan.Scanner) {
-	start, spanStart := len(t.Buf), len(t.spans)
+	t.bt.Reset()
+	t.bt.Flags = clean.Ligatures
 	var pp ParaProps
 	level := 0
 	size := 0.0
@@ -424,72 +426,56 @@ func (t *Text) para(s *xmlscan.Scanner) {
 			}
 			readParaProps(s, &pp)
 		case s.Is(ns.Draw, "r"):
-			if shown := t.run(s, start, level, false); size == 0 {
+			if shown := t.run(s, level, false); size == 0 {
 				size = shown
 			}
 		case s.Is(ns.Draw, "fld"):
 			typ, _ := s.Attr(xmlscan.NoSpace, "type")
-			if shown := t.run(s, start, level, string(typ) == "slidenum"); size == 0 {
+			if shown := t.run(s, level, string(typ) == "slidenum"); size == 0 {
 				size = shown
 			}
 		case s.Is(ns.Draw, "br"):
-			t.Buf = append(t.Buf, '\n')
+			t.bt.LineBreak()
 			s.Skip()
 		case s.Is(ns.Draw, "endParaRPr"):
 			s.Skip()
 		case s.Is(ns.MC, "Choice"):
 			// One of two forms of the same content, for newer and older
 			// programs: an equation, and a picture or plain text of it.
-			choice = len(t.Buf)
+			choice = t.bt.Len()
 		case s.Is(ns.MC, "Fallback"):
-			if choice >= 0 && len(t.Buf) > choice {
+			if choice >= 0 && t.bt.Len() > choice {
 				s.Skip()
 			}
 			choice = -1
 		case s.Is(ns.Math, "oMathPara"), s.Is(ns.Math, "oMath"):
 			// An equation, in UnicodeMath, the linear form Office shows.
 			t.raw = omml.Linear(s, t.raw[:0])
-			var removed int
-			t.Buf, removed = clean.Append(t.Buf, t.raw, clean.Ligatures)
-			t.Removed += removed
+			t.appendText(t.raw)
 		}
 		// Anything else is a container whose content is read as it comes.
 	}
 
-	// Trimmed, with the spans moved to match.
-	raw := t.Buf[start:]
-	from, to := 0, len(raw)
-	for to > 0 {
-		r, n := utf8.DecodeLastRune(raw[:to])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		to -= n
-	}
-	for from < to {
-		r, n := utf8.DecodeRune(raw[from:to])
-		if !unicode.IsSpace(r) {
-			break
-		}
-		from += n
-	}
-	if from == to {
+	text, spans, display := t.bt.Finish()
+	if text == "" {
 		// An empty paragraph is spacing; it has no bullet and is not
 		// counted.
-		t.Buf, t.spans = t.Buf[:start], t.spans[:spanStart]
 		return
 	}
 	// A paragraph the document has no room for ends the reading of the
-	// part it is in; what was read before it is kept.
-	if !t.Budget.Take(t.Cost + to - from) {
-		t.Buf, t.spans = t.Buf[:start], t.spans[:spanStart]
+	// part it is in; what was read before it is kept. One address may be
+	// linked to any number of times: it counts against the text the
+	// document may hold each time it is written, once for each span.
+	cost := t.Cost + len(text)
+	for _, sp := range spans {
+		cost += len(sp.Href)
+	}
+	if !t.Budget.Take(cost) {
 		s.Abort(warn.ErrText)
 		return
 	}
-	t.Taken += int64(t.Cost + to - from)
-	p := Para{Start: start + from, End: start + to, Level: level, Size: size}
-	p.Spans, p.Display = hidden.Settle(t.spans[spanStart:], from, to, raw)
-	t.spans = t.spans[:spanStart]
+	t.Taken += int64(cost)
+	p := Para{Text: text, Spans: spans, Display: display, Level: level, Size: size}
 	t.bullet(&p, &pp)
 	t.Paras = append(t.Paras, p)
 }
@@ -579,10 +565,19 @@ func Number(n int, scheme string) string {
 	return body + "."
 }
 
+// appendText cleans text that is not in a run (an equation) and hands it
+// to the paragraph's builder.
+func (t *Text) appendText(b []byte) {
+	var removed int
+	t.piece, removed = clean.Append(t.piece[:0], b, clean.Ligatures)
+	t.Removed += removed
+	t.bt.AppendClean(t.piece)
+}
+
 // run reads one run of text (a:r) or a field (a:fld). It returns the
 // size the run's text is shown at, in points, or 0 if it has no text.
-func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) float64 {
-	start := len(t.Buf)
+func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
+	t.piece = t.piece[:0]
 	var rp RunProps
 	t.to.id, t.to.program = t.to.id[:0], false
 	depth := s.Depth()
@@ -596,7 +591,7 @@ func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) f
 		case s.Is(ns.Draw, "t"):
 			t.raw = s.AppendText(t.raw[:0])
 			if slideNumber && t.SlideNumber != "" {
-				t.Buf = append(t.Buf, t.SlideNumber...)
+				t.piece = append(t.piece, t.SlideNumber...)
 				continue
 			}
 			if font, sym := t.symbolFonts(&rp, level); font != symbol.None || sym != symbol.None {
@@ -608,7 +603,7 @@ func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) f
 				t.Unmapped += missing
 			}
 			var removed int
-			t.Buf, removed = clean.Append(t.Buf, t.raw, clean.Ligatures)
+			t.piece, removed = clean.Append(t.piece, t.raw, clean.Ligatures)
 			t.Removed += removed
 		default:
 			s.Skip()
@@ -617,7 +612,7 @@ func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) f
 	if t.to.program {
 		t.Programs++
 	}
-	if len(t.Buf) == start {
+	if len(t.piece) == 0 {
 		return 0
 	}
 	rp.inherit(t.level(level))
@@ -650,21 +645,11 @@ func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) f
 		}
 	}
 	if reasons != 0 || style != 0 || href != "" {
-		// The spans held are those of the paragraph being read.
-		sp := gofastcore.Span{Start: start - paraStart, End: len(t.Buf) - paraStart, Style: style, Href: href, Display: reasons}
-		if gofastcore.ExtendLastSpan(t.spans, sp) {
-			return shown
-		}
-		// One address may be linked to any number of times: it counts
-		// against the text the document may hold each time it is written.
-		if href != "" {
-			if !t.Budget.Take(len(href)) {
-				s.Abort(warn.ErrText)
-				return shown
-			}
-			t.Taken += int64(len(href))
-		}
-		t.spans = append(t.spans, sp)
+		h := t.bt.Open(gofastcore.Span{Style: style, Href: href, Display: reasons})
+		t.bt.AppendClean(t.piece)
+		t.bt.Close(h)
+	} else {
+		t.bt.AppendClean(t.piece)
 	}
 	return shown
 }

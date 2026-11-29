@@ -129,7 +129,7 @@ func (pg *page) body(sh *props) (title bool) {
 		b := gofastcore.Block{Kind: kind, Level: level, Loc: loc}
 		if len(t.Paras) == 1 {
 			p := &t.Paras[0]
-			b.Text, b.Spans, b.Display = string(t.Buf[p.Start:p.End]), p.Spans, p.Display
+			b.Text, b.Spans, b.Display = p.Text, p.Spans, p.Display
 		} else {
 			// A title of several paragraphs is one heading.
 			var text []byte
@@ -140,7 +140,7 @@ func (pg *page) body(sh *props) (title bool) {
 					text = append(text, '\n')
 				}
 				at := len(text)
-				text = append(text, t.Buf[p.Start:p.End]...)
+				text = append(text, p.Text...)
 				whole := p.Display
 				for _, sp := range p.Spans {
 					whole &^= sp.Display
@@ -163,7 +163,7 @@ func (pg *page) body(sh *props) (title bool) {
 	}
 	for i := range t.Paras {
 		p := &t.Paras[i]
-		b := gofastcore.Block{Kind: kind, Text: string(t.Buf[p.Start:p.End]), Spans: p.Spans, Display: p.Display, Loc: loc}
+		b := gofastcore.Block{Kind: kind, Text: p.Text, Spans: p.Spans, Display: p.Display, Loc: loc}
 		b.SetDisplayWhole(reasons)
 		switch {
 		case kind == gofastcore.KindNote:

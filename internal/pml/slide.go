@@ -430,7 +430,7 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 				if i > 0 {
 					raw = append(raw, '\n')
 				}
-				raw = append(raw, t.Buf[t.Paras[i].Start:t.Paras[i].End]...)
+				raw = append(raw, t.Paras[i].Text...)
 			}
 			o := &stack[len(stack)-1]
 			b := block(raw, o.author, o.date)

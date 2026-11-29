@@ -612,7 +612,7 @@ func TestPowerPointSpansAndLinks(t *testing.T) {
 	doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true})
 	expectSlides(t, doc,
 		`slide 1 ""`,
-		`  paragraph "Plain, bold and italic, struck2n off" ["bold" bold] [" and italic" bold+italic] ["struck" underline+strike] ["2" super] ["n" sub]`,
+		`  paragraph "Plain, bold and italic, struck2n off" ["bold" bold] ["and italic" bold+italic] ["struck" underline+strike] ["2" super] ["n" sub]`,
 		`  paragraph "See the report or the next slide" ["the report" ->https://example.com/report]`,
 		`  list_item[1] <•> "Bold from the list style" ["Bold from the list style" bold]`,
 	)

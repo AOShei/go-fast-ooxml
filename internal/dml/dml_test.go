@@ -262,7 +262,7 @@ func TestTextInheritance(t *testing.T) {
 	}
 	var got []para
 	for _, p := range txt.Paras {
-		got = append(got, para{string(txt.Buf[p.Start:p.End]), p.Marker, p.Display.String(), p.Level, len(p.Spans), p.Size})
+		got = append(got, para{p.Text, p.Marker, p.Display.String(), p.Level, len(p.Spans), p.Size})
 	}
 	want := []para{
 		{"size from the nearer style, no ink and bullet from the farther", "•", "no_ink", 0, 0, 24},
