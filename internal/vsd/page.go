@@ -57,10 +57,9 @@ type page struct {
 	lost     warn.Lost
 	unread   map[string]int
 
-	// A paragraph of a shape's text as it is read: core's builder keeps
-	// its text and spans; a piece of text is cleaned once, into piece.
-	bt    blocktext.Builder
-	piece []byte
+	// A paragraph of a shape's text as it is read: core's builder cleans
+	// it and keeps its text and spans.
+	bt blocktext.Builder
 }
 
 func (pg *page) reset(ref *pageRef, room *gofastcore.TextBudget) {
