@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
@@ -132,26 +131,12 @@ func (pg *page) body(sh *props) (title bool) {
 			b.Text, b.Spans, b.Display = p.Text, p.Spans, p.Display
 		} else {
 			// A title of several paragraphs is one heading.
-			var text []byte
-			var spans []gofastcore.Span
 			for i := range t.Paras {
 				p := &t.Paras[i]
-				if i > 0 {
-					text = append(text, '\n')
-				}
-				at := len(text)
-				text = append(text, p.Text...)
-				whole := p.Display
-				for _, sp := range p.Spans {
-					whole &^= sp.Display
-				}
-				spans = gofastcore.AppendSpansShifted(spans, p.Spans, at)
-				if whole != 0 {
-					spans = append(spans, gofastcore.Span{Start: at, End: len(text), Display: whole})
-				}
+				para := gofastcore.Block{Spans: p.Spans, Display: p.Display}
+				pg.lines.Add("", p.Text, p.Spans, para.DisplayWhole())
 			}
-			b.Text = string(text)
-			b.Spans, b.Display = hidden.Settle(spans, 0, len(text), text)
+			b.Text, b.Spans, b.Display = pg.lines.Finish()
 		}
 		b.SetDisplayWhole(reasons)
 		pg.blocks = append(pg.blocks, b)

@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
@@ -405,49 +406,29 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 }
 
 // join gives the text of blocks as it is written into a note or a header,
-// as flatten does, and carries their formatting and display reasons along:
-// spans are moved to their place in the joined text, and a reason that
-// held for one whole block becomes a span over that block's text. A reason
-// that then covers all of the joined text is a reason of the whole.
+// as flatten does, with core's joiner: their spans are moved to their place
+// in the joined text, and a reason that held for one whole block covers
+// its line, and the line break that sets it apart.
 func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Display) {
 	if len(blocks) == 1 && blocks[0].Table == nil && blocks[0].Marker == "" && blocks[0].Kind != gofastcore.KindImage {
 		return blocks[0].Text, blocks[0].Spans, blocks[0].Display
 	}
-	var sb strings.Builder
-	var spans []gofastcore.Span
+	var l blocktext.Lines
 	for i := range blocks {
 		b := &blocks[i]
-		if b.Kind == gofastcore.KindImage {
-			continue
-		}
-		text := flatten(blocks[i : i+1])
-		if text == "" {
-			continue
-		}
-		if sb.Len() > 0 {
-			sb.WriteByte('\n')
-		}
-		at := sb.Len()
-		sb.WriteString(text)
-		if b.Table != nil {
+		switch {
+		case b.Kind == gofastcore.KindImage:
+		case b.Table != nil:
 			// What is said of the table's cells is said of their text.
-			_, cells := tableText(b.Table)
-			if whole := b.DisplayWhole(); whole != 0 {
-				spans = append(spans, gofastcore.Span{Start: at, End: at + len(text), Display: whole})
-			}
-			spans = gofastcore.AppendSpansShifted(spans, cells, at)
-			continue
+			text, cells := tableText(b.Table)
+			l.Add("", text, cells, b.DisplayWhole())
+		case b.Marker != "" && b.Kind != gofastcore.KindFootnote:
+			l.Add(b.Marker, b.Text, b.Spans, b.DisplayWhole())
+		default:
+			l.Add("", b.Text, b.Spans, b.DisplayWhole())
 		}
-		// A label written in front of the text shifts its spans.
-		shift := at + len(text) - len(b.Text)
-		if whole := b.DisplayWhole(); whole != 0 {
-			spans = append(spans, gofastcore.Span{Start: shift, End: at + len(text), Display: whole})
-		}
-		spans = gofastcore.AppendSpansShifted(spans, b.Spans, shift)
 	}
-	text := sb.String()
-	settled, hidden := settle(spans, 0, len(text), []byte(text))
-	return text, settled, hidden
+	return l.Finish()
 }
 
 // tableText gives a table as text, rows on lines and cells separated by

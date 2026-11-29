@@ -1,6 +1,7 @@
 package gofastooxml_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -260,6 +261,35 @@ func TestWordHiddenTextInNotesAndCells(t *testing.T) {
 		`note "Visible remark.\nTiny remark." author=A type=comment`,
 		`table display=hidden header=0 [["plain" "seen unseen"]] display_cell(0,1 hidden)`,
 	)
+	ooxmltest.CheckDocument(t, doc)
+}
+
+// A paragraph of a note hidden whole is hidden with the line break that
+// sets it apart, so that taking the hidden text out leaves no empty line.
+func TestWordHiddenParagraphsInNotes(t *testing.T) {
+	body := para(run(text("A claim."))+run(`<w:footnoteReference w:id="2"/>`)+run(`<w:commentReference w:id="0"/>`)) +
+		para(run(text("Another."))+run(`<w:footnoteReference w:id="3"/>`))
+	pkg := ooxmltest.Docx(body)
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+para(run(text("Gamma.")))+para(styled(vanish, "Delta."))+para(run(text("Epsilon.")))+`</w:footnote>`+
+			`<w:footnote w:id="3">`+para(styled(vanish, "Hidden first."))+para(run(text("Shown.")))+`</w:footnote>`)
+	pkg.WordPart("comments.xml", ooxmltest.CTComments, ooxmltest.RelComments, "comments",
+		`<w:comment w:id="0" w:author="A">`+para(run(text("One.")))+para(styled(vanish, "Two."))+para(run(text("Three.")))+`</w:comment>`)
+	doc := word(t, pkg, nil)
+	expectBlocks(t, doc,
+		`paragraph "A claim."`,
+		`footnote {1} "Gamma.\nDelta.\nEpsilon." display=hidden ["\nDelta." hidden]`,
+		`note "One.\nTwo.\nThree." display=hidden ["\nTwo." hidden] author=A type=comment`,
+		`paragraph "Another."`,
+		`footnote {2} "Hidden first.\nShown." display=hidden ["Hidden first.\n" hidden]`,
+	)
+	var shown []string
+	for _, b := range doc.Parts[0].Blocks {
+		shown = append(shown, b.DisplayedText(gofastcore.DisplayAny))
+	}
+	if want := []string{"A claim.", "Gamma.\nEpsilon.", "One.\nThree.", "Another.", "Shown."}; !slices.Equal(shown, want) {
+		t.Errorf("without hidden text: %q, want %q", shown, want)
+	}
 	ooxmltest.CheckDocument(t, doc)
 }
 

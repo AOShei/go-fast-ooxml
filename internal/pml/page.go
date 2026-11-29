@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
@@ -291,6 +292,7 @@ type page struct {
 	number string                 // what a slide-number field shows
 	fonts  dml.ListStyle          // scratch: the colour a shape's style gives its text
 	chain  [5]*dml.ListStyle      // scratch
+	lines  blocktext.Lines        // scratch: a title of several paragraphs
 	link   func(id []byte) string // set once
 
 	// What the part says of itself.
