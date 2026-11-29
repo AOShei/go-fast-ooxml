@@ -586,7 +586,7 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 				for k := pg.hfBlock[i][j]; k < pg.hfBlock[i][j+1] && k < len(blocks); k++ {
 					from[k] = int8(i)
 					if !pg.hf[i] {
-						blocks[k].Display |= gofastcore.DisplayHidden
+						blocks[k].SetDisplayWhole(gofastcore.DisplayHidden)
 					}
 				}
 			}

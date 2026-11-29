@@ -280,11 +280,7 @@ func (p *parser) emitBody(out *[]gofastcore.Block, b gofastcore.Block) {
 		p.code.WriteByte('\n')
 		p.code.WriteString(b.Text)
 		last.Text = p.code.String()
-		for _, span := range b.Spans {
-			span.Start += at
-			span.End += at
-			last.Spans = append(last.Spans, span)
-		}
+		last.Spans = gofastcore.AppendSpansShifted(last.Spans, b.Spans, at)
 		return
 	}
 	*out = append(*out, b)
@@ -661,32 +657,6 @@ func (p *parser) format(pp *paraProps) {
 	st.declared = st.base.display()
 }
 
-// hideWhole records that all of a block is hidden for the given reasons.
-// The reasons then belong to the block, not to parts of it.
-func hideWhole(b *gofastcore.Block, reasons gofastcore.Display) {
-	b.Display |= reasons
-	if b.Table != nil {
-		kept := b.Table.Display[:0]
-		for _, h := range b.Table.Display {
-			if h.Display &^= reasons; h.Display != 0 {
-				kept = append(kept, h)
-			}
-		}
-		if b.Table.Display = kept; len(kept) == 0 {
-			b.Table.Display = nil
-		}
-	}
-	kept := b.Spans[:0]
-	for _, sp := range b.Spans {
-		if sp.Display &^= reasons; sp.Display != 0 || sp.Style != 0 || sp.Href != "" {
-			kept = append(kept, sp)
-		}
-	}
-	if b.Spans = kept; len(kept) == 0 {
-		b.Spans = nil
-	}
-}
-
 // tidy cleans the text appended since start, in place: valid UTF-8, no
 // control characters, ligatures expanded in prose. Cleaning each piece as
 // it arrives keeps the offsets of the pieces true.
@@ -724,11 +694,9 @@ func (p *parser) span(start int, style gofastcore.Style, href string, hidden gof
 	if to <= from {
 		return
 	}
-	if n := len(p.spans); n > p.para.spanStart {
-		if last := &p.spans[n-1]; last.End == from && last.Style == style && last.Href == href && last.Display == hidden {
-			last.End = to
-			return
-		}
+	s := gofastcore.Span{Start: from, End: to, Style: style, Href: href, Display: hidden}
+	if gofastcore.ExtendLastSpan(p.spans[p.para.spanStart:], s) {
+		return
 	}
 	// One address may be linked to any number of times: it counts against
 	// the text the document may hold each time it is written.
@@ -736,7 +704,7 @@ func (p *parser) span(start int, style gofastcore.Style, href string, hidden gof
 		p.s.Abort(warn.ErrText)
 		return
 	}
-	p.spans = append(p.spans, gofastcore.Span{Start: from, End: to, Style: style, Href: href, Display: hidden})
+	p.spans = append(p.spans, s)
 }
 
 // block turns the paragraph that has just been read into a block.
@@ -903,7 +871,7 @@ func (p *parser) run(deleted bool) {
 		case "sym":
 			p.symbol()
 		case "ruby":
-			p.ruby()
+			p.ruby(deleted)
 		case "footnoteReference":
 			p.noteRef(p.r.footnotes, 0)
 		case "endnoteReference":
@@ -973,7 +941,7 @@ func (p *parser) run(deleted bool) {
 	if hidden&gofastcore.DisplayHidden != 0 {
 		for i := hung; i < len(p.after); i++ {
 			if b := &p.after[i]; b.Kind != gofastcore.KindNote {
-				hideWhole(b, gofastcore.DisplayHidden)
+				b.SetDisplayWhole(gofastcore.DisplayHidden)
 			}
 		}
 	}
@@ -1069,10 +1037,12 @@ func (p *parser) runText(font symbol.Font) {
 // ruby reads w:ruby: text with a pronunciation guide set above it, as in
 // Japanese. The base text is followed by the guide in full-width
 // parentheses, the usual way to write the pair on one line, so that
-// neither is lost.
-func (p *parser) ruby() {
+// neither is lost. deleted says the ruby is inside a tracked deletion,
+// where its runs' text is in w:delText.
+func (p *parser) ruby(deleted bool) {
 	s := &p.s
 	var guide []byte
+	var guideSpans []gofastcore.Span // offsets in guide
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -1085,24 +1055,32 @@ func (p *parser) ruby() {
 		start := len(p.text)
 		switch {
 		case s.Is(ns.Word, "rt"):
-			p.rubyRuns()
+			// The guide's runs record their spans apart, where no span
+			// of the paragraph's can be extended over them; the spans go
+			// with the guide to where it is written.
+			spans, spanStart := p.spans, p.para.spanStart
+			p.spans, p.para.spanStart = nil, 0
+			p.rubyRuns(deleted)
+			guideSpans = gofastcore.AppendSpansShifted(guideSpans, p.spans, len(guide)-(start-p.para.start))
+			p.spans, p.para.spanStart = spans, spanStart
 			guide = append(guide, p.text[start:]...)
 			p.text = p.text[:start]
 		case s.Is(ns.Word, "rubyBase"):
-			p.rubyRuns()
+			p.rubyRuns(deleted)
 		default:
 			s.Skip()
 		}
 	}
 	if len(guide) > 0 {
 		p.text = append(p.text, "\uFF08"...)
+		p.spans = gofastcore.AppendSpansShifted(p.spans, guideSpans, len(p.text)-p.para.start)
 		p.text = append(p.text, guide...)
 		p.text = append(p.text, "\uFF09"...)
 	}
 }
 
 // rubyRuns reads the runs inside w:rt or w:rubyBase.
-func (p *parser) rubyRuns() {
+func (p *parser) rubyRuns(deleted bool) {
 	s := &p.s
 	depth := s.Depth()
 	for {
@@ -1112,7 +1090,7 @@ func (p *parser) rubyRuns() {
 		}
 		if k == xmlscan.Start {
 			if s.Is(ns.Word, "r") {
-				p.run(false)
+				p.run(deleted)
 			} else if transparent, _ := p.wrapper(); !transparent {
 				s.Skip()
 			}
@@ -1315,7 +1293,7 @@ func (p *parser) drawing(deleted bool) {
 	}
 	if unseen {
 		for i := boxes; i < len(p.after); i++ {
-			hideWhole(&p.after[i], gofastcore.DisplayHidden)
+			p.after[i].SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 	}
 	if line && p.body && p.tables == 0 && p.cell == nil && p.boxes == 0 {
@@ -1347,14 +1325,14 @@ func (p *parser) drawing(deleted bool) {
 			Attrs: map[string]string{"href": target},
 		}
 		if unseen {
-			b.Display = gofastcore.DisplayHidden
+			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 		p.after = append(p.after, b)
 		return
 	}
 	b := p.r.imageBlock(target, alt)
 	if unseen {
-		b.Display |= gofastcore.DisplayHidden
+		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
 	p.after = append(p.after, b)
 }
@@ -1374,7 +1352,7 @@ func (p *parser) horizontalLine(deleted, unseen bool) {
 	p.produced++
 	b := gofastcore.Block{Kind: gofastcore.KindThematicBreak, Origin: gofastcore.OriginNative}
 	if unseen {
-		b.Display = gofastcore.DisplayHidden
+		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
 	if len(bytes.TrimSpace(p.text[p.para.start:])) == 0 && p.para.lead == 0 {
 		p.para.lead = len(p.after) + 1

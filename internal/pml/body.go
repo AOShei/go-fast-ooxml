@@ -144,9 +144,8 @@ func (pg *page) body(sh *props) (title bool) {
 				whole := p.Display
 				for _, sp := range p.Spans {
 					whole &^= sp.Display
-					sp.Start, sp.End = sp.Start+at, sp.End+at
-					spans = append(spans, sp)
 				}
+				spans = gofastcore.AppendSpansShifted(spans, p.Spans, at)
 				if whole != 0 {
 					spans = append(spans, gofastcore.Span{Start: at, End: len(text), Display: whole})
 				}
@@ -154,7 +153,7 @@ func (pg *page) body(sh *props) (title bool) {
 			b.Text = string(text)
 			b.Spans, b.Display = hidden.Settle(spans, 0, len(text), text)
 		}
-		b.Display |= reasons
+		b.SetDisplayWhole(reasons)
 		pg.blocks = append(pg.blocks, b)
 		if level == 1 && pg.role == roleSlide && pg.title == "" {
 			pg.title = strings.Join(strings.Fields(b.Text), " ")
@@ -164,7 +163,8 @@ func (pg *page) body(sh *props) (title bool) {
 	}
 	for i := range t.Paras {
 		p := &t.Paras[i]
-		b := gofastcore.Block{Kind: kind, Text: string(t.Buf[p.Start:p.End]), Spans: p.Spans, Display: p.Display | reasons, Loc: loc}
+		b := gofastcore.Block{Kind: kind, Text: string(t.Buf[p.Start:p.End]), Spans: p.Spans, Display: p.Display, Loc: loc}
+		b.SetDisplayWhole(reasons)
 		switch {
 		case kind == gofastcore.KindNote:
 			b.Attrs = map[string]string{gofastcore.AttrNoteType: gofastcore.NoteSpeaker}

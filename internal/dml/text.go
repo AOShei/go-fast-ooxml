@@ -650,13 +650,10 @@ func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) f
 		}
 	}
 	if reasons != 0 || style != 0 || href != "" {
-		from, to := start-paraStart, len(t.Buf)-paraStart
 		// The spans held are those of the paragraph being read.
-		if n := len(t.spans); n > 0 {
-			if last := &t.spans[n-1]; last.End == from && last.Style == style && last.Href == href && last.Display == reasons {
-				last.End = to
-				return shown
-			}
+		sp := gofastcore.Span{Start: start - paraStart, End: len(t.Buf) - paraStart, Style: style, Href: href, Display: reasons}
+		if gofastcore.ExtendLastSpan(t.spans, sp) {
+			return shown
 		}
 		// One address may be linked to any number of times: it counts
 		// against the text the document may hold each time it is written.
@@ -667,7 +664,7 @@ func (t *Text) run(s *xmlscan.Scanner, paraStart, level int, slideNumber bool) f
 			}
 			t.Taken += int64(len(href))
 		}
-		t.spans = append(t.spans, gofastcore.Span{Start: from, End: to, Style: style, Href: href, Display: reasons})
+		t.spans = append(t.spans, sp)
 	}
 	return shown
 }

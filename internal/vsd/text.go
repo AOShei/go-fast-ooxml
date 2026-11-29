@@ -187,7 +187,7 @@ func (pg *page) shapeText(v view, box dml.Rect, boxed, hidden bool) {
 			b.Loc.BBox = gofastcore.Rect(box)
 		}
 		if hidden {
-			b.Display |= gofastcore.DisplayHidden
+			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 		made = append(made, b)
 	}

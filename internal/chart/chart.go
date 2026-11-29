@@ -460,7 +460,7 @@ func (c *Chart) Blocks(budget *gofastcore.TextBudget, name string) (blocks []gof
 			b.Attrs[key] = v
 		}
 		if t.Filtered {
-			b.Display = gofastcore.DisplayHidden
+			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 		blocks = append(blocks, b)
 		if cut {

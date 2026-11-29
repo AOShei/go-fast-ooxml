@@ -285,5 +285,7 @@ func (pg *page) table(sh *props) {
 			tb.Display = append(tb.Display, gofastcore.DisplayCells{Row: int(cn.row), Col: int(cn.col), RowSpan: 1, ColSpan: 1, Display: part})
 		}
 	}
-	pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindTable, Table: tb, Display: all | sh.reasons, Loc: gofastcore.Location{BBox: bbox(sh)}})
+	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: tb, Display: all, Loc: gofastcore.Location{BBox: bbox(sh)}}
+	b.SetDisplayWhole(sh.reasons)
+	pg.blocks = append(pg.blocks, b)
 }

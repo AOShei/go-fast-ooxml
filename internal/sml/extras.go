@@ -407,7 +407,7 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 					sh.noteErr(rel.Target, err)
 				}
 				if unseen {
-					b.Display = gofastcore.DisplayHidden
+					b.SetDisplayWhole(gofastcore.DisplayHidden)
 				}
 				b.Loc.Range = cellName(row, col)
 				out = append(out, placed{row: row, col: col, block: b})
@@ -468,7 +468,7 @@ func (sh *sheet) textBody(s *xmlscan.Scanner, out []placed, pal *dml.Palette, ro
 		}
 		if unseen {
 			// All of it, whatever is true of parts.
-			b.Display |= gofastcore.DisplayHidden
+			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 		b.Loc.Range = cellName(row, col)
 		out = append(out, placed{row: row, col: col, block: b})
