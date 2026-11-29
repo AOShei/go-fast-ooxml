@@ -293,6 +293,25 @@ func TestWordHiddenParagraphsInNotes(t *testing.T) {
 	ooxmltest.CheckDocument(t, doc)
 }
 
+// A list item of a comment hidden whole is hidden with its label.
+func TestWordHiddenListItemInComment(t *testing.T) {
+	body := para(run(text("A claim.")) + run(`<w:commentReference w:id="0"/>`))
+	pkg := ooxmltest.Docx(body).WithStyles(wordStyles + `<w:style w:type="paragraph" w:styleId="Secret"><w:name w:val="Secret"/><w:rPr><w:vanish/></w:rPr></w:style>`).WithNumbering(wordNumbering)
+	pkg.WordPart("comments.xml", ooxmltest.CTComments, ooxmltest.RelComments, "comments",
+		`<w:comment w:id="0" w:author="A">`+ooxmltest.ListPara(1, 0, "Shown item")+
+			`<w:p><w:pPr><w:pStyle w:val="Secret"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>`+run(text("Hidden item"))+`</w:p>`+
+			ooxmltest.ListPara(1, 0, "Last item")+`</w:comment>`)
+	doc := word(t, pkg, nil)
+	expectBlocks(t, doc,
+		`paragraph "A claim."`,
+		`note "1. Shown item\n2. Hidden item\n3. Last item" display=hidden ["\n2. Hidden item" hidden] author=A type=comment`,
+	)
+	if got, want := doc.Parts[0].Blocks[1].DisplayedText(gofastcore.DisplayAny), "1. Shown item\n3. Last item"; got != want {
+		t.Errorf("without hidden text: %q, want %q", got, want)
+	}
+	ooxmltest.CheckDocument(t, doc)
+}
+
 func TestWordInlineFormattingAndLinks(t *testing.T) {
 	pkg := ooxmltest.Docx("").WithStyles(hiddenStyles)
 	link := pkg.ExternalRel("word/document.xml", ooxmltest.RelHyperlink, "https://example.org/page")
