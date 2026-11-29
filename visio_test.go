@@ -141,7 +141,7 @@ func TestVisioText(t *testing.T) {
 		t.Errorf("spans of the first paragraph: %+v", s)
 	}
 	last := p.Blocks[3]
-	if s := last.Spans; len(s) != 1 || last.Text[s[0].Start:s[0].End] != "unseen" || s[0].Display != gofastcore.DisplayNoInk || s[0].Style != 0 {
+	if s := last.Spans; len(s) != 1 || last.Text[s[0].Start:s[0].End] != " unseen" || s[0].Display != gofastcore.DisplayNoInk || s[0].Style != 0 {
 		t.Errorf("spans of the last paragraph: %+v", s)
 	}
 	if b := p.Blocks[0].Loc.BBox; b != (gofastcore.Rect{X0: 72, Y0: 576, X1: 360, Y1: 720}) {

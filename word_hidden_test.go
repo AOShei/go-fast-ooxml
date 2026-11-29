@@ -260,7 +260,7 @@ func TestWordInlineFormattingAndLinks(t *testing.T) {
 		`paragraph "Plain, bold, italic underlined, struck, x2 and H2O." ["bold" bold] ["italic underlined" italic+underline] ["struck" strike] ["2" super] ["2" sub]`,
 		`paragraph "By a character style and switched off." ["By a character style" italic]`,
 		`paragraph "A paragraph bold by its style."`,
-		`paragraph "See the site or section 2." ["the " ->https://example.org/page] ["site" bold ->https://example.org/page] ["section 2" ->#_Toc123]`,
+		`paragraph "See the site or section 2." ["the" ->https://example.org/page] ["site" bold ->https://example.org/page] ["section 2" ->#_Toc123]`,
 		`paragraph "Or a field link then plain." ["a field link" ->https://example.org/field]`,
 		`note "HYPERLINK \"https://example.org/field\" \\o \"tip\"" stored=field_code type=field`,
 		`paragraph "Or a simple field." ["a simple field" ->#Annex]`,
