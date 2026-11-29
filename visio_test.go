@@ -162,6 +162,26 @@ func TestVisioText(t *testing.T) {
 	}
 }
 
+// Control characters in a shape's text are removed and counted, in a
+// span or not.
+func TestVisioControlCharacters(t *testing.T) {
+	text := `<Section N="Character"><Row IX="0"/><Row IX="1"><Cell N="Style" V="1"/></Row></Section>` +
+		`<Text><cp IX="0"/>bell&#7;here <cp IX="1"/>bo&#1;ld&#127;</Text>`
+	v := ooxmltest.Visio{Pages: []ooxmltest.VisioPage{{Name: "P", Shapes: ooxmltest.VisioShape(1, 1, 1, 4, 2, text)}}}
+	p := visio(t, v, &gofastcore.Options{Spans: true}).Parts[0]
+	sameLines(t, "blocks", lines(p), []string{"paragraph bellhere bold"})
+	if s := p.Blocks[0].Spans; len(s) != 1 || p.Blocks[0].Text[s[0].Start:s[0].End] != "bold" {
+		t.Errorf("spans: %+v", s)
+	}
+	found := false
+	for _, w := range p.Warnings {
+		found = found || (w.Code == gofastcore.WarnTextControlCharactersRemoved && w.Message == "3")
+	}
+	if !found {
+		t.Errorf("no warning of 3 control characters removed: %+v", p.Warnings)
+	}
+}
+
 // A shape that is an instance of a master takes its text, cells and rows
 // from the master's shape: the place, the fields' formats, and a group's
 // shapes, each from the master's shape it names.
