@@ -7,6 +7,8 @@ minor version may change the API.
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-11-30
+
 ### Fixed
 
 - **PowerPoint and Visio: a comment attached to a shape follows that
@@ -798,7 +800,8 @@ result: `ooxml.formula_no_value` no longer counts it.
 - The legacy binary formats (`.doc`, `.xls`, `.ppt`).
 - Files protected by rights management.
 
-[Unreleased]: https://github.com/AOShei/go-fast-ooxml/compare/v0.7.5...HEAD
+[Unreleased]: https://github.com/AOShei/go-fast-ooxml/compare/v0.7.6...HEAD
+[0.7.6]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.6
 [0.7.5]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.5
 [0.7.4]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.4
 [0.7.3]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.3
