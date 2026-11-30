@@ -103,21 +103,27 @@ minor version may change the API.
 
 ### Fixed
 
-- A Word table row the file hides with its own switch (`w:hidden` in
-  the row's `w:trPr`, ECMA-376 17.4.20) is declared hidden, whatever its
+- A Word table row the file hides with its own switch (`w:hidden` in the
+  row's `w:trPr`, ECMA-376 17.4.20) is declared hidden, whatever its
   cells hold: a `table.display` region over the row, and the reason
-  `hidden` on the table. Rows hidden one under another make one region,
-  and a table whose every row is hidden is hidden whole. A row of a
-  table written as text (a grid far larger than its cells) is a hidden
-  paragraph. Before, the switch was not read and the row came out
-  shown. Only the row's own `w:trPr` counts: a table style's is ignored,
-  as Word ignores it, and so is `w:trPrChange`, the row's former
-  properties. A row hidden only by its cells' text is as before: its
-  cells are hidden, and the row still stands. In a footnote, endnote,
-  comment, header or footer, the hidden row covers its line break, so
-  taking it out leaves no empty line. In `testdata/corpus` 1 of 7,700
-  files changes, and in the Common Crawl batch 1 of 1,980; no other set
-  changes, with spans or without.
+  `hidden` on the table. Each hidden row is a region of its own, as each
+  hidden cell is, and a table whose every row is hidden is hidden whole.
+  A row of a table written as text (a grid far larger than its cells) is
+  a hidden paragraph. Before, the switch was not read and the row came
+  out shown. Only the row's own `w:trPr` counts: a table style's is
+  ignored, as Word ignores it, and so is `w:trPrChange`, the row's
+  former properties. A row hidden only by its cells' text is as before:
+  its cells are hidden, and the row still stands. In a footnote,
+  endnote, comment, header or footer, the hidden row covers its line
+  break, so taking it out leaves no empty line. In `testdata/corpus` 1
+  of 7,700 files changes, and in the Common Crawl batch 1 of 1,980; no
+  other set changes, with spans or without.
+- The README said that in every table, cells with the same reasons side
+  by side or one under another make one region. That holds for Excel's
+  cells, hidden rows and hidden columns, and for Visio's invisible rows;
+  in Word and PowerPoint each cell with a reason is a region of its own,
+  and so is each hidden Word row. The README now says which is which.
+  Nothing in the output changes.
 - Text a tracked change removed is a note that keeps what its runs say:
   their formatting and links, with spans, and what the file hides of it.
   A removal hidden whole is a note hidden whole, and one hidden in part

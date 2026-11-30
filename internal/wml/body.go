@@ -1716,21 +1716,15 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 	marked := make([]int, cols)        // per column: index in t.Display of the entry of that merge's first cell, plus one
 	var joins map[int]*strings.Builder // per merge (index in t.Merges): the text of its first cell and those it covers
 	nextHidden := 0                    // index in hiddenRows of the next hidden row
-	lastHidden := 0                    // index in t.Display of the region of the hidden rows just above, plus one
 	for r, row := range rows {
 		t.Rows[r] = make([]string, cols)
-		// A row the file hides is a region of the table's width, which
-		// the hidden rows under it join; its cells' own reasons are then
+		// A row the file hides is a region of its own, the table's
+		// width, as a hidden cell is; its cells' own reasons are then
 		// said by it.
 		rowHidden := nextHidden < len(hiddenRows) && hiddenRows[nextHidden] == r
 		if rowHidden {
 			nextHidden++
-			if lastHidden > 0 && t.Display[lastHidden-1].Row+t.Display[lastHidden-1].RowSpan == r {
-				t.Display[lastHidden-1].RowSpan++
-			} else {
-				t.Display = append(t.Display, gofastcore.DisplayCells{Row: r, Col: 0, RowSpan: 1, ColSpan: cols, Display: gofastcore.DisplayHidden})
-				lastHidden = len(t.Display)
-			}
+			t.Display = append(t.Display, gofastcore.DisplayCells{Row: r, Col: 0, RowSpan: 1, ColSpan: cols, Display: gofastcore.DisplayHidden})
 			hidden |= gofastcore.DisplayHidden
 		}
 		col := before[r]

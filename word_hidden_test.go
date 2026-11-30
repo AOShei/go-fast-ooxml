@@ -609,7 +609,7 @@ func TestWordHiddenTableRows(t *testing.T) {
 }
 
 // A table whose every row is hidden is hidden whole; hidden rows one
-// under another are one region; a hidden row in a
+// under another are a region each; a hidden row in a
 // table written as text (a grid out of proportion to its cells) is a
 // hidden paragraph; text of a hidden row joining a merge's first cell
 // above takes its reason there.
@@ -625,10 +625,11 @@ func TestWordHiddenTableRowsWhole(t *testing.T) {
 	expectBlocks(t, doc,
 		`table display=hidden header=0 [["a"] ["b"]]`,
 		`table display=hidden header=0 [["top\nunder" "x"] ["" "y"]] merges=[{0 0 2 1}] display_cell(1,0 hidden) display_cell(0,0 hidden)`,
-		`table display=hidden header=0 [["1"] ["2"] ["3"] ["4"] ["5"]] display_cell(1,0 hidden) display_cell(4,0 hidden)`,
+		`table display=hidden header=0 [["1"] ["2"] ["3"] ["4"] ["5"]] display_cell(1,0 hidden) display_cell(2,0 hidden) display_cell(4,0 hidden)`,
 	)
 	if got, want := doc.Parts[0].Blocks[2].Table.Display, []gofastcore.DisplayCells{
-		{Row: 1, Col: 0, RowSpan: 2, ColSpan: 1, Display: gofastcore.DisplayHidden},
+		{Row: 1, Col: 0, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
+		{Row: 2, Col: 0, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
 		{Row: 4, Col: 0, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
 	}; !slices.Equal(got, want) {
 		t.Errorf("regions %v, want %v", got, want)
