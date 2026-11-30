@@ -280,6 +280,40 @@ func TestTextInheritance(t *testing.T) {
 	}
 }
 
+// Control characters are removed from a run and counted. A run of
+// nothing else has no text: it does not give its paragraph a size, and a
+// no-ink one marks nothing. A run of white space is text, as it was.
+func TestTextControlCharacters(t *testing.T) {
+	body := `<p:txBody xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="` + nsDraw + `"><a:bodyPr/>` +
+		`<a:p><a:r><a:rPr sz="4400"/><a:t>&#1;&#2;</a:t></a:r><a:r><a:rPr sz="1200"/><a:t>Shown</a:t></a:r></a:p>` +
+		`<a:p><a:r><a:rPr sz="4400"/><a:t> </a:t></a:r><a:r><a:rPr sz="1200"/><a:t>Spaced</a:t></a:r></a:p>` +
+		`<a:p><a:r><a:t>a </a:t></a:r><a:r><a:rPr><a:noFill/></a:rPr><a:t>&#3;</a:t></a:r><a:r><a:t>b&#127;c</a:t></a:r></a:p></p:txBody>`
+	var txt Text
+	txt.Palette, txt.Styles = palette(), true
+	txt.Read(scan(body))
+	type para struct {
+		text, display string
+		spans         int
+		size          float64
+	}
+	var got []para
+	for _, p := range txt.Paras {
+		got = append(got, para{p.Text, p.Display.String(), len(p.Spans), p.Size})
+	}
+	want := []para{{"Shown", "", 0, 12}, {"Spaced", "", 0, 44}, {"a bc", "", 0, 18}}
+	if len(got) != len(want) {
+		t.Fatalf("%d paragraphs: %+v", len(got), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("paragraph %d:\n got  %+v\n want %+v", i, got[i], want[i])
+		}
+	}
+	if txt.Removed != 4 {
+		t.Errorf("%d control characters removed, want 4", txt.Removed)
+	}
+}
+
 // Reading text allocates the text of each paragraph, once, and nothing
 // for each run beyond the spans that mark something.
 func TestTextAllocations(t *testing.T) {
