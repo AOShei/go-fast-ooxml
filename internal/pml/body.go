@@ -79,7 +79,9 @@ func (pg *page) body(sh *props) (title bool) {
 	}
 	t.Styles, t.Link, t.SlideNumber = pg.p.opts.Spans, pg.link, pg.number
 	t.Cost = gofastcore.BlockCost
+	t.Positions = pg.anchors
 	t.Read(s)
+	t.Positions = false
 	pg.programs += t.Programs
 	t.Programs = 0
 
@@ -139,6 +141,9 @@ func (pg *page) body(sh *props) (title bool) {
 			b.Text, b.Spans, b.Display = pg.lines.Finish()
 		}
 		b.SetDisplayWhole(reasons)
+		if pg.anchors {
+			pg.texts = append(pg.texts, textAt{id: sh.id, block: len(pg.blocks), start: t.Paras[0].Start})
+		}
 		pg.blocks = append(pg.blocks, b)
 		if level == 1 && pg.role == roleSlide && pg.title == "" {
 			pg.title = strings.Join(strings.Fields(b.Text), " ")
@@ -155,6 +160,9 @@ func (pg *page) body(sh *props) (title bool) {
 			b.Attrs = map[string]string{gofastcore.AttrNoteType: gofastcore.NoteSpeaker}
 		case kind == gofastcore.KindParagraph && p.Listed:
 			b.Kind, b.Level, b.Ordered, b.Marker = gofastcore.KindListItem, uint8(p.Level+1), p.Ordered, p.Marker
+		}
+		if pg.anchors {
+			pg.texts = append(pg.texts, textAt{id: sh.id, block: len(pg.blocks), start: p.Start})
 		}
 		pg.blocks = append(pg.blocks, b)
 	}

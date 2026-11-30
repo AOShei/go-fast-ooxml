@@ -331,6 +331,30 @@ func TestVisioComments(t *testing.T) {
 	}
 }
 
+// A comment on a shape follows that shape's blocks, and a comment on a
+// group those of the shapes it holds (core's rule 9). One on the page, or
+// on a shape that gave no block, follows the page's content.
+func TestVisioCommentsFollowTheirShape(t *testing.T) {
+	comments := `<AuthorList><AuthorEntry ID="0" Name="Ann" Initials="A"/></AuthorList><CommentList>` +
+		`<CommentEntry AuthorID="0" PageID="0" Date="2026-11-26T10:00:00">On the page.</CommentEntry>` +
+		`<CommentEntry AuthorID="0" PageID="0" ShapeID="2" Date="2026-11-26T10:00:00">On the lower shape.</CommentEntry>` +
+		`<CommentEntry AuthorID="0" PageID="0" ShapeID="1" Date="2026-11-26T10:00:00">On the top shape.</CommentEntry>` +
+		`<CommentEntry AuthorID="0" PageID="0" ShapeID="3" Date="2026-11-26T10:00:00">On the group.</CommentEntry>` +
+		`<CommentEntry AuthorID="0" PageID="0" ShapeID="5" Date="2026-11-26T10:00:00">On a shape with no text.</CommentEntry>` +
+		`<CommentEntry AuthorID="0" PageID="0" ShapeID="1" Date="2026-11-26T10:00:00">On the top shape again.</CommentEntry></CommentList>`
+	group := `<Shape ID="3" Type="Group"><Cell N="PinX" V="2"/><Cell N="PinY" V="1"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/><Cell N="LocPinX" V="1"/><Cell N="LocPinY" V="0.5"/><Shapes>` +
+		ooxmltest.VisioShape(4, 0, 0, 2, 1, ooxmltest.VisioText("in the group")) + `</Shapes></Shape>`
+	doc := visio(t, ooxmltest.Visio{Comments: comments, Pages: []ooxmltest.VisioPage{{Name: "One",
+		Shapes: ooxmltest.VisioShape(2, 1, 5, 2, 1, ooxmltest.VisioText("lower")) + ooxmltest.VisioShape(1, 1, 8, 2, 1, ooxmltest.VisioText("top")) +
+			group + ooxmltest.VisioShape(5, 5, 5, 1, 1, "")}}}, nil)
+	sameLines(t, "page", lines(doc.Parts[0]), []string{
+		"paragraph top", "note On the top shape.", "note On the top shape again.",
+		"paragraph lower", "note On the lower shape.",
+		"paragraph in the group", "note On the group.",
+		"note On the page.", "note On a shape with no text.",
+	})
+}
+
 // A picture shape is an image block where the shape is.
 func TestVisioPicture(t *testing.T) {
 	v := ooxmltest.Visio{Pages: []ooxmltest.VisioPage{{Name: "P", Shapes: `<Shape ID="1" Type="Foreign"><Cell N="PinX" V="2"/><Cell N="PinY" V="2"/><Cell N="Width" V="2"/><Cell N="Height" V="2"/><ForeignData ForeignType="Bitmap"><Rel r:id="pic1"/></ForeignData></Shape>`}}}

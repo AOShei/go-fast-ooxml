@@ -305,6 +305,15 @@ type page struct {
 	phs    []placeholder
 	unit   int
 
+	// What a comment may be anchored to, kept while a slide that has
+	// comments is read (anchors): the shapes and groups that gave blocks,
+	// and where each block of a shape's text begins in that text.
+	anchors bool
+	ids     []idRange
+	texts   []textAt
+	targets []target // after arrange: where those blocks went
+	moves   []move   // the comments read, and what each is anchored to
+
 	title    string
 	sawImage bool
 	unread   map[string]int
@@ -330,6 +339,7 @@ type page struct {
 func (pg *page) reset() {
 	pg.hidden, pg.showMaster, pg.found = false, true, nil
 	pg.shapes, pg.blocks, pg.phs = pg.shapes[:0], pg.blocks[:0], nil
+	pg.ids, pg.texts = pg.ids[:0], pg.texts[:0]
 	pg.unit = 0
 	pg.hf, pg.hfBlock, pg.ownHF = [2]bool{true, true}, [2][]int{}, [2]bool{}
 	pg.title, pg.sawImage, pg.unread, pg.charts = "", false, nil, pg.charts[:0]
@@ -474,7 +484,11 @@ func (pg *page) items(g *group) {
 			pg.frame(g)
 		case s.Is(ns.Pres, "grpSp"):
 			inner := group{m: g.m, hide: g.hide, ids: [3]int64{0, g.ids[0], g.ids[1]}}
+			first := len(pg.blocks)
 			pg.items(&inner)
+			if pg.anchors && len(pg.blocks) > first {
+				pg.ids = append(pg.ids, idRange{id: inner.ids[0], first: first, end: len(pg.blocks)})
+			}
 		case s.Is(ns.Pres, "nvGrpSpPr"):
 			var sh props
 			pg.nonVisual(&sh, false)
@@ -646,6 +660,24 @@ func (pg *page) place(sh *props, g *group) {
 // add records a shape that has been read.
 func (pg *page) add(sh *props, g *group, first int, title bool) {
 	pg.shapes = append(pg.shapes, shape{box: sh.box, boxed: sh.boxed, first: first, end: len(pg.blocks), unit: pg.unit, title: title})
+	if pg.anchors && len(pg.blocks) > first {
+		pg.ids = append(pg.ids, idRange{id: sh.id, first: first, end: len(pg.blocks)})
+	}
+}
+
+// idRange is a shape or group that gave blocks: the identifier the file
+// gives it (cNvPr's id), and its blocks as read.
+type idRange struct {
+	id         int64
+	first, end int
+}
+
+// textAt is a block of a shape's text: the shape, the block as read, and
+// where the block's first paragraph begins in the shape's text.
+type textAt struct {
+	id    int64
+	block int
+	start int
 }
 
 // sp reads a shape (p:sp).

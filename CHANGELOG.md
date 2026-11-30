@@ -9,6 +9,20 @@ minor version may change the API.
 
 ### Fixed
 
+- **PowerPoint and Visio: a comment attached to a shape follows that
+  shape** (go-fast-core's rule 9).
+  - **PowerPoint:** a threaded comment anchored to a shape or group
+    (`ac:deMkLst`) follows its blocks. One anchored to a range of a
+    shape's text (`ac:txMkLst`) follows the block holding the range's
+    first character.
+  - **Visio:** a comment on a shape (`ShapeID`) follows the shape's
+    blocks; for a group, also those of the shapes it holds.
+  - **Unchanged:** an older PowerPoint comment, placed at a point of the
+    slide, a comment on the page or anchored to nothing, and one whose
+    shape gives no block still come after the content.
+  - **Order only:** one corpus file changes, `modern-comments.pptx`,
+    whose thread on the title now follows it.
+
 - **Excel: a comment or a drop-down list on a cell of a table follows
   that table directly.**
   - **Before:** a note was placed at its own cell, so a block whose first
