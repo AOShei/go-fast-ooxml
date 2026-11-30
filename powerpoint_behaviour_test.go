@@ -615,6 +615,37 @@ func TestPowerPointCommentsFollowTheirShape(t *testing.T) {
 	)
 }
 
+// A comment anchored to text after an equation: PowerPoint counts the
+// equation built up (each structure a start, separators and an end), so
+// "After" begins at 67 ("Before" 0-5, its end 6, "Equation: " 7-16, the
+// equation 17-65, its paragraph's end 66). The equation is the one of
+// docx4j's loadAndSave.pptx, whose counting PowerPoint's stored length
+// and hash confirm (internal/dml TestTextPositionsWithEquation).
+func TestPowerPointCommentAfterEquation(t *testing.T) {
+	const binomial = `<m:oMath><m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr><m:e><m:d><m:dPr><m:ctrlPr/></m:dPr><m:e><m:r><m:t>𝑥</m:t></m:r><m:r><m:t>+</m:t></m:r><m:r><m:t>𝑎</m:t></m:r></m:e></m:d></m:e><m:sup><m:r><m:t>𝑛</m:t></m:r></m:sup></m:sSup><m:r><m:t>=</m:t></m:r><m:nary><m:naryPr><m:chr m:val="∑"/><m:ctrlPr/></m:naryPr><m:sub><m:r><m:t>𝑘</m:t></m:r><m:r><m:t>=0</m:t></m:r></m:sub><m:sup><m:r><m:t>𝑛</m:t></m:r></m:sup><m:e><m:d><m:dPr><m:ctrlPr/></m:dPr><m:e><m:f><m:fPr><m:type m:val="noBar"/><m:ctrlPr/></m:fPr><m:num><m:r><m:t>𝑛</m:t></m:r></m:num><m:den><m:r><m:t>𝑘</m:t></m:r></m:den></m:f></m:e></m:d><m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr><m:e><m:r><m:t>𝑥</m:t></m:r></m:e><m:sup><m:r><m:t>𝑘</m:t></m:r></m:sup></m:sSup><m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr><m:e><m:r><m:t>𝑎</m:t></m:r></m:e><m:sup><m:r><m:t>𝑛</m:t></m:r><m:r><m:t>−</m:t></m:r><m:r><m:t>𝑘</m:t></m:r></m:sup></m:sSup></m:e></m:nary></m:oMath>`
+	shapes := `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="127000" y="127000"/><a:ext cx="3810000" cy="2540000"/></a:xfrm></p:spPr>` +
+		`<p:txBody><a:bodyPr/><a:lstStyle/>` + dpara("", plain("Before")) +
+		`<a:p>` + plain("Equation: ") + `<a14:m xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main">` +
+		strings.Replace(binomial, `<m:oMath>`, `<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">`, 1) + `</a14:m></a:p>` +
+		dpara("", plain("After")) + dpara("", plain("Last")) + `</p:txBody></p:sp>`
+	pkg := deck(ooxmltest.Slide{Shapes: shapes})
+	pkg.Rel("ppt/slides/slide1.xml", "http://schemas.microsoft.com/office/2018/10/relationships/comments", "../comments/modernComment_1.xml")
+	pkg.Add("ppt/comments/modernComment_1.xml", "application/vnd.ms-powerpoint.comments+xml", `<p188:cmLst`+ooxmltest.PresNS+`>`+
+		`<p188:cm id="{A}" authorId="{X}" created="2026-03-06T08:00:00.000"><ac:txMkLst xmlns:ac="http://schemas.microsoft.com/office/drawing/2013/main/command">`+
+		`<pc:docMk xmlns:pc="http://schemas.microsoft.com/office/powerpoint/2013/main/command"/><pc:sldMk xmlns:pc="http://schemas.microsoft.com/office/powerpoint/2013/main/command" cId="1" sldId="256"/>`+
+		`<ac:spMk id="3" creationId="{0}"/><ac:txMk cp="67" len="5"><ac:context len="78" hash="1"/></ac:txMk></ac:txMkLst>`+
+		`<p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>On After.</a:t></a:r></a:p></p188:txBody></p188:cm></p188:cmLst>`)
+	doc := powerpoint(t, pkg, nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		got = append(got, b.Text)
+	}
+	want := []string{"Before", "Equation: (𝑥+𝑎)^𝑛=∑_(𝑘=0)^𝑛▒((𝑛¦𝑘)𝑥^𝑘 𝑎^(𝑛−𝑘))", "After", "On After.", "Last"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("blocks\n got  %q\n want %q", got, want)
+	}
+}
+
 func TestPowerPointFurniture(t *testing.T) {
 	// The master has a line of its own at the top and one at the bottom;
 	// the layout repeats the first and adds one.

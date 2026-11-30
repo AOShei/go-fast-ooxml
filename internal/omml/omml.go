@@ -28,8 +28,49 @@ func Linear(s *xmlscan.Scanner, dst []byte) []byte {
 	return append(dst, w.element()...)
 }
 
+// LinearUnits is Linear, and also returns how many characters PowerPoint
+// counts the equation as in a shape's text, where a comment anchored to a
+// range of the text counts positions ([MS-ODRAWXML] CT_TextCharRangeMoniker).
+// PowerPoint keeps an equation built up: each structure (a fraction, a
+// script, a delimiter, an n-ary operator) is a start character, its
+// arguments with a separator between each two, and an end character
+// (U+FDD0, U+FDEE, U+FDEF), and the text of its runs in UTF-16 code
+// units. The operator of an n-ary and the brackets of a delimiter are
+// properties and are not counted. That this is so was found by
+// reproducing the length and hash PowerPoint 365 stored for a shape
+// holding a power, a delimiter, a sum and a fraction; for the other
+// structures the same rule is applied, unconfirmed.
+func LinearUnits(s *xmlscan.Scanner, dst []byte) ([]byte, int) {
+	w := writer{s: s}
+	dst = append(dst, w.element()...)
+	return dst, w.units
+}
+
 type writer struct {
 	s *xmlscan.Scanner
+	// units counts the equation as PowerPoint does (LinearUnits).
+	units int
+}
+
+// text returns the text of a run, and counts it.
+func (w *writer) text(b []byte) []byte {
+	w.units += utf16Len(b)
+	return b
+}
+
+// utf16Len returns the length of UTF-8 text in UTF-16 code units.
+func utf16Len(b []byte) int {
+	n := 0
+	for len(b) > 0 {
+		r, size := utf8.DecodeRune(b)
+		b = b[size:]
+		if r >= 0x10000 && r <= utf8.MaxRune {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
 }
 
 // element returns the linear form of the element whose start tag is
@@ -44,7 +85,11 @@ func (w *writer) element() string {
 		case "r":
 			return w.run()
 		case "t":
-			return string(s.AppendText(nil))
+			return string(w.text(s.AppendText(nil)))
+		case "phant":
+			// A structure of one argument.
+			w.units += 2
+			return w.content()
 		case "f":
 			return w.fraction()
 		case "sSup", "sSub", "sSubSup", "sPre":
@@ -97,7 +142,7 @@ func (w *writer) element() string {
 	case ns.Word:
 		switch string(s.Local()) {
 		case "t":
-			return string(s.AppendText(nil))
+			return string(w.text(s.AppendText(nil)))
 		case "r", "ins", "sdt", "sdtContent", "smartTag", "customXml", "hyperlink":
 			return w.content()
 		}
@@ -192,11 +237,13 @@ func (w *writer) run() string {
 				}
 			}
 		case s.Is(ns.Math, "t"), s.Is(ns.Word, "t"):
-			sb.Write(s.AppendText(nil))
+			sb.Write(w.text(s.AppendText(nil)))
 		case s.Is(ns.Word, "tab"):
 			sb.WriteByte('\t')
+			w.units++
 		case s.Is(ns.Word, "br"):
 			sb.WriteByte('\n')
+			w.units++
 		default:
 			s.Skip()
 		}
@@ -228,15 +275,27 @@ type arg struct {
 	used       bool
 }
 
-// parts reads the children of the current structure.
+// parts reads the children of the current structure, and counts the
+// structure's characters: a start, a separator between each two of its
+// arguments, and an end, so one more than its arguments. A matrix's
+// arguments are its cells.
 func (w *writer) parts() structure {
+	p, cells := w.args()
+	w.units += cells + 1
+	return p
+}
+
+// args reads the children of the current structure, and returns how
+// many arguments it has.
+func (w *writer) args() (structure, int) {
 	s := w.s
 	var p structure
+	n := 0
 	depth := s.Depth()
 	for {
 		k := s.Next()
 		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
-			return p
+			return p, n
 		}
 		if k != xmlscan.Start {
 			continue
@@ -249,9 +308,11 @@ func (w *writer) parts() structure {
 			p.props = w.props(p.props)
 		case name == "mr":
 			// A row of a matrix: its cells.
-			row := w.parts()
+			row, cells := w.args()
+			n += cells
 			p.args = append(p.args, arg{name: "mr", text: row.rest(strings.Join(row.all("e"), "&"))})
 		default:
+			n++
 			p.args = append(p.args, arg{name: name, text: w.content()})
 		}
 	}
