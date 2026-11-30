@@ -2,6 +2,7 @@ package gofastooxml_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -358,7 +359,9 @@ func TestWordInlineFormattingAndLinks(t *testing.T) {
 	)
 }
 
-// What hangs on hidden text is hidden with it.
+// What hidden text holds is hidden with it: a text box anchored in it. A
+// note it refers to is not: the run hides the reference, and the note's
+// text is in a part of its own.
 func TestWordNotesAndBoxesOnHiddenText(t *testing.T) {
 	box := run(`<w:rPr><w:vanish/></w:rPr><w:pict><v:shape style="width:100pt;height:40pt"><v:textbox><w:txbxContent>` + ooxmltest.Para("In a box anchored in hidden text.") + `</w:txbxContent></v:textbox></v:shape></w:pict>`)
 	body := para(run(text("Seen."))+run(`<w:rPr><w:vanish/></w:rPr><w:footnoteReference w:id="2"/>`)+run(`<w:footnoteReference w:id="3"/>`)+
@@ -373,11 +376,128 @@ func TestWordNotesAndBoxesOnHiddenText(t *testing.T) {
 	doc := word(t, pkg, nil)
 	expectBlocks(t, doc,
 		`paragraph "Seen."`,
-		`footnote {1} "A note whose reference is hidden." display=hidden`,
+		`footnote {1} "A note whose reference is hidden."`,
 		`footnote {2} "A note whose reference is shown."`,
 		`note "A comment on hidden text." author=A type=comment`,
 		`paragraph "Also seen."`,
 		`paragraph "In a box anchored in hidden text." display=hidden`,
+	)
+	ooxmltest.CheckDocument(t, doc)
+}
+
+// Text a tracked change removed is a note with what its runs say: its
+// formatting, and what the file hides of it.
+func TestWordHiddenDeletedText(t *testing.T) {
+	del := func(props, s string) string {
+		return `<w:del w:id="1" w:author="A"><w:r><w:rPr>` + props + `</w:rPr><w:delText xml:space="preserve">` + s + `</w:delText></w:r></w:del>`
+	}
+	delRuns := func(runs ...string) string {
+		return `<w:del w:id="2" w:author="A">` + strings.Join(runs, "") + `</w:del>`
+	}
+	delRun := func(props, s string) string {
+		return `<w:r><w:rPr>` + props + `</w:rPr><w:delText xml:space="preserve">` + s + `</w:delText></w:r>`
+	}
+	body := para(run(text("One. "))+del(vanish, "Removed and hidden.")+run(text(" After."))) +
+		para(run(text("Two. "))+delRuns(delRun("", "Removed, shown, "), delRun(vanish, "then hidden."))+run(text(" After."))) +
+		para(run(text("Three. "))+del(`<w:b/>`, "Removed bold.")+run(text(" After.")))
+	doc := word(t, ooxmltest.Docx(body), &gofastcore.Options{Spans: true})
+	expectBlocks(t, doc,
+		`paragraph "One.  After."`,
+		`note "Removed and hidden." display=hidden author=A type=deletion`,
+		`paragraph "Two.  After."`,
+		`note "Removed, shown, then hidden." display=hidden [" then hidden." hidden] author=A type=deletion`,
+		`paragraph "Three.  After."`,
+		`note "Removed bold." ["Removed bold." bold] author=A type=deletion`,
+	)
+	if got := doc.Parts[0].Blocks[3].DisplayedText(gofastcore.DisplayAny); got != "Removed, shown," {
+		t.Errorf("the second removal without hidden text: %q", got)
+	}
+	ooxmltest.CheckDocument(t, doc)
+}
+
+// A footnote or comment is its paragraphs. Text a tracked change removed
+// in it, a field's code and a picture are blocks of their own after it,
+// as in the body: not lines of the note's text.
+func TestWordNotesInsideNotes(t *testing.T) {
+	del := `<w:del w:id="5" w:author="A"><w:r><w:rPr><w:b/></w:rPr><w:delText>removed words</w:delText></w:r></w:del>`
+	field := run(`<w:fldChar w:fldCharType="begin"/>`) + run(`<w:instrText xml:space="preserve"> HYPERLINK "https://example.org/" </w:instrText>`) +
+		run(`<w:fldChar w:fldCharType="separate"/>`) + run(text("a link")) + run(`<w:fldChar w:fldCharType="end"/>`)
+	picture := run(`<w:drawing><wp:inline><wp:docPr id="1" name="P" descr="A picture in a note"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:link="rId1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`)
+	body := para(run(text("A claim."))+run(`<w:footnoteReference w:id="2"/>`)+run(`<w:commentReference w:id="0"/>`)) +
+		para(run(text("Another."))+run(`<w:footnoteReference w:id="3"/>`))
+	pkg := ooxmltest.Docx(body)
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+para(run(text("Kept "))+del+run(text(" words.")))+para(run(text("See "))+field+run(text(".")))+`</w:footnote>`+
+			`<w:footnote w:id="3">`+para(picture)+`</w:footnote>`)
+	pkg.ExternalRel("word/footnotes.xml", ooxmltest.RelImage, "https://example.org/p.png")
+	pkg.WordPart("comments.xml", ooxmltest.CTComments, ooxmltest.RelComments, "comments",
+		`<w:comment w:id="0" w:author="B">`+para(run(text("Fine "))+del+run(text(" as is.")))+`</w:comment>`)
+	doc := word(t, pkg, &gofastcore.Options{Spans: true, Images: gofastcore.ImagesMeta})
+	expectBlocks(t, doc,
+		`paragraph "A claim."`,
+		`footnote {1} "Kept  words.\nSee a link." ["a link" ->https://example.org/]`,
+		`note "removed words" ["removed words" bold] author=A type=deletion`,
+		`note "HYPERLINK \"https://example.org/\"" stored=field_code type=field`,
+		`note "Fine  as is." author=B type=comment`,
+		`note "removed words" ["removed words" bold] author=A type=deletion`,
+		`paragraph "Another."`,
+		`image "A picture in a note" href=https://example.org/p.png image(  0x0 0 bytes)`,
+	)
+	ooxmltest.CheckDocument(t, doc)
+}
+
+// A group of shapes the file hides hides what it holds; a shape it hides
+// in a group hides itself, not the shapes beside it.
+func TestWordHiddenGroups(t *testing.T) {
+	vbox := func(style, s string) string {
+		return `<v:shape style="` + style + `"><v:textbox><w:txbxContent>` + ooxmltest.Para(s) + `</w:txbxContent></v:textbox></v:shape>`
+	}
+	vgroup := func(style string, shapes ...string) string {
+		return run(`<w:pict><v:group style="position:absolute;width:200pt;height:100pt` + style + `" coordsize="200,100">` + strings.Join(shapes, "") + `</v:group></w:pict>`)
+	}
+	wsp := func(id int, hidden, s string) string {
+		return `<wps:wsp><wps:cNvPr id="` + strconv.Itoa(id) + `" name="Box"` + hidden + `/><wps:txbx><w:txbxContent>` + ooxmltest.Para(s) + `</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>`
+	}
+	wgp := func(docPr string, shapes ...string) string {
+		return run(`<w:drawing><wp:anchor><wp:extent cx="2540000" cy="914400"/><wp:docPr id="1" name="Group"` + docPr + `/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp><wpg:grpSpPr/>` +
+			strings.Join(shapes, "") + `</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>`)
+	}
+	pic := func(hidden, descr string) string {
+		return `<pic:pic><pic:nvPicPr><pic:cNvPr id="8" name="Picture" descr="` + descr + `"` + hidden + `/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:link="rId9"/></pic:blipFill></pic:pic>`
+	}
+	inner := func(hidden string, shapes ...string) string {
+		return `<wpg:grpSp><wpg:cNvPr id="9" name="Inner"` + hidden + `/><wpg:cNvGrpSpPr/><wpg:grpSpPr/>` + strings.Join(shapes, "") + `</wpg:grpSp>`
+	}
+	body := para(run(text("One."))+vgroup(";visibility:hidden", vbox("width:100pt", "In a hidden VML group."))) +
+		para(run(text("Two."))+vgroup("", vbox("width:100pt;visibility:hidden", "A hidden VML shape."), vbox("width:100pt", "Its shown neighbour."))) +
+		para(run(text("Three."))+wgp(` hidden="1"`, wsp(2, "", "In a hidden drawing."))) +
+		para(run(text("Four."))+wgp("", wsp(3, ` hidden="1"`, "A hidden shape of a group."), wsp(4, "", "Its shown neighbour too."))) +
+		para(run(text("Five."))+wgp("", inner(` hidden="1"`, wsp(5, "", "In a hidden group inside a group.")), wsp(6, "", "Beside that group."))) +
+		para(run(text("Six."))+wgp("", pic(` hidden="1"`, "A hidden picture of a group"))) +
+		para(run(text("Seven."))+wgp("", wsp(7, ` hidden="1"`, "A hidden shape beside a picture."), pic("", "A shown picture")))
+	pkg := ooxmltest.Docx(body).WithStyles(wordStyles)
+	for pkg.ExternalRel("word/document.xml", ooxmltest.RelImage, "https://example.org/p.png") != "rId9" {
+	}
+	doc := word(t, pkg, &gofastcore.Options{Images: gofastcore.ImagesMeta})
+	expectBlocks(t, doc,
+		`paragraph "One."`,
+		`paragraph "In a hidden VML group." display=hidden`,
+		`paragraph "Two."`,
+		`paragraph "A hidden VML shape." display=hidden`,
+		`paragraph "Its shown neighbour."`,
+		`paragraph "Three."`,
+		`paragraph "In a hidden drawing." display=hidden`,
+		`paragraph "Four."`,
+		`paragraph "A hidden shape of a group." display=hidden`,
+		`paragraph "Its shown neighbour too."`,
+		`paragraph "Five."`,
+		`paragraph "In a hidden group inside a group." display=hidden`,
+		`paragraph "Beside that group."`,
+		`paragraph "Six."`,
+		`image display=hidden href=https://example.org/p.png image(  0x0 0 bytes)`,
+		`paragraph "Seven."`,
+		`paragraph "A hidden shape beside a picture." display=hidden`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
 	)
 	ooxmltest.CheckDocument(t, doc)
 }

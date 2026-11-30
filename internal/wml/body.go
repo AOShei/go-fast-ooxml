@@ -679,13 +679,12 @@ func (p *parser) builder() *blocktext.Builder {
 // runState is the run being read: what its formatting says of its text,
 // worked out when its first text comes, after its properties.
 type runState struct {
-	direct  runProps
-	deleted bool
-	known   bool               // span and hidden are worked out
-	span    gofastcore.Span    // what its text is marked with; zero for nothing
-	hidden  gofastcore.Display // what its formatting declares about its display
-	bt      *blocktext.Builder // where span is open, if it is
-	h       blocktext.Span
+	direct runProps
+	known  bool               // span and hidden are worked out
+	span   gofastcore.Span    // what its text is marked with; zero for nothing
+	hidden gofastcore.Display // what its formatting declares about its display
+	bt     *blocktext.Builder // where span is open, if it is
+	h      blocktext.Span
 }
 
 // piece is text of a ruby's guide, kept until it is written after the
@@ -900,7 +899,7 @@ func (p *parser) run(deleted bool) {
 	hung := len(p.after)
 	// The run's state is kept in p.runs, not on the heap of its own: a
 	// ruby's runs, read inside it, may move it, so it is found by index.
-	p.runs = append(p.runs, runState{deleted: deleted})
+	p.runs = append(p.runs, runState{})
 	i := len(p.runs) - 1
 	outerRun := p.cur
 	p.cur = i + 1
@@ -983,16 +982,18 @@ func (p *parser) run(deleted bool) {
 	p.cur = outerRun
 	rs := &p.runs[i]
 	defer func() { p.runs = p.runs[:i] }()
-	if deleted || !rs.known && len(p.after) == hung {
+	if !rs.known && len(p.after) == hung {
 		return
 	}
 	p.runFormat(rs)
-	// What hangs on a hidden run is hidden with it: the footnote whose
-	// reference it holds, the text box or picture anchored in it. A
-	// comment is not; it is shown in the margin whatever it is about.
+	// What a hidden run holds is hidden with it: a text box or picture
+	// anchored in it. A note it refers to is not: a footnote's or
+	// endnote's text is in a part of its own, with formatting of its
+	// own, and a comment is shown in the margin whatever it is about.
+	// The run hides the reference, not the note.
 	if rs.hidden&gofastcore.DisplayHidden != 0 {
 		for i := hung; i < len(p.after); i++ {
-			if b := &p.after[i]; b.Kind != gofastcore.KindNote {
+			if b := &p.after[i]; b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote {
 				b.SetDisplayWhole(gofastcore.DisplayHidden)
 			}
 		}
@@ -1013,15 +1014,13 @@ var (
 
 // runFormat works out, once, what a run's formatting means for its text.
 // A run that sets nothing of its own has its paragraph's answer. A
-// deleted run's text is not the paragraph's, and is marked with nothing.
+// deleted run's text goes to its deletion's note, built apart, and is
+// marked there.
 func (p *parser) runFormat(rs *runState) {
 	if rs.known {
 		return
 	}
 	rs.known = true
-	if rs.deleted {
-		return
-	}
 	direct := &rs.direct
 	hidden := p.para.declared
 	var style gofastcore.Style
@@ -1239,10 +1238,13 @@ func (p *parser) noteRef(notes map[int]note, kind int) {
 	// A note is given once, at its first reference. A file that refers to
 	// one note many times does not get it copied each time.
 	key := [2]string{"foot", "end"}[kind] + strconv.Itoa(id)
-	if n, found := notes[id]; ok && found && n.text != "" && !p.r.usedNotes[key] {
+	if n, found := notes[id]; ok && found && (n.text != "" || len(n.rest) > 0) && !p.r.usedNotes[key] {
 		p.r.usedNotes[key] = true
-		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: n.text, Spans: n.spans, Display: n.hidden})
-		p.produced++
+		if n.text != "" {
+			p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: n.text, Spans: n.spans, Display: n.hidden})
+			p.produced++
+		}
+		p.after = append(p.after, n.rest...)
 	}
 }
 
@@ -1250,18 +1252,21 @@ func (p *parser) commentRef() {
 	id, ok := intAttr(&p.s, "id")
 	n, found := p.r.comments[id]
 	key := "comment" + strconv.Itoa(id)
-	if !ok || !found || n.text == "" || p.r.usedNotes[key] {
+	if !ok || !found || n.text == "" && len(n.rest) == 0 || p.r.usedNotes[key] {
 		return
 	}
 	p.r.usedNotes[key] = true
-	attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}
-	if n.author != "" {
-		attrs[gofastcore.AttrAuthor] = n.author
+	if n.text != "" {
+		attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}
+		if n.author != "" {
+			attrs[gofastcore.AttrAuthor] = n.author
+		}
+		if n.date != "" {
+			attrs[gofastcore.AttrDate] = n.date
+		}
+		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: n.text, Spans: n.spans, Display: n.hidden, Attrs: attrs})
 	}
-	if n.date != "" {
-		attrs[gofastcore.AttrDate] = n.date
-	}
-	p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: n.text, Spans: n.spans, Display: n.hidden, Attrs: attrs})
+	p.after = append(p.after, n.rest...)
 }
 
 // deletion reads w:del inside a paragraph: text removed by a tracked
@@ -1297,11 +1302,13 @@ func (p *parser) deletion() {
 			s.Skip()
 		}
 	}
-	text, _, _ := p.para.bt.Finish()
+	// The note keeps what its runs say: their formatting and links, and
+	// what the file hides of the removed text.
+	text, spans, display := p.para.bt.Finish()
 	p.nest--
 	p.para.bt = para
 	if text != "" {
-		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Attrs: attrs})
+		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Spans: spans, Display: display, Attrs: attrs})
 	}
 }
 
@@ -1320,14 +1327,38 @@ func (p *parser) drawing(deleted bool) {
 	var nameOver int64
 	var external, line bool
 	boxes := len(p.after)
-	// The drawing is declared hidden: wp:docPr hidden, or a VML shape
-	// whose style says visibility:hidden.
-	unseen := false
+	// The drawing is declared hidden whole by wp:docPr hidden. A part of
+	// it is by the element that holds it: a VML shape or group whose
+	// style says visibility:hidden, or a shape, group or picture of a
+	// drawing whose cNvPr says hidden. hid holds the depths of the
+	// elements so declared that are open; what is read inside one of
+	// them is hidden.
+	unseen, picUnseen, lineUnseen := false, false, false
+	var held [4]int
+	hid := held[:0] // a drawing in a text box has its own
+	hide := func(at int) {
+		if n := len(hid); n == 0 || hid[n-1] < at {
+			hid = append(hid, at)
+		}
+	}
+	mark := func(from int) {
+		if len(hid) > 0 {
+			for i := from; i < len(p.after); i++ {
+				p.after[i].SetDisplayWhole(gofastcore.DisplayHidden)
+			}
+		}
+	}
 	depth := s.Depth()
 	for {
 		k := s.Next()
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
+		}
+		if k == xmlscan.End {
+			for n := len(hid); n > 0 && s.Depth() < hid[n-1]; n-- {
+				hid = hid[:n-1]
+			}
+			continue
 		}
 		if k != xmlscan.Start {
 			continue
@@ -1351,54 +1382,75 @@ func (p *parser) drawing(deleted bool) {
 			} else if v, ok := s.Attr(xmlscan.NoSpace, "title"); ok && alt == "" {
 				alt = p.clean(v, clean.Prose)
 			}
+		case s.Is(ns.WordShape, "cNvPr"), s.Is(ns.WordGroup, "cNvPr"), s.Is(ns.Picture, "cNvPr"):
+			// A shape's or group's own properties (a picture's are one
+			// element deeper): hidden says the element is not shown.
+			if v, ok := s.Attr(xmlscan.NoSpace, "hidden"); ok && isOn(v) {
+				if s.Space() == ns.Picture {
+					hide(s.Depth() - 2)
+				} else {
+					hide(s.Depth() - 1)
+				}
+			}
 		case s.Is(ns.Draw, "blip"):
 			id, ok := s.Attr(ns.Rel, "embed")
 			if !ok {
 				id, ok = s.Attr(ns.Rel, "link")
 			}
 			if rel, found := p.rels[string(id)]; ok && found {
-				target, external = rel.Target, rel.External
+				target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
 			}
 		case s.Is(ns.VML, "imagedata"):
 			if id, ok := s.Attr(ns.Rel, "id"); ok {
 				if rel, found := p.rels[string(id)]; found {
-					target, external = rel.Target, rel.External
+					target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
 				}
 			}
 			if v, ok := s.Attr(ns.Office, "title"); ok && alt == "" {
 				alt = p.clean(v, clean.Prose)
+			}
+		case s.Is(ns.VML, "group"):
+			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
+				hide(s.Depth())
 			}
 		case s.Is(ns.VML, "shape"), s.Is(ns.VML, "rect"), s.Is(ns.VML, "roundrect"), s.Is(ns.VML, "oval"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "alt"); ok && alt == "" {
 				alt = p.clean(v, clean.Prose)
 			}
 			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
-				unseen = true
+				hide(s.Depth())
 			}
 			if v, ok := s.Attr(ns.Office, "hr"); ok && vmlOn(v) {
-				line = true
+				line, lineUnseen = true, len(hid) > 0
 			}
 		case s.Is(ns.Word, "txbxContent"):
 			// A text box: its paragraphs follow the one it hangs on.
 			outerCell := p.cell
 			p.cell = nil
 			p.boxes++
+			from := len(p.after)
 			p.container(func(b gofastcore.Block) { p.after = append(p.after, b) })
+			mark(from)
 			p.boxes--
 			p.cell = outerCell
 		case s.Is(ns.Chart, "chart"), s.Is(ns.ChartEx, "chart"):
+			from := len(p.after)
 			p.chart(name, nameOver)
+			mark(from)
 		case s.Is(ns.Diagram, "relIds"):
+			from := len(p.after)
 			p.diagram()
+			mark(from)
 		}
 	}
 	if unseen {
 		for i := boxes; i < len(p.after); i++ {
 			p.after[i].SetDisplayWhole(gofastcore.DisplayHidden)
 		}
+		picUnseen, lineUnseen = true, true
 	}
 	if line && p.body && p.tables == 0 && p.cell == nil && p.boxes == 0 {
-		p.horizontalLine(deleted, unseen)
+		p.horizontalLine(deleted, lineUnseen)
 		return
 	}
 	if target == "" || p.r.opts.Images == gofastcore.ImagesNone {
@@ -1425,14 +1477,14 @@ func (p *parser) drawing(deleted bool) {
 			Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{},
 			Attrs: map[string]string{"href": target},
 		}
-		if unseen {
+		if picUnseen {
 			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
 		p.after = append(p.after, b)
 		return
 	}
 	b := p.r.imageBlock(target, alt)
-	if unseen {
+	if picUnseen {
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
 	p.after = append(p.after, b)
