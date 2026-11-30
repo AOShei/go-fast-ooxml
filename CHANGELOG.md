@@ -11,7 +11,7 @@ minor version may change the API.
 
 ### Changed
 
-- go-fast-core v0.1.28 is required.
+- go-fast-core v0.1.29 is required.
   - An Office 2003 custom property is named by its element, and the
     scanner now gives a start tag the whole name. A name of up to 4,096
     bytes is kept whole, as the README says; before, one over 1,024
