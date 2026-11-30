@@ -77,9 +77,37 @@ minor version may change the API.
   style span no longer ends in white space in 2 Visio files of
   `testdata/corpus`, 1 of the 26 dev files and 1 of the 12 held-out
   files.
+- A footnote or endnote whose reference mark stands in hidden text is no
+  longer declared hidden. The run hides the reference, not the note: the
+  note's text is in a part of its own, with formatting of its own. This
+  is how go-fast-msbin reads it. A text box or picture in a hidden run is
+  still hidden with it, since the run holds it. No file of the test
+  corpora changes.
 
 ### Fixed
 
+- Text a tracked change removed is a note that keeps what its runs say:
+  their formatting and links, with spans, and what the file hides of it.
+  A removal hidden whole is a note hidden whole, and one hidden in part
+  has a span over that part. Before, the note was plain text, hidden or
+  not. With spans, removed text gains formatting or link spans in 17
+  files of `testdata/corpus` and 1 of the Common Crawl batch; no removed
+  text of the corpora is hidden.
+- A footnote, endnote or comment was its blocks joined as lines, other
+  notes included. Text a tracked change removed in it and a field's code
+  were lines of its text, as if they were what the note says, and a
+  picture in it was dropped. They are now blocks of their own after it,
+  as in a header. In `testdata/corpus` this changes 27 files (32 field
+  codes, 5 removals and 16 pictures now blocks of their own) and in the
+  Common Crawl batch 3 (3 field codes). In 2 files whose comments hold
+  only pictures, the body part is now `part.image_only`, no longer
+  `part.no_text`.
+- In a Word drawing, an element the file hides hides what it holds, and
+  only that: a VML group or shape whose style says `visibility:hidden`,
+  and a shape, group or picture of a drawing group whose `cNvPr` says
+  `hidden`. Before, a hidden VML group and a hidden shape in a drawing
+  group were not seen, and a hidden VML shape hid every shape of its
+  drawing. No file of the test corpora changes.
 - A note, comment, header or footer of several paragraphs, and a
   PowerPoint title of several, is one block with a line per paragraph.
   A paragraph hidden whole, or drawn with no ink, was marked without the
