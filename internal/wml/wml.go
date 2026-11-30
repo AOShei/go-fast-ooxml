@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
@@ -432,8 +431,7 @@ func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Disp
 		case b.Kind == gofastcore.KindImage:
 		case b.Table != nil:
 			// What is said of the table's cells is said of their text.
-			text, cells := tableText(b.Table)
-			l.Add("", text, cells, b.DisplayWhole())
+			l.AddTable(b.Table, b.DisplayWhole())
 		case b.Marker != "" && b.Kind != gofastcore.KindFootnote:
 			l.Add(b.Marker, b.Text, b.Spans, b.DisplayWhole())
 		default:
@@ -441,44 +439,6 @@ func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Disp
 		}
 	}
 	return l.Finish()
-}
-
-// tableText gives a table as text, rows on lines and cells separated by
-// tabs, and the parts of that text that are in cells marked as hidden.
-func tableText(t *gofastcore.Table) (string, []gofastcore.Span) {
-	var hidden map[[2]int]gofastcore.Display
-	for _, h := range t.Display {
-		if hidden == nil {
-			hidden = map[[2]int]gofastcore.Display{}
-		}
-		for r := h.Row; r < h.Row+h.RowSpan && r < len(t.Rows); r++ {
-			for c := h.Col; c < h.Col+h.ColSpan && c < len(t.Rows[r]); c++ {
-				hidden[[2]int{r, c}] |= h.Display
-			}
-		}
-	}
-	var tb strings.Builder
-	var spans []gofastcore.Span
-	for r, row := range t.Rows {
-		if r > 0 {
-			tb.WriteByte('\n')
-		}
-		for c, cell := range row {
-			if c > 0 {
-				tb.WriteByte('\t')
-			}
-			at := tb.Len()
-			tb.WriteString(strings.ReplaceAll(cell, "\n", " "))
-			if reasons := hidden[[2]int{r, c}]; reasons != 0 && tb.Len() > at {
-				spans = append(spans, gofastcore.Span{Start: at, End: tb.Len(), Display: reasons})
-			}
-		}
-	}
-	// The text is trimmed, and the spans moved to match.
-	full := tb.String()
-	lead := len(full) - len(strings.TrimLeftFunc(full, unicode.IsSpace))
-	text := strings.TrimSpace(full)
-	return text, gofastcore.AppendSpansIn(spans[:0], spans, lead, lead+len(text), text)
 }
 
 // flatten gives the text of blocks as it is written into a table cell, a
@@ -494,7 +454,11 @@ func flatten(blocks []gofastcore.Block) string {
 		var text string
 		switch {
 		case b.Table != nil:
-			text, _ = tableText(b.Table)
+			// A cell is text without parts: the table's lines, without
+			// their spans.
+			var l blocktext.Lines
+			l.AddTable(b.Table, 0)
+			text, _, _ = l.Finish()
 		case b.Kind == gofastcore.KindImage:
 			continue
 		case b.Marker != "" && b.Kind != gofastcore.KindFootnote:
