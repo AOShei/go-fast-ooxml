@@ -417,9 +417,15 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 }
 
 // join gives the text of blocks as it is written into a note or a header,
-// as flatten does, with core's joiner: their spans are moved to their place
-// in the joined text, and a reason that held for one whole block covers
-// its line, and the line break that sets it apart.
+// with core's joiner: their spans are moved to their place in the joined
+// text, and a reason that held for one whole block covers its line, and
+// the line break that sets it apart.
+//
+// The blocks are a note's or a header's own paragraphs and tables, and
+// nothing else (core's rule 8). Its callers keep the rest out and give it
+// as blocks of its own after the note or header: readNotes puts pictures,
+// text a tracked change removed, field codes and notes inside the note in
+// note.rest; readFurniture's add emits pictures and notes as they come.
 func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Display) {
 	if len(blocks) == 1 && blocks[0].Table == nil && blocks[0].Marker == "" && blocks[0].Kind != gofastcore.KindImage {
 		return blocks[0].Text, blocks[0].Spans, blocks[0].Display
@@ -429,6 +435,8 @@ func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Disp
 		b := &blocks[i]
 		switch {
 		case b.Kind == gofastcore.KindImage:
+			// Not reached: the callers give a picture as a block of its
+			// own (see above). Were one passed, it would have no line.
 		case b.Table != nil:
 			// What is said of the table's cells is said of their text.
 			l.AddTable(b.Table, b.DisplayWhole())
@@ -441,9 +449,14 @@ func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Disp
 	return l.Finish()
 }
 
-// flatten gives the text of blocks as it is written into a table cell, a
-// note or a header: paragraphs on lines of their own, list labels in
-// front, a table's cells separated by tabs.
+// flatten gives the text of blocks as it is written into a table cell:
+// paragraphs on lines of their own, list labels in front, a table's cells
+// separated by tabs, without spans (a cell is text without parts).
+//
+// The blocks are the cell's own paragraphs and tables (core's rule 8).
+// Pictures, text a tracked change removed, field codes and notes in a
+// cell never reach it: they wait in parser.after while a table is open
+// (flush emits nothing then) and follow the outermost table.
 func flatten(blocks []gofastcore.Block) string {
 	if len(blocks) == 1 && blocks[0].Table == nil && blocks[0].Marker == "" {
 		return blocks[0].Text
@@ -460,6 +473,8 @@ func flatten(blocks []gofastcore.Block) string {
 			l.AddTable(b.Table, 0)
 			text, _, _ = l.Finish()
 		case b.Kind == gofastcore.KindImage:
+			// Not reached (see above). Were one passed, it would have no
+			// line.
 			continue
 		case b.Marker != "" && b.Kind != gofastcore.KindFootnote:
 			text = b.Marker + " " + b.Text
