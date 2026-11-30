@@ -122,6 +122,9 @@ func TestLargeFileBudgets(t *testing.T) {
 	if underRace || testing.Short() {
 		t.Skip("reads the large files, without the race detector")
 	}
+	if blocktextCheck {
+		t.Skip("blocktext checks AppendClean's text, which allocates")
+	}
 	for _, c := range []struct {
 		name        string
 		allocs      uint64
