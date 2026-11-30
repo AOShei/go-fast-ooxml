@@ -15,6 +15,13 @@ minor version may change the API.
     (`ac:deMkLst`) follows its blocks. One anchored to a range of a
     shape's text (`ac:txMkLst`) follows the block holding the range's
     first character.
+  - **Text positions are counted as PowerPoint counts them:** in UTF-16
+    units, with each line break and paragraph end one character.
+    - An equation counts built up: its characters, plus a start, a
+      separator between arguments and an end for each structure.
+    - This is checked against a PowerPoint 365 deck (docx4j's
+      `loadAndSave.pptx`). The length and hash PowerPoint stored for a
+      commented shape's text, which holds an equation, come out exactly.
   - **Visio:** a comment on a shape (`ShapeID`) follows the shape's
     blocks; for a group, also those of the shapes it holds.
   - **Unchanged:** an older PowerPoint comment, placed at a point of the

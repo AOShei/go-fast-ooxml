@@ -337,6 +337,44 @@ func TestTextPositions(t *testing.T) {
 	}
 }
 
+// The text of a shape in a PowerPoint 365 deck (docx4j's
+// loadAndSave.pptx), with its equation, whose comment PowerPoint anchored
+// with context len="177" hash="209311747" ([MS-ODRAWXML] 1.3.9.1). Those
+// two are reproduced, character for character, only by counting the
+// equation built up: the paragraphs begin where PowerPoint counts them.
+const binomial = `<m:oMath><m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr><m:e><m:d><m:dPr><m:ctrlPr/></m:dPr><m:e><m:r><m:t>𝑥</m:t></m:r><m:r><m:t>+</m:t></m:r><m:r><m:t>𝑎</m:t></m:r></m:e></m:d></m:e><m:sup><m:r><m:t>𝑛</m:t></m:r></m:sup></m:sSup><m:r><m:t>=</m:t></m:r><m:nary><m:naryPr><m:chr m:val="∑"/><m:ctrlPr/></m:naryPr><m:sub><m:r><m:t>𝑘</m:t></m:r><m:r><m:t>=0</m:t></m:r></m:sub><m:sup><m:r><m:t>𝑛</m:t></m:r></m:sup><m:e><m:d><m:dPr><m:ctrlPr/></m:dPr><m:e><m:f><m:fPr><m:type m:val="noBar"/><m:ctrlPr/></m:fPr><m:num><m:r><m:t>𝑛</m:t></m:r></m:num><m:den><m:r><m:t>𝑘</m:t></m:r></m:den></m:f></m:e></m:d><m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr><m:e><m:r><m:t>𝑥</m:t></m:r></m:e><m:sup><m:r><m:t>𝑘</m:t></m:r></m:sup></m:sSup><m:sSup><m:sSupPr><m:ctrlPr/></m:sSupPr><m:e><m:r><m:t>𝑎</m:t></m:r></m:e><m:sup><m:r><m:t>𝑛</m:t></m:r><m:r><m:t>−</m:t></m:r><m:r><m:t>𝑘</m:t></m:r></m:sup></m:sSup></m:e></m:nary></m:oMath>`
+
+func TestTextPositionsWithEquation(t *testing.T) {
+	run := func(s string) string { return `<a:r><a:t>` + s + `</a:t></a:r>` }
+	body := `<p:txBody xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="` + nsDraw + `"` +
+		` xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><a:bodyPr/>` +
+		`<a:p>` + run("Slide text") + `</a:p>` +
+		`<a:p>` + run("Bold") + run(", ") + run("italic") + run(", ") + run("underline") + run(", ") + run("color") + run(", ") + run("highlight") + run(", ") + run("font (Times New Roman)") + `</a:p>` +
+		`<a:p>` + run("Image:") + `</a:p>` +
+		`<a:p>` + run("Equation: ") + `<a14:m>` + binomial + `</a14:m></a:p>` +
+		`<a:p>` + run("RTL Text: ") + run("أهلاً") + run(" ") + run("وسهلاً") + `</a:p>` +
+		`<a:p>` + run("Hyperlink") + `</a:p></p:txBody>`
+	var txt Text
+	txt.Palette, txt.Positions = palette(), true
+	txt.Read(scan(body))
+	var got []int
+	for _, p := range txt.Paras {
+		got = append(got, p.Start)
+	}
+	want := []int{0, 11, 77, 84, 144, 167}
+	if len(got) != len(want) {
+		t.Fatalf("starts %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("starts %v, want %v", got, want)
+		}
+	}
+	if txt.pos != 177 {
+		t.Errorf("the text is %d characters, PowerPoint says 177", txt.pos)
+	}
+}
+
 // Reading text allocates the text of each paragraph, once, and nothing
 // for each run beyond the spans that mark something.
 func TestTextAllocations(t *testing.T) {

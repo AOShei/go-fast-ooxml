@@ -305,10 +305,10 @@ type Text struct {
 	// Positions asks for each paragraph's Start: the place of its first
 	// character in the body's text as the file's text, in UTF-16 code
 	// units, with a line break and the end of each paragraph, empty ones
-	// included, one character each. That is how a PowerPoint comment
-	// anchored to a range of text ([MS-ODRAWXML] CT_TextCharRangeMoniker)
-	// says where the range begins. Text an equation shows in place of
-	// its runs is not counted.
+	// included, one character each, and an equation as PowerPoint keeps
+	// it (omml.LinearUnits). That is how a PowerPoint comment anchored to
+	// a range of text ([MS-ODRAWXML] CT_TextCharRangeMoniker) says where
+	// the range begins.
 	Positions bool
 	pos       int
 
@@ -468,7 +468,9 @@ func (t *Text) para(s *xmlscan.Scanner) {
 			choice = -1
 		case s.Is(ns.Math, "oMathPara"), s.Is(ns.Math, "oMath"):
 			// An equation, in UnicodeMath, the linear form Office shows.
-			t.raw = omml.Linear(s, t.raw[:0])
+			var units int
+			t.raw, units = omml.LinearUnits(s, t.raw[:0])
+			t.pos += units
 			t.appendText(t.raw)
 		}
 		// Anything else is a container whose content is read as it comes.
