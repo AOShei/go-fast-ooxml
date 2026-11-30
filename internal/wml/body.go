@@ -1238,10 +1238,13 @@ func (p *parser) noteRef(notes map[int]note, kind int) {
 	// A note is given once, at its first reference. A file that refers to
 	// one note many times does not get it copied each time.
 	key := [2]string{"foot", "end"}[kind] + strconv.Itoa(id)
-	if n, found := notes[id]; ok && found && n.text != "" && !p.r.usedNotes[key] {
+	if n, found := notes[id]; ok && found && (n.text != "" || len(n.rest) > 0) && !p.r.usedNotes[key] {
 		p.r.usedNotes[key] = true
-		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: n.text, Spans: n.spans, Display: n.hidden})
-		p.produced++
+		if n.text != "" {
+			p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: n.text, Spans: n.spans, Display: n.hidden})
+			p.produced++
+		}
+		p.after = append(p.after, n.rest...)
 	}
 }
 
@@ -1249,18 +1252,21 @@ func (p *parser) commentRef() {
 	id, ok := intAttr(&p.s, "id")
 	n, found := p.r.comments[id]
 	key := "comment" + strconv.Itoa(id)
-	if !ok || !found || n.text == "" || p.r.usedNotes[key] {
+	if !ok || !found || n.text == "" && len(n.rest) == 0 || p.r.usedNotes[key] {
 		return
 	}
 	p.r.usedNotes[key] = true
-	attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}
-	if n.author != "" {
-		attrs[gofastcore.AttrAuthor] = n.author
+	if n.text != "" {
+		attrs := map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}
+		if n.author != "" {
+			attrs[gofastcore.AttrAuthor] = n.author
+		}
+		if n.date != "" {
+			attrs[gofastcore.AttrDate] = n.date
+		}
+		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: n.text, Spans: n.spans, Display: n.hidden, Attrs: attrs})
 	}
-	if n.date != "" {
-		attrs[gofastcore.AttrDate] = n.date
-	}
-	p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: n.text, Spans: n.spans, Display: n.hidden, Attrs: attrs})
+	p.after = append(p.after, n.rest...)
 }
 
 // deletion reads w:del inside a paragraph: text removed by a tracked

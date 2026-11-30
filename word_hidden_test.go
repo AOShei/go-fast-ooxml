@@ -415,6 +415,37 @@ func TestWordHiddenDeletedText(t *testing.T) {
 	ooxmltest.CheckDocument(t, doc)
 }
 
+// A footnote or comment is its paragraphs. Text a tracked change removed
+// in it, a field's code and a picture are blocks of their own after it,
+// as in the body: not lines of the note's text.
+func TestWordNotesInsideNotes(t *testing.T) {
+	del := `<w:del w:id="5" w:author="A"><w:r><w:rPr><w:b/></w:rPr><w:delText>removed words</w:delText></w:r></w:del>`
+	field := run(`<w:fldChar w:fldCharType="begin"/>`) + run(`<w:instrText xml:space="preserve"> HYPERLINK "https://example.org/" </w:instrText>`) +
+		run(`<w:fldChar w:fldCharType="separate"/>`) + run(text("a link")) + run(`<w:fldChar w:fldCharType="end"/>`)
+	picture := run(`<w:drawing><wp:inline><wp:docPr id="1" name="P" descr="A picture in a note"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:link="rId1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`)
+	body := para(run(text("A claim."))+run(`<w:footnoteReference w:id="2"/>`)+run(`<w:commentReference w:id="0"/>`)) +
+		para(run(text("Another."))+run(`<w:footnoteReference w:id="3"/>`))
+	pkg := ooxmltest.Docx(body)
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+para(run(text("Kept "))+del+run(text(" words.")))+para(run(text("See "))+field+run(text(".")))+`</w:footnote>`+
+			`<w:footnote w:id="3">`+para(picture)+`</w:footnote>`)
+	pkg.ExternalRel("word/footnotes.xml", ooxmltest.RelImage, "https://example.org/p.png")
+	pkg.WordPart("comments.xml", ooxmltest.CTComments, ooxmltest.RelComments, "comments",
+		`<w:comment w:id="0" w:author="B">`+para(run(text("Fine "))+del+run(text(" as is.")))+`</w:comment>`)
+	doc := word(t, pkg, &gofastcore.Options{Spans: true, Images: gofastcore.ImagesMeta})
+	expectBlocks(t, doc,
+		`paragraph "A claim."`,
+		`footnote {1} "Kept  words.\nSee a link." ["a link" ->https://example.org/]`,
+		`note "removed words" ["removed words" bold] author=A type=deletion`,
+		`note "HYPERLINK \"https://example.org/\"" stored=field_code type=field`,
+		`note "Fine  as is." author=B type=comment`,
+		`note "removed words" ["removed words" bold] author=A type=deletion`,
+		`paragraph "Another."`,
+		`image "A picture in a note" href=https://example.org/p.png image(  0x0 0 bytes)`,
+	)
+	ooxmltest.CheckDocument(t, doc)
+}
+
 // A group of shapes the file hides hides what it holds; a shape it hides
 // in a group hides itself, not the shapes beside it.
 func TestWordHiddenGroups(t *testing.T) {

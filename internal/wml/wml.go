@@ -42,6 +42,7 @@ type note struct {
 	hidden gofastcore.Display
 	author string
 	date   string
+	rest   []gofastcore.Block // pictures and notes inside it, given after it
 }
 
 // furnitureRef is a header or footer part, as a section names it or, with
@@ -331,10 +332,21 @@ func (r *reader) readNotes(name, element string) map[int]note {
 				date, _ := s.Attr(ns.Word, "date")
 				n.author, n.date = p.clean(author, clean.Prose), p.clean(date, clean.Trim)
 			}
+			// Its paragraphs and tables are its text. A picture in it,
+			// and a note of its own (text a tracked change removed, a
+			// field's code), are blocks of their own after it, as in a
+			// header: they are not lines of its text.
 			var blocks []gofastcore.Block
-			p.container(func(b gofastcore.Block) { blocks = append(blocks, b) })
+			p.container(func(b gofastcore.Block) {
+				switch b.Kind {
+				case gofastcore.KindImage, gofastcore.KindNote, gofastcore.KindFootnote:
+					n.rest = append(n.rest, b)
+				default:
+					blocks = append(blocks, b)
+				}
+			})
 			n.text, n.spans, n.hidden = join(blocks)
-			p.after = p.after[:0] // pictures and notes inside a note are not carried over
+			p.after = p.after[:0]
 			notes[id] = n
 		}
 	})
