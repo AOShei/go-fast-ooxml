@@ -263,6 +263,9 @@ type Para struct {
 	Ordered bool               // a number
 	Marker  string             // the bullet or number as shown
 	Size    float64            // the size its first text is shown at, in points
+	// Start is where the paragraph begins in the body's text, counted as
+	// a comment's text range counts it (Text.Positions).
+	Start int
 }
 
 // defaultSize is the size of text that nothing gives a size, in
@@ -299,6 +302,15 @@ type Text struct {
 	Link   func(id []byte) string
 	// SlideNumber, if not empty, is what a slide-number field shows.
 	SlideNumber string
+	// Positions asks for each paragraph's Start: the place of its first
+	// character in the body's text as the file's text, in UTF-16 code
+	// units, with a line break and the end of each paragraph, empty ones
+	// included, one character each. That is how a PowerPoint comment
+	// anchored to a range of text ([MS-ODRAWXML] CT_TextCharRangeMoniker)
+	// says where the range begins. Text an equation shows in place of
+	// its runs is not counted.
+	Positions bool
+	pos       int
 
 	Paras []Para  // the paragraphs that have text
 	Scale float64 // the share of its size the text is shown at (autofit)
@@ -330,6 +342,7 @@ type Text struct {
 func (t *Text) Read(s *xmlscan.Scanner) {
 	t.Paras = t.Paras[:0]
 	t.Scale = 1
+	t.pos = 0
 	t.own = nil
 	t.have = [maxLevels]bool{}
 	t.scheme = [maxLevels]string{}
@@ -415,6 +428,9 @@ func (t *Text) para(s *xmlscan.Scanner) {
 	level := 0
 	size := 0.0
 	choice := -1
+	start := t.pos
+	// The end of the paragraph is a character of the body's text.
+	defer func() { t.pos++ }()
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -437,6 +453,7 @@ func (t *Text) para(s *xmlscan.Scanner) {
 			}
 		case s.Is(ns.Draw, "br"):
 			t.bt.LineBreak()
+			t.pos++
 			s.Skip()
 		case s.Is(ns.Draw, "endParaRPr"):
 			s.Skip()
@@ -476,7 +493,7 @@ func (t *Text) para(s *xmlscan.Scanner) {
 		return
 	}
 	t.Taken += int64(cost)
-	p := Para{Text: text, Spans: spans, Display: display, Level: level, Size: size}
+	p := Para{Text: text, Spans: spans, Display: display, Level: level, Size: size, Start: start}
 	t.bullet(&p, &pp)
 	t.Paras = append(t.Paras, p)
 }
@@ -566,6 +583,26 @@ func Number(n int, scheme string) string {
 	return body + "."
 }
 
+// utf16Len returns the length of UTF-8 text in UTF-16 code units.
+func utf16Len(b []byte) int {
+	n := 0
+	for len(b) > 0 {
+		if c := b[0]; c < utf8.RuneSelf {
+			n++
+			b = b[1:]
+			continue
+		}
+		r, size := utf8.DecodeRune(b)
+		b = b[size:]
+		if r >= 0x10000 && r <= utf8.MaxRune {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
 // appendText hands text that is not in a run (an equation) to the
 // paragraph's builder, which cleans it.
 func (t *Text) appendText(b []byte) {
@@ -590,6 +627,9 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 			readRunProps(s, &rp, &t.to)
 		case s.Is(ns.Draw, "t"):
 			t.raw = s.AppendText(t.raw[:0])
+			if t.Positions {
+				t.pos += utf16Len(t.raw)
+			}
 			if slideNumber && t.SlideNumber != "" {
 				t.piece = append(t.piece, t.SlideNumber...)
 				continue

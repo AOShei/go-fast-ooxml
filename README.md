@@ -733,7 +733,7 @@ placeholder it takes after, on the layout or the master.
 | Speaker's notes | `note` blocks of type `speaker`, one for each paragraph |
 | Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden`. The date and the page number are not read |
 | Header and footer of the handouts | `header` and `footer` blocks from the handout master, once, after the first slide |
-| Comments, in both the older and the threaded form | `note` blocks of type `comment`, with author and date; replies follow the comment |
+| Comments, in both the older and the threaded form | `note` blocks of type `comment`, with author and date; replies follow the comment. A threaded comment anchored to a shape or group follows that shape's or group's blocks. One anchored to a range of a shape's text follows the block holding the range's first character. Other comments come after the speaker's notes: those in the older form, placed at a point of the slide, those anchored to nothing, and those whose shape gives no block |
 
 Whether a paragraph has a bullet, how large its text is and what colour it
 has are often not said on the slide: they come from the placeholder on the
@@ -747,7 +747,7 @@ order they are read in. The blocks of a slide are given title first, then
 from the top down, and from left to right among shapes that start beside
 each other. A group is read as one thing, at the place of the group. Shapes
 that lie wholly outside the slide come after those on it, then the layout's
-and master's text and pictures, the notes and the comments. The order is a reading of
+and master's text and pictures, the notes and the comments not anchored to a shape. The order is a reading of
 the layout; what each block is and where it ends are declared, so blocks
 stay `origin: native`.
 
@@ -794,7 +794,7 @@ drawing with no pages has one part that says so.
 | A background page | Its text on every page it is behind, after the page's own: `header` if it starts in the upper half of the background page, `footer` if in the lower; pictures stay `image`. The background page behind that one follows, in turn |
 | A background page behind no page | A part of its own, after the foreground pages, in the order of the drawing: a person can open it in Visio |
 | A shape's data (the Shape Data window) | A `table` after the shape's text, at its place, `stored` `shape_data`, `name` the shape's name: a row for each item, its label then its value (see below) |
-| Comments | `note` blocks of type `comment`, with author and date, after the page's own text |
+| Comments | `note` blocks of type `comment`, with author and date. One on a shape (`ShapeID`) follows that shape's blocks; for a group, also those of the shapes it holds. One on the page, or on a shape that gives no block, comes after the page's own text |
 | An embedded object | A child, through `Options.Child` |
 | A data recordset (`visio/data`) | A `table` in the stored part, `stored` `linked_data`, `name` the recordset's name (see below) |
 | The VBA project of a `.vsdm` or `.vstm` | The stored part, as for Word, Excel and PowerPoint |

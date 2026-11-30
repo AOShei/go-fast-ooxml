@@ -314,6 +314,29 @@ func TestTextControlCharacters(t *testing.T) {
 	}
 }
 
+// With Positions, each paragraph's Start is where it begins in the
+// body's text as the file writes it, in UTF-16 code units, a line break
+// and each paragraph's end, empty or not, one character: as a comment's
+// range of text counts. A character outside the Basic Multilingual Plane
+// is two; text the reader removes is still counted.
+func TestTextPositions(t *testing.T) {
+	body := `<p:txBody xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="` + nsDraw + `"><a:bodyPr/>` +
+		`<a:p><a:r><a:t>été</a:t></a:r><a:br/><a:r><a:t>&#x1F600;!</a:t></a:r></a:p>` + // 0-2, 3, 4-6, end 7
+		`<a:p/>` + // end 8
+		`<a:p><a:r><a:t>&#1;x</a:t></a:r><a:fld id="{1}" type="slidenum"><a:t>12</a:t></a:fld></a:p>` + // 9-12, end 13
+		`<a:p><a:r><a:t>last</a:t></a:r></a:p></p:txBody>` // from 14
+	var txt Text
+	txt.Palette, txt.Positions = palette(), true
+	txt.Read(scan(body))
+	var got []int
+	for _, p := range txt.Paras {
+		got = append(got, p.Start)
+	}
+	if want := []int{0, 9, 14}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("starts %v, want %v", got, want)
+	}
+}
+
 // Reading text allocates the text of each paragraph, once, and nothing
 // for each run beyond the spans that mark something.
 func TestTextAllocations(t *testing.T) {

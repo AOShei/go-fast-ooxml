@@ -45,6 +45,13 @@ type page struct {
 	blocks []gofastcore.Block
 	placed []placed
 	unit   int
+	// What a comment may be anchored to, kept while a page of a drawing
+	// that has comments is read (anchors): each shape that gave blocks,
+	// with what it holds, by its ID, and after arrange the place in the
+	// page's blocks after its last block.
+	anchors bool
+	ids     []shapeBlocks
+	ends    map[int64]int
 
 	room     *gofastcore.TextBudget
 	removed  int
@@ -65,6 +72,7 @@ type page struct {
 func (pg *page) reset(ref *pageRef, room *gofastcore.TextBudget) {
 	pg.ref, pg.room = ref, room
 	pg.blocks, pg.placed, pg.unit = pg.blocks[:0], pg.placed[:0], 0
+	pg.anchors, pg.ids, pg.ends = pg.d.comment != "", pg.ids[:0], nil
 	pg.removed, pg.full, pg.repeat, pg.cellsOut, pg.sawImage, pg.failure = 0, false, false, false, false, nil
 	pg.damaged, pg.unread = nil, nil
 	pg.lost.Reset()
@@ -115,8 +123,9 @@ func (pg *page) read(ctx context.Context, index int, ref *pageRef) *unit.Result 
 		if ref.master {
 			blocks = pg.prompt(blocks, ref)
 		} else {
+			own := len(blocks)
 			blocks = pg.background(blocks, ref, part, res)
-			blocks = pg.comments(blocks, ref.id)
+			blocks = pg.comments(blocks, ref.id, own)
 		}
 		part.Blocks = blocks
 		pg.blocks = pg.blocks[:0]
@@ -519,6 +528,15 @@ func (pg *page) walk(sh *shape, parent dml.Matrix, master *masterRef, depth int)
 		}
 	}
 	first := len(pg.blocks)
+	if pg.anchors {
+		// A comment on the shape follows its blocks and those of the
+		// shapes it holds.
+		defer func() {
+			if len(pg.blocks) > first {
+				pg.ids = append(pg.ids, shapeBlocks{id: sh.id, first: first, end: len(pg.blocks)})
+			}
+		}()
+	}
 	if !pg.full {
 		pg.picture(v, box, boxed)
 		pg.shapeText(v, box, boxed, pg.hidden(v))
@@ -611,16 +629,45 @@ func (pg *page) arrange() []gofastcore.Block {
 	}
 	order.Sort(units)
 	out := make([]gofastcore.Block, 0, len(pg.blocks))
+	var at []int // where each block went, for comments anchored to shapes
+	if pg.anchors {
+		at = make([]int, len(pg.blocks))
+	}
 	for _, u := range units {
 		inside := members[u.First:u.End]
 		if len(inside) > 1 {
 			order.Sort(inside)
 		}
 		for _, m := range inside {
+			if at != nil {
+				for k := m.First; k < m.End; k++ {
+					at[k] = len(out) + k - m.First
+				}
+			}
 			out = append(out, pg.blocks[m.First:m.End]...)
 		}
 	}
+	if at != nil && len(pg.ids) > 0 {
+		pg.ends = make(map[int64]int, len(pg.ids))
+		for _, r := range pg.ids {
+			if _, seen := pg.ends[r.id]; seen {
+				continue // the first shape of an ID the file gives twice
+			}
+			end := 0
+			for k := r.first; k < r.end; k++ {
+				end = max(end, at[k]+1)
+			}
+			pg.ends[r.id] = end
+		}
+	}
 	return out
+}
+
+// shapeBlocks is a shape that gave blocks, by the ID the page gives it:
+// its blocks as read, its own and those of the shapes it holds.
+type shapeBlocks struct {
+	id         int64
+	first, end int
 }
 
 // round rounds a length in points to the hundredth, which is finer than

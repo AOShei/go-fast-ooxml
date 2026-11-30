@@ -1,6 +1,7 @@
 package pml
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sort"
@@ -88,6 +89,9 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 		pg.number = strconv.Itoa(index + p.first)
 		pg.index(rels)
 		pg.lost.Take() // what an earlier slide left, should it have stopped short
+		// A comment may be anchored to a shape or to a range of its text:
+		// a slide that has comments keeps what it needs to place them.
+		pg.anchors = len(comments) > 0
 		pg.read(colors)
 		if pg.found != nil && *pg.found != colors && pg.failure == nil && !pg.exceeded && !pg.full {
 			// Read again with the colours the slide turned out to have:
@@ -100,6 +104,8 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 			pg.read(colors)
 		}
 		blocks := pg.arrange()
+		pg.anchors = false
+		own := len(blocks) // the slide's own blocks, after which come the layout's, the notes and the comments
 		if pg.hidden {
 			part.Display = gofastcore.DisplayHidden
 		}
@@ -178,11 +184,13 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 			// header or footer the page has its own of.
 			blocks = pg.addPaper(blocks, 0, pg.ownHF, room, part, res)
 		}
+		pg.moves = pg.moves[:0]
 		for _, name := range comments {
 			if !pg.exceeded {
 				blocks = pg.comments(name, blocks)
 			}
 		}
+		blocks = placeComments(blocks, own, pg.targets, pg.moves)
 		removed += pg.text.Removed
 		pg.text.Removed = 0
 		unmapped += pg.text.Unmapped
@@ -366,6 +374,10 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 		depth        int
 		author, date []byte
 		modern       bool
+		from         int   // the comment's first block in out
+		id           int64 // the shape or group it is anchored to, if anchored
+		cp           int   // where the range of text it is anchored to begins, or -1
+		anchored     bool
 	}
 	var stack []open
 	var held [][]gofastcore.Block
@@ -374,12 +386,16 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 		switch s.Kind() {
 		case xmlscan.End:
 			if n := len(stack); n > 0 && s.Depth() < stack[n-1].depth {
+				o := stack[n-1]
 				stack = stack[:n-1]
 				if len(stack) == 0 {
 					for _, replies := range held {
 						out = append(out, replies...)
 					}
 					held = held[:0]
+					if o.anchored && len(out) > o.from {
+						pg.moves = append(pg.moves, move{from: o.from, to: len(out), id: o.id, cp: o.cp})
+					}
 				}
 			}
 			continue
@@ -392,7 +408,7 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 		case (s.Is(ns.Pres, "cm") || modern && (string(s.Local()) == "cm" || string(s.Local()) == "reply")) && len(stack) >= warn.MaxCommentDepth:
 			pg.lost.Add(warn.CapCommentDepth, 1)
 		case s.Is(ns.Pres, "cm") || modern && (string(s.Local()) == "cm" || string(s.Local()) == "reply"):
-			o := open{depth: s.Depth(), modern: modern}
+			o := open{depth: s.Depth(), modern: modern, from: len(out), cp: -1}
 			if v, ok := s.Attr(xmlscan.NoSpace, "authorId"); ok {
 				if len(v) <= 64 {
 					o.author = append([]byte(nil), v...)
@@ -416,6 +432,21 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 				held = append(held, nil)
 			}
 		case len(stack) == 0:
+		case len(stack) == 1 && stack[0].modern && s.Depth() == stack[0].depth+2 && bytes.HasSuffix(s.Local(), []byte("Mk")):
+			// What the comment is anchored to ([MS-PPTX] CT_Comment): in
+			// ac:deMkLst a drawing element, in ac:txMkLst a range of a
+			// shape's text, each after the document's and the slide's
+			// monikers. The last moniker with an id names the shape or
+			// group; ac:txMk gives where the range begins.
+			o := &stack[0]
+			if id, ok := intAttr(s, "id"); ok {
+				o.id, o.anchored = id, true
+			}
+			if string(s.Local()) == "txMk" {
+				if cp, ok := intAttr(s, "cp"); ok && cp >= 0 {
+					o.cp = int(cp)
+				}
+			}
 		case s.Is(ns.Pres, "text"):
 			// The older form: the text as it is.
 			raw = s.AppendText(raw[:0])
@@ -451,6 +482,69 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 	c.Close()
 	pg.fail(name, s.Err(), false)
 	return out
+}
+
+// move is a comment read, with its replies: its blocks, and the shape or
+// group it is anchored to, and where in the shape's text if cp is at
+// least 0.
+type move struct {
+	from, to int
+	id       int64
+	cp       int
+}
+
+// placeComments moves each comment anchored to a shape or a range of its
+// text from the end of the slide's blocks to just after that shape's
+// blocks, or the block of its text that holds the range (core's rule 9).
+// The slide's own blocks are blocks[:own]. Comments that go to one place
+// keep the order they are written in; a comment whose shape gave no
+// block, or that is anchored to nothing or to a point of the slide,
+// stays where it is, after the slide's content.
+func placeComments(blocks []gofastcore.Block, own int, targets []target, moves []move) []gofastcore.Block {
+	if len(moves) == 0 || len(targets) == 0 {
+		return blocks
+	}
+	at := make([]int, len(moves)) // after which of the slide's blocks each goes, or -1
+	moved := false
+	for i, m := range moves {
+		at[i] = -1
+		if e := find(targets, m.id, m.cp); e > 0 && e <= own {
+			at[i], moved = e, true
+		}
+	}
+	if !moved {
+		return blocks
+	}
+	out := make([]gofastcore.Block, 0, len(blocks))
+	// The comments that move, by place; sort.SliceStable keeps the order
+	// they are written in at one place.
+	idx := make([]int, 0, len(moves))
+	for i := range moves {
+		if at[i] >= 0 {
+			idx = append(idx, i)
+		}
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return at[idx[a]] < at[idx[b]] })
+	k := 0
+	for i := 0; i <= own; i++ {
+		for ; k < len(idx) && at[idx[k]] == i; k++ {
+			m := moves[idx[k]]
+			out = append(out, blocks[m.from:m.to]...)
+		}
+		if i < own {
+			out = append(out, blocks[i])
+		}
+	}
+	// The rest, but the comments that moved. They were read, and stand,
+	// in the order of moves.
+	next := own
+	for i, m := range moves {
+		if at[i] >= 0 {
+			out = append(out, blocks[next:m.from]...)
+			next = m.to
+		}
+	}
+	return append(out, blocks[next:]...)
 }
 
 // maxAuthors bounds the authors of comments that are kept.

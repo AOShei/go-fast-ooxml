@@ -1,6 +1,7 @@
 package vsd
 
 import (
+	"sort"
 	"strings"
 	"sync"
 
@@ -120,6 +121,7 @@ func (pg *page) background(blocks []gofastcore.Block, ref *pageRef, part *gofast
 // comment is a comment on a page.
 type comment struct {
 	author, date, text string
+	shape              int64 // the shape it is on, or -1 for the page
 }
 
 // maxCommentAuthors bounds the authors of comments that are kept.
@@ -150,7 +152,7 @@ func (d *drawing) readComments() {
 				page := intAttr(s, "PageID", -1)
 				author, _ := s.Attr(xmlscan.NoSpace, "AuthorID")
 				date, _ := s.Attr(xmlscan.NoSpace, "Date")
-				c := comment{author: authors[string(author)], date: clean.Label(string(date))}
+				c := comment{author: authors[string(author)], date: clean.Label(string(date)), shape: intAttr(s, "ShapeID", -1)}
 				var text []byte
 				depth := s.Depth()
 				for s.Next() != xmlscan.EOF && s.Depth() >= depth {
@@ -172,13 +174,21 @@ func (d *drawing) readComments() {
 	})
 }
 
-// comments appends the comments on the page with the given ID, as notes.
-func (pg *page) comments(blocks []gofastcore.Block, id int64) []gofastcore.Block {
+// comments adds the comments on the page with the given ID, as notes.
+// The page's own blocks are blocks[:own]. A comment on a shape that gave
+// blocks follows that shape's blocks (core's rule 9); one on the page,
+// or on a shape that gave none, follows the page's content.
+func (pg *page) comments(blocks []gofastcore.Block, id int64, own int) []gofastcore.Block {
 	d := pg.d
 	if d.comment == "" {
 		return blocks
 	}
 	d.commentOnce.Do(d.readComments)
+	type anchored struct {
+		at    int // the place in the page's own blocks it goes before
+		block gofastcore.Block
+	}
+	var placed []anchored
 	for _, c := range d.comments[id] {
 		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: c.text, Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}}
 		if c.author != "" {
@@ -191,7 +201,27 @@ func (pg *page) comments(blocks []gofastcore.Block, id int64) []gofastcore.Block
 			pg.full = true
 			break
 		}
+		if end, ok := pg.ends[c.shape]; ok && c.shape >= 0 && end > 0 && end <= own {
+			placed = append(placed, anchored{at: end, block: b})
+			continue
+		}
 		blocks = append(blocks, b)
 	}
-	return blocks
+	if len(placed) == 0 {
+		return blocks
+	}
+	// In the order of their places, and at one place in the order they
+	// are written.
+	sort.SliceStable(placed, func(i, j int) bool { return placed[i].at < placed[j].at })
+	out := make([]gofastcore.Block, 0, len(blocks)+len(placed))
+	k := 0
+	for i := 0; i <= own; i++ {
+		for ; k < len(placed) && placed[k].at == i; k++ {
+			out = append(out, placed[k].block)
+		}
+		if i < own {
+			out = append(out, blocks[i])
+		}
+	}
+	return append(out, blocks[own:]...)
 }

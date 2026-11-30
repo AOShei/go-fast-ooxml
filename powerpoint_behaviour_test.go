@@ -553,6 +553,68 @@ func TestPowerPointNotesAndComments(t *testing.T) {
 	)
 }
 
+// A threaded comment anchored to a shape, a group or a range of a
+// shape's text follows that shape's blocks, the group's, or the block of
+// the text that holds the range's first character (core's rule 9). One
+// anchored to nothing, or to a shape the slide does not have, follows the
+// slide's content, as an older comment placed at a point does.
+func TestPowerPointCommentsFollowTheirShape(t *testing.T) {
+	// Shape 3's text, as a comment's range counts it: "Alpha" 0-4, the
+	// line break 5, "beta" 6-9, the paragraph's end 10; the empty
+	// paragraph's end 11; "Gamma" 12-16, its end 17; "Delta" from 18.
+	shapes := box(3, 10, 200, 300, 200, "", dpara("", plain("Alpha"), `<a:br/>`, plain("beta")), dpara(""), dpara("", plain("Gamma")), dpara("", plain("Delta"))) +
+		box(2, 10, 10, 300, 40, "", dpara("", plain("At the top"))) +
+		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="10" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+		box(11, 10, 450, 100, 40, "", dpara("", plain("In the group, first"))) +
+		box(12, 200, 450, 100, 40, "", dpara("", plain("In the group, second"))) + `</p:grpSp>`
+	pkg := deck(ooxmltest.Slide{Shapes: shapes})
+	pkg.Rel("ppt/slides/slide1.xml", "http://schemas.microsoft.com/office/2018/10/relationships/comments", "../comments/modernComment_1.xml")
+	const (
+		ac = ` xmlns:ac="http://schemas.microsoft.com/office/drawing/2013/main/command"`
+		pc = ` xmlns:pc="http://schemas.microsoft.com/office/powerpoint/2013/main/command"`
+	)
+	monikers := `<pc:docMk` + pc + `/><pc:sldMk` + pc + ` cId="1" sldId="256"/>`
+	cm := func(id, anchor, text string) string {
+		return `<p188:cm id="{` + id + `}" authorId="{X}" created="2026-03-06T08:00:00.000">` + anchor +
+			`<p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>` + text + `</a:t></a:r></a:p></p188:txBody></p188:cm>`
+	}
+	shape := func(mk string, id int) string {
+		return fmt.Sprintf(`<ac:deMkLst`+ac+`>`+monikers+`<ac:%s id="%d" creationId="{0}"/></ac:deMkLst>`, mk, id)
+	}
+	text := func(id, cp, n int) string {
+		return fmt.Sprintf(`<ac:txMkLst`+ac+`>`+monikers+`<ac:spMk id="%d" creationId="{0}"/><ac:txMk cp="%d" len="%d"><ac:context len="24" hash="1"/></ac:txMk></ac:txMkLst>`, id, cp, n)
+	}
+	reply := `<p188:replyLst><p188:reply id="{R}" authorId="{X}" created="2026-03-06T09:00:00.000"><p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>A reply.</a:t></a:r></a:p></p188:txBody></p188:reply></p188:replyLst>`
+	pkg.Add("ppt/comments/modernComment_1.xml", "application/vnd.ms-powerpoint.comments+xml", `<p188:cmLst`+ooxmltest.PresNS+`>`+
+		cm("A", `<pc:sldMkLst`+pc+`><pc:docMk/><pc:sldMk cId="1" sldId="256"/></pc:sldMkLst>`, "On the slide.")+
+		cm("B", text(3, 12, 5), "On Gamma.")+
+		cm("C", shape("spMk", 2), "On the top shape.")+
+		strings.Replace(cm("D", shape("grpSpMk", 10), "On the group."), `<p188:txBody>`, reply+`<p188:txBody>`, 1)+
+		cm("E", text(3, 7, 2), "On beta.")+
+		cm("F", shape("spMk", 99), "On a shape the slide does not have.")+
+		cm("G", shape("spMk", 2), "On the top shape again.")+
+		cm("H", text(3, 400, 1), "Past the end of the text.")+
+		`</p188:cmLst>`)
+	expectSlides(t, powerpoint(t, pkg, nil),
+		`slide 1 ""`,
+		`  paragraph "At the top"`,
+		`  note "On the top shape." date=2026-03-06T08:00:00.000 type=comment`,
+		`  note "On the top shape again." date=2026-03-06T08:00:00.000 type=comment`,
+		`  paragraph "Alpha\nbeta"`,
+		`  note "On beta." date=2026-03-06T08:00:00.000 type=comment`,
+		`  paragraph "Gamma"`,
+		`  note "On Gamma." date=2026-03-06T08:00:00.000 type=comment`,
+		`  paragraph "Delta"`,
+		`  note "Past the end of the text." date=2026-03-06T08:00:00.000 type=comment`,
+		`  paragraph "In the group, first"`,
+		`  paragraph "In the group, second"`,
+		`  note "On the group." date=2026-03-06T08:00:00.000 type=comment`,
+		`  note "A reply." date=2026-03-06T09:00:00.000 type=comment`,
+		`  note "On the slide." date=2026-03-06T08:00:00.000 type=comment`,
+		`  note "On a shape the slide does not have." date=2026-03-06T08:00:00.000 type=comment`,
+	)
+}
+
 func TestPowerPointFurniture(t *testing.T) {
 	// The master has a line of its own at the top and one at the bottom;
 	// the layout repeats the first and adds one.

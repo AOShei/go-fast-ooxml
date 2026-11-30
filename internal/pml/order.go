@@ -18,6 +18,7 @@ func (pg *page) rank(box dml.Rect, boxed bool) uint8 {
 // thing, at the place of the group, and so is whatever a top-level shape
 // holds.
 func (pg *page) arrange() []gofastcore.Block {
+	pg.targets = pg.targets[:0]
 	if len(pg.blocks) == 0 {
 		return nil
 	}
@@ -52,12 +53,24 @@ func (pg *page) arrange() []gofastcore.Block {
 		i = j
 	}
 	out := make([]gofastcore.Block, 0, len(pg.blocks))
+	var at []int // where each block went, for comments anchored to shapes
+	if pg.anchors {
+		at = make([]int, len(pg.blocks))
+		for i := range at {
+			at[i] = -1
+		}
+	}
 	emit := func(u item) {
 		inside := members[u.First:u.End]
 		if len(inside) > 1 {
 			order.Sort(inside)
 		}
 		for _, m := range inside {
+			if at != nil {
+				for k := m.First; k < m.End; k++ {
+					at[k] = len(out) + k - m.First
+				}
+			}
 			out = append(out, pg.blocks[m.First:m.End]...)
 		}
 	}
@@ -69,5 +82,55 @@ func (pg *page) arrange() []gofastcore.Block {
 	for _, u := range units {
 		emit(u)
 	}
+	if at != nil {
+		for _, r := range pg.ids {
+			end := -1
+			for k := r.first; k < r.end; k++ {
+				end = max(end, at[k]+1)
+			}
+			if end > 0 {
+				pg.targets = append(pg.targets, target{id: r.id, start: -1, end: end})
+			}
+		}
+		for _, x := range pg.texts {
+			if a := at[x.block]; a >= 0 {
+				pg.targets = append(pg.targets, target{id: x.id, start: x.start, end: a + 1})
+			}
+		}
+	}
 	return out
+}
+
+// target is a place a comment anchored to a shape may go: after the last
+// block of the shape or group with the identifier (start -1), or after
+// a block of the shape's text that begins at start in that text. end is
+// the place in the slide's blocks after it.
+type target struct {
+	id    int64
+	start int
+	end   int
+}
+
+// find returns the place in the slide's blocks after which a comment
+// anchored to the shape or group goes, or -1 if nothing on the slide is
+// that shape. A comment anchored to a range of the shape's text (cp
+// at least 0) goes after the block that holds the range's first
+// character; if no block of the text is found, after the shape.
+func find(targets []target, id int64, cp int) int {
+	whole, best, bestStart := -1, -1, -1
+	for _, t := range targets {
+		switch {
+		case t.id != id:
+		case t.start < 0:
+			if whole < 0 {
+				whole = t.end
+			}
+		case cp >= 0 && t.start <= cp && t.start >= bestStart:
+			best, bestStart = t.end, t.start
+		}
+	}
+	if best >= 0 {
+		return best
+	}
+	return whole
 }
