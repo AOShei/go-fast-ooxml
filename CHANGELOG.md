@@ -103,6 +103,11 @@ minor version may change the API.
 
 ### Fixed
 
+- A footnote or endnote that a Word header or footer refers to is a
+  footnote block with its marker after the header or footer, as in the
+  body. Before, it was another header or footer block holding the note's
+  text, without its marker. The body's notes are numbered first, in its
+  order, as before. No file of the test corpora has one.
 - A Word table row the file hides with its own switch (`w:hidden` in the
   row's `w:trPr`, ECMA-376 17.4.20) is declared hidden, whatever its
   cells hold: a `table.display` region over the row, and the reason

@@ -928,3 +928,27 @@ func TestWordEquations(t *testing.T) {
 		`paragraph "The area is πr^2."`,
 	)
 }
+
+// A footnote or endnote a header or footer refers to is a footnote block
+// after it, as in the body: not a header holding the note's text.
+func TestWordNotesInHeaders(t *testing.T) {
+	pkg := ooxmltest.DocxSection(para(run(text("Body."))+run(`<w:footnoteReference w:id="3"/>`)),
+		`<w:headerReference w:type="default" r:id="rId1"/><w:footerReference w:type="default" r:id="rId2"/>`)
+	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr", para(run(text("Report"))+run(`<w:footnoteReference w:id="2"/>`)))
+	pkg.WordPart("footer1.xml", ooxmltest.CTFooter, ooxmltest.RelFooter, "ftr", para(run(text("Page"))+run(`<w:endnoteReference w:id="2"/>`)))
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+ooxmltest.Para("Draft only.")+`</w:footnote><w:footnote w:id="3">`+ooxmltest.Para("A source.")+`</w:footnote>`)
+	pkg.WordPart("endnotes.xml", ooxmltest.CTEndnotes, ooxmltest.RelEndnotes, "endnotes", `<w:endnote w:id="2">`+ooxmltest.Para("Printed in 2026.")+`</w:endnote>`)
+	doc := word(t, pkg, nil)
+	// The body's notes are numbered first, in its order, whatever a
+	// header refers to.
+	expectBlocks(t, doc,
+		`header "Report"`,
+		`footnote {2} "Draft only."`,
+		`paragraph "Body."`,
+		`footnote {1} "A source."`,
+		`footer "Page"`,
+		`footnote {i} "Printed in 2026."`,
+	)
+	ooxmltest.CheckDocument(t, doc)
+}
