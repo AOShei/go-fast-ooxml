@@ -54,6 +54,7 @@ const (
 	ADOSchema                                              // s: the columns of an ADO rowset saved as XML (a Visio data recordset)
 	ADORowset                                              // rs: its rows
 	ADORow                                                 // z: a row
+	WordGroup                                              // wpg: Word 2010 groups of shapes
 )
 
 // Spaces is the table handed to every scanner.
@@ -84,6 +85,7 @@ var Spaces = map[string]xmlscan.Space{
 	"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing":    WordDraw,
 	"http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing":                WordDraw,
 	"http://schemas.microsoft.com/office/word/2010/wordprocessingShape":         WordShape,
+	"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup":         WordGroup,
 	"http://schemas.openxmlformats.org/drawingml/2006/picture":                  Picture,
 	"http://purl.oclc.org/ooxml/drawingml/picture":                              Picture,
 	"urn:schemas-microsoft-com:vml":                                             VML,

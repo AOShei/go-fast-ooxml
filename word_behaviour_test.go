@@ -641,8 +641,8 @@ func TestWordRubySpans(t *testing.T) {
 }
 
 // A ruby in a tracked deletion is read as the deletion's other runs are:
-// its text is in w:delText and goes to the deletion's note, and nothing
-// of it is said of the paragraph's text.
+// its text is in w:delText and goes to the deletion's note, with its
+// guide's span (bold), and nothing of it is said of the paragraph's text.
 func TestWordDeletedRuby(t *testing.T) {
 	for _, tag := range []string{"delText", "t"} {
 		rt := func(s string) string { return `<w:` + tag + `>` + s + `</w:` + tag + `>` }
@@ -652,8 +652,11 @@ func TestWordDeletedRuby(t *testing.T) {
 		var got []string
 		for _, b := range doc.Parts[0].Blocks {
 			got = append(got, fmt.Sprintf("%s %q %d", b.Kind, b.Text, len(b.Spans)))
+			for _, sp := range b.Spans {
+				got = append(got, fmt.Sprintf("  %q %v", b.Text[sp.Start:sp.End], sp.Style))
+			}
 		}
-		want := []string{`paragraph "see after words" 0`, "note \"KANJI\uff08kan\uff09\" 0"}
+		want := []string{`paragraph "see after words" 0`, "note \"KANJI\uff08kan\uff09\" 1", `  "kan" bold`}
 		if tag == "t" {
 			want = want[:1] // w:t in a deletion is not its text
 		}
