@@ -2,6 +2,7 @@ package wml
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -229,6 +230,7 @@ type cellProps struct {
 type rowProps struct {
 	header     bool
 	deleted    bool
+	hidden     bool // the row's own w:hidden: the whole row is not shown
 	gridBefore int
 }
 
@@ -1599,6 +1601,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 	p.cell = nil
 	var rows [][]tableCell
 	var before []int
+	var hiddenRows []int // the rows whose own switch hides them, in order
 	headerRows, counting := 0, true
 	depth := s.Depth()
 	for {
@@ -1629,6 +1632,9 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 		} else {
 			counting = false
 		}
+		if props.hidden {
+			hiddenRows = append(hiddenRows, len(rows))
+		}
 		rows = append(rows, row)
 		before = append(before, props.gridBefore)
 	}
@@ -1658,7 +1664,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 	}
 	if cols > maxColumns || len(rows)*cols > 16*cells+4096 {
 		p.r.flattened++
-		for _, row := range rows {
+		for r, row := range rows {
 			var line []byte
 			var spans []gofastcore.Span
 			for i, c := range row {
@@ -1682,6 +1688,9 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 				p.produced++
 				b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: string(line[from:to])}
 				b.Spans, b.Display = hidden.Settle(spans, from, to, line)
+				if _, rowHidden := slices.BinarySearch(hiddenRows, r); rowHidden {
+					b.SetDisplayWhole(gofastcore.DisplayHidden)
+				}
 				emit(b)
 			}
 		}
@@ -1698,18 +1707,35 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 		}
 		rows, before = rows[:fit], before[:fit]
 		headerRows = min(headerRows, fit)
+		n, _ := slices.BinarySearch(hiddenRows, fit)
+		hiddenRows = hiddenRows[:n]
 	}
 	t := &gofastcore.Table{HeaderRows: min(headerRows, len(rows)), Rows: make([][]string, len(rows))}
 	var hidden gofastcore.Display
 	open := make([]int, cols)          // per column: index in t.Merges of the vertical merge running through it, plus one
 	marked := make([]int, cols)        // per column: index in t.Display of the entry of that merge's first cell, plus one
 	var joins map[int]*strings.Builder // per merge (index in t.Merges): the text of its first cell and those it covers
+	nextHidden := 0                    // index in hiddenRows of the next hidden row
 	for r, row := range rows {
 		t.Rows[r] = make([]string, cols)
+		// A row the file hides is a region of its own, the table's
+		// width, as a hidden cell is; its cells' own reasons are then
+		// said by it.
+		rowHidden := nextHidden < len(hiddenRows) && hiddenRows[nextHidden] == r
+		if rowHidden {
+			nextHidden++
+			t.Display = append(t.Display, gofastcore.DisplayCells{Row: r, Col: 0, RowSpan: 1, ColSpan: cols, Display: gofastcore.DisplayHidden})
+			hidden |= gofastcore.DisplayHidden
+		}
 		col := before[r]
 		for _, c := range row {
 			if col >= cols {
 				break
+			}
+			if rowHidden {
+				// What the cell holds is hidden with its row, wherever
+				// its text goes (a merge's first cell above).
+				c.hidden |= gofastcore.DisplayHidden
 			}
 			switch {
 			case c.vMerge == 2 && open[col] > 0:
@@ -1734,9 +1760,10 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 					}
 					j.WriteString(c.text)
 					*top = j.String()
-					if c.hidden != 0 {
+					if _, inHidden := slices.BinarySearch(hiddenRows, m.Row); c.hidden != 0 && !inHidden {
 						// The text has joined the merge's first cell, and
-						// so does what is said of it.
+						// so does what is said of it (unless that cell's
+						// row is hidden, which says it already).
 						if marked[col] == 0 {
 							t.Display = append(t.Display, gofastcore.DisplayCells{Row: m.Row, Col: m.Col, RowSpan: 1, ColSpan: 1})
 							marked[col] = len(t.Display)
@@ -1750,7 +1777,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 				for k := col; k < col+c.span && k < cols; k++ {
 					open[k], marked[k] = 0, 0
 				}
-				if c.hidden != 0 && c.text != "" {
+				if c.hidden != 0 && c.text != "" && !rowHidden {
 					t.Display = append(t.Display, gofastcore.DisplayCells{Row: r, Col: col, RowSpan: 1, ColSpan: 1, Display: c.hidden})
 					marked[col] = len(t.Display)
 					hidden |= c.hidden
@@ -1783,7 +1810,12 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 		t.Merges = nil
 	}
 	p.produced++
-	emit(gofastcore.Block{Kind: gofastcore.KindTable, Table: t, Display: hidden})
+	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t, Display: hidden}
+	if len(hiddenRows) == len(rows) {
+		// Every row is hidden: the reason is the table's whole.
+		b.SetDisplayWhole(gofastcore.DisplayHidden)
+	}
+	emit(b)
 }
 
 // tableRow reads w:tr.
@@ -1817,6 +1849,13 @@ func (p *parser) tableRow() ([]tableCell, rowProps) {
 				case s.Is(ns.Word, "tblHeader"):
 					v, has := s.Attr(ns.Word, "val")
 					props.header = !has || isOn(v)
+				case s.Is(ns.Word, "hidden"):
+					// The row's own switch (17.4.20). Only the row's
+					// w:trPr counts: a table style's is ignored by Word,
+					// and w:trPrChange, the row's former properties, is
+					// not read at this depth.
+					v, has := s.Attr(ns.Word, "val")
+					props.hidden = !has || isOn(v)
 				case s.Is(ns.Word, "del"):
 					props.deleted = true
 				case s.Is(ns.Word, "ins"):

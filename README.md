@@ -799,7 +799,8 @@ it (the `Value` cell's `V`: a date as `2026-11-26T00:00:00`, a number as
 it is stored, not as its format shows it). An item with no value is kept
 with an empty value; Visio saves one with the formula `No Formula`, and
 its saved value is not read. A row the file declares invisible
-(`Invisible` 1) is hidden, by a `DisplayCells` region over the row. The
+(`Invisible` 1) is hidden, by a `DisplayCells` region over the row
+(invisible rows one under another make one region). The
 table is never drawn, so Markdown and text leave it out unless
 `RenderOptions.Stored` or `StoredKinds` asks for it (`-stored`,
 `-stored=shape_data`); JSON always has it.
@@ -964,17 +965,22 @@ What is reported, by format:
 
 | Format | `hidden` | `no_ink` |
 |---|---|---|
-| Word | Hidden text (`w:vanish`, `w:specVanish`), on the run or through its character style, its paragraph's style or the document defaults; hidden text and a hidden paragraph style cancel, as in Word. A text box or picture anchored in hidden text (a footnote or comment whose reference is hidden is not: the run hides the reference, and the note is in a part of its own). Text a tracked change removed keeps its hidden runs in its note. A drawing whose `wp:docPr` is `hidden`; within a drawing, a legacy shape or group whose style says `visibility:hidden`, or a shape, group or picture whose `cNvPr` is `hidden`, with what it holds. A header or footer the document's own settings switch off: a first-page one where no section has a different first page, an even-page one where the document does not have different odd and even pages. (A header or footer part that no section names is used by nothing, and has no reason.) | A Word 2010 text fill (`w14:textFill`) of nothing, or fully transparent |
+| Word | Hidden text (`w:vanish`, `w:specVanish`), on the run or through its character style, its paragraph's style or the document defaults; hidden text and a hidden paragraph style cancel, as in Word. A text box or picture anchored in hidden text (a footnote or comment whose reference is hidden is not: the run hides the reference, and the note is in a part of its own). Text a tracked change removed keeps its hidden runs in its note. A table row whose own `w:trPr` has `w:hidden`, by a region over the row; in a table written as text, its paragraph. A drawing whose `wp:docPr` is `hidden`; within a drawing, a legacy shape or group whose style says `visibility:hidden`, or a shape, group or picture whose `cNvPr` is `hidden`, with what it holds. A header or footer the document's own settings switch off: a first-page one where no section has a different first page, an even-page one where the document does not have different odd and even pages. (A header or footer part that no section names is used by nothing, and has no reason.) | A Word 2010 text fill (`w14:textFill`) of nothing, or fully transparent |
 | Excel | A hidden or very hidden sheet: the part and all its blocks. Hidden rows and columns, filtered rows among them. A value its number format displays as nothing (`;;;`), other than zero. A shape or picture marked hidden; the hidden stand-in Excel writes for a form control kept in the legacy drawing is not one. A drop-down list whose arrow is hidden or whose cells are all hidden. The series a chart's filter leaves out | Shape text with no fill, or a fill of zero opacity |
 | Visio | A shape's text it hides (`HideText`), its own or its master's. A shape on layers that are all switched off (`Visible` 0); a shape also on a layer that is shown is shown, and a layer that is only not printed says nothing | Text fully transparent (`ColorTrans` 1) |
 | PowerPoint | A hidden slide (`show="0"`): the part and all its blocks, its notes included. A shape or group marked hidden. Text in a table cell that a merged cell covers. A notes or handout header or footer the master switches off (`p:hf`). The series a chart's filter leaves out | Text with no fill and no outline, or a fill of zero opacity, through the run, its level, the placeholders it takes after, the master's styles and the presentation's defaults |
 
 Where only part of a paragraph has a reason, a span over that part carries
-it; in a table, regions of cells do (`table.display`), cells side by side
-or one under another with the same reasons making one region, so a hidden
-column is one entry however long it is. A part's reason (a hidden sheet or
-slide) is on all of its blocks. `RenderOptions.ExcludeDisplay` leaves the
-text with the reasons named out of rendered output; by default it is in.
+it; in a table, regions of cells do (`table.display`). In Excel, cells
+side by side with the same reasons are one region, and regions of the
+same columns and reasons one under another are joined; hidden rows one
+under another are one region, and so are hidden columns side by side, so
+a hidden column is one entry however long it is. In Visio, invisible rows
+one under another are one region. In Word and PowerPoint, each cell with
+a reason is a region of its own, and so is each hidden Word row. A
+part's reason (a hidden sheet or slide) is on all of its blocks.
+`RenderOptions.ExcludeDisplay` leaves the text with the reasons named out
+of rendered output; by default it is in.
 
 Characters that display as nothing (Unicode tag characters, bidirectional
 controls, zero-width characters, variation selectors) are kept in the text

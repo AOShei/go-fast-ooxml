@@ -1,6 +1,7 @@
 package gofastooxml_test
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -569,4 +570,85 @@ func TestWordNoInkAndHiddenDrawings(t *testing.T) {
 		`table header=0 [["In a row one point high."]]`,
 	)
 	ooxmltest.CheckDocument(t, doc)
+}
+
+// A row whose own w:trPr/w:hidden is on is hidden whole, whatever its
+// cells hold: one region of the table's width. Off (w:val="0"), or only
+// in w:trPrChange (the row's former properties), it is not. A row hidden
+// by its cells' text alone keeps its per-cell reasons and its line.
+func TestWordHiddenTableRows(t *testing.T) {
+	cell := func(s string) string { return `<w:tc>` + s + `</w:tc>` }
+	tbl := `<w:tbl>` +
+		`<w:tr>` + cell(ooxmltest.Para("Item")) + cell(ooxmltest.Para("Price")) + `</w:tr>` +
+		`<w:tr><w:trPr><w:hidden/></w:trPr>` + cell(ooxmltest.Para("Cost")) + cell(ooxmltest.Para("3")) + `</w:tr>` +
+		`<w:tr><w:trPr><w:hidden w:val="0"/></w:trPr>` + cell(ooxmltest.Para("Tea")) + cell(ooxmltest.Para("4")) + `</w:tr>` +
+		`<w:tr><w:trPr><w:trPrChange w:id="1" w:author="A"><w:trPr><w:hidden/></w:trPr></w:trPrChange></w:trPr>` + cell(ooxmltest.Para("Jam")) + cell(ooxmltest.Para("5")) + `</w:tr>` +
+		`<w:tr>` + cell(ooxmltest.Para("Note")) + cell(para(styled(vanish, "draft"))) + `</w:tr>` +
+		`</w:tbl>`
+	pkg := ooxmltest.Docx(para(run(text("Prices."))+run(`<w:footnoteReference w:id="2"/>`)) + tbl)
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+ooxmltest.Para("As of May:")+tbl+ooxmltest.Para("Rounded.")+`</w:footnote>`)
+	doc := word(t, pkg, nil)
+	expectBlocks(t, doc,
+		`paragraph "Prices."`,
+		`footnote {1} "As of May:\nItem\tPrice\nCost\t3\nTea\t4\nJam\t5\nNote\tdraft\nRounded." display=hidden ["\nCost\t3" hidden] ["draft" hidden]`,
+		`table display=hidden header=0 [["Item" "Price"] ["Cost" "3"] ["Tea" "4"] ["Jam" "5"] ["Note" "draft"]] display_cell(1,0 hidden) display_cell(4,1 hidden)`,
+	)
+	blocks := doc.Parts[0].Blocks
+	if got := blocks[1].DisplayedText(gofastcore.DisplayAny); got != "As of May:\nItem\tPrice\nTea\t4\nJam\t5\nNote\t\nRounded." {
+		t.Errorf("note shown: %q", got)
+	}
+	want := []gofastcore.DisplayCells{
+		{Row: 1, Col: 0, RowSpan: 1, ColSpan: 2, Display: gofastcore.DisplayHidden},
+		{Row: 4, Col: 1, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
+	}
+	if got := blocks[2].Table.Display; !slices.Equal(got, want) {
+		t.Errorf("regions %v, want %v", got, want)
+	}
+	ooxmltest.CheckDocument(t, doc)
+}
+
+// A table whose every row is hidden is hidden whole; hidden rows one
+// under another are a region each; a hidden row in a
+// table written as text (a grid out of proportion to its cells) is a
+// hidden paragraph; text of a hidden row joining a merge's first cell
+// above takes its reason there.
+func TestWordHiddenTableRowsWhole(t *testing.T) {
+	hiddenRow := `<w:tr><w:trPr><w:hidden w:val="true"/></w:trPr>`
+	all := `<w:tbl>` + hiddenRow + `<w:tc>` + ooxmltest.Para("a") + `</w:tc></w:tr>` + hiddenRow + `<w:tc>` + para(styled(vanish, "b")) + `</w:tc></w:tr></w:tbl>`
+	merged := `<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>` + ooxmltest.Para("top") + `</w:tc><w:tc>` + ooxmltest.Para("x") + `</w:tc></w:tr>` +
+		hiddenRow + `<w:tc><w:tcPr><w:vMerge/></w:tcPr>` + ooxmltest.Para("under") + `</w:tc><w:tc>` + ooxmltest.Para("y") + `</w:tc></w:tr></w:tbl>`
+	plainRow := func(s string) string { return `<w:tr><w:tc>` + ooxmltest.Para(s) + `</w:tc></w:tr>` }
+	hiddenCell := func(s string) string { return hiddenRow + `<w:tc>` + ooxmltest.Para(s) + `</w:tc></w:tr>` }
+	some := `<w:tbl>` + plainRow("1") + hiddenCell("2") + hiddenCell("3") + plainRow("4") + hiddenCell("5") + `</w:tbl>`
+	doc := word(t, ooxmltest.Docx(all+merged+some), nil)
+	expectBlocks(t, doc,
+		`table display=hidden header=0 [["a"] ["b"]]`,
+		`table display=hidden header=0 [["top\nunder" "x"] ["" "y"]] merges=[{0 0 2 1}] display_cell(1,0 hidden) display_cell(0,0 hidden)`,
+		`table display=hidden header=0 [["1"] ["2"] ["3"] ["4"] ["5"]] display_cell(1,0 hidden) display_cell(2,0 hidden) display_cell(4,0 hidden)`,
+	)
+	if got, want := doc.Parts[0].Blocks[2].Table.Display, []gofastcore.DisplayCells{
+		{Row: 1, Col: 0, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
+		{Row: 2, Col: 0, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
+		{Row: 4, Col: 0, RowSpan: 1, ColSpan: 1, Display: gofastcore.DisplayHidden},
+	}; !slices.Equal(got, want) {
+		t.Errorf("regions %v, want %v", got, want)
+	}
+	if got := doc.Parts[0].Blocks[0].DisplayWhole(); got != gofastcore.DisplayHidden {
+		t.Errorf("all rows hidden: whole %v", got)
+	}
+
+	var rows strings.Builder
+	for i := range 3000 {
+		if i == 1 {
+			rows.WriteString(hiddenRow)
+		} else {
+			rows.WriteString(`<w:tr>`)
+		}
+		fmt.Fprintf(&rows, `<w:tc><w:tcPr><w:gridSpan w:val="1000"/></w:tcPr>%s</w:tc><w:tc>%s</w:tc></w:tr>`, ooxmltest.Para(fmt.Sprintf("row %d", i)), ooxmltest.Para("b"))
+	}
+	blocks := word(t, ooxmltest.Docx(`<w:tbl>`+rows.String()+`</w:tbl>`), nil).Parts[0].Blocks
+	if len(blocks) != 3000 || blocks[0].Display != 0 || blocks[1].DisplayWhole() != gofastcore.DisplayHidden || blocks[1].Text != "row 1\tb" || blocks[2].Display != 0 {
+		t.Errorf("%d blocks; rows 0 to 2: %+v %+v %+v", len(blocks), blocks[0], blocks[1], blocks[2])
+	}
 }
