@@ -383,9 +383,10 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 	p := r.newParser(name, byID)
 	var out []gofastcore.Block
 	add := func(b gofastcore.Block) {
-		// Pictures stay pictures, and notes (the code of a field, a
-		// deletion) notes.
-		if b.Kind == gofastcore.KindImage || b.Kind == gofastcore.KindNote {
+		// Pictures stay pictures, notes (the code of a field, a
+		// deletion, a comment) notes, and a footnote or endnote the
+		// header refers to a footnote block, as in the body.
+		if b.Kind == gofastcore.KindImage || b.Kind == gofastcore.KindNote || b.Kind == gofastcore.KindFootnote {
 			out = append(out, b)
 			return
 		}
@@ -425,7 +426,8 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 // nothing else (core's rule 8). Its callers keep the rest out and give it
 // as blocks of its own after the note or header: readNotes puts pictures,
 // text a tracked change removed, field codes and notes inside the note in
-// note.rest; readFurniture's add emits pictures and notes as they come.
+// note.rest; readFurniture's add emits pictures, notes and footnotes as
+// they come.
 func join(blocks []gofastcore.Block) (string, []gofastcore.Span, gofastcore.Display) {
 	if len(blocks) == 1 && blocks[0].Table == nil && blocks[0].Marker == "" && blocks[0].Kind != gofastcore.KindImage {
 		return blocks[0].Text, blocks[0].Spans, blocks[0].Display
