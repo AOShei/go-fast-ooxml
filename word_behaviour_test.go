@@ -716,6 +716,28 @@ func TestWordDegenerateTable(t *testing.T) {
 	expectBlocks(t, ok, `table header=0 [["title" "" "" "" "" ""] ["x" "x" "x" "x" "x" "x"]] merges=[{0 0 1 6}]`)
 }
 
+// Control characters are removed and counted wherever text is written: in
+// a run, in a span, in a ruby's guide, in an equation, and in a run that
+// holds nothing else.
+func TestWordControlCharacters(t *testing.T) {
+	raw := func(s string) string { return `<w:t xml:space="preserve">` + s + `</w:t>` }
+	ruby := `<w:ruby><w:rubyPr/><w:rt>` + run(raw("ka&#2;n")) + `</w:rt><w:rubyBase>` + run(text("KANJI")) + `</w:rubyBase></w:ruby>`
+	body := para(run(raw("bell&#7;here "))+run(`<w:rPr><w:b/></w:rPr>`+raw("bo&#1;ld&#127;"))+run(raw("&#5;&#6;"))+run(text(" in "))+run(ruby)) +
+		`<w:p><m:oMathPara><m:oMath><m:r><m:t>x&#3;=1</m:t></m:r></m:oMath></m:oMathPara></w:p>`
+	doc := word(t, ooxmltest.Docx(body), &gofastcore.Options{Spans: true})
+	expectBlocks(t, doc,
+		`paragraph "bellhere bold in KANJI（kan）" ["bold" bold]`,
+		`formula "x=1" notation=unicodemath`,
+	)
+	found := false
+	for _, w := range doc.Parts[0].Warnings {
+		found = found || (w.Code == gofastcore.WarnTextControlCharactersRemoved && w.Message == "7")
+	}
+	if !found {
+		t.Errorf("no warning of 7 control characters removed: %+v", doc.Parts[0].Warnings)
+	}
+}
+
 // Names, addresses and error text come from the file as much as its
 // content does. Whatever they hold, the document stays valid.
 func TestWordHostileNames(t *testing.T) {

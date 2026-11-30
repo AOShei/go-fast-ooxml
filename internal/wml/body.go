@@ -591,7 +591,11 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 			// An equation, in UnicodeMath, the linear form Word shows.
 			display := s.Is(ns.Math, "oMathPara")
 			p.raw = omml.Linear(s, p.raw[:0])
-			t := p.write(p.raw)
+			var t []byte
+			if len(p.raw) > 0 {
+				t = p.cleaned(p.raw)
+				p.writeClean(t)
+			}
 			if display {
 				if len(p.para.display) > 0 {
 					p.para.display = append(p.para.display, '\n')
@@ -712,22 +716,41 @@ func (p *parser) open() {
 	}
 }
 
-// write hands a piece of text to the paragraph: cleaned once, by the
-// conventions of its builder (valid UTF-8, no control characters,
-// ligatures as letters in prose), and written as clean text, in the span
-// of its run; or recorded, for a ruby's guide. It returns the piece as
-// written, good until the next write.
-func (p *parser) write(b []byte) []byte {
+// write hands a piece of text to the paragraph, in the span of its run:
+// its builder cleans it by its conventions (valid UTF-8, no control
+// characters, ligatures as letters in prose) as it writes it. In a ruby's
+// guide the piece is cleaned here and recorded.
+func (p *parser) write(b []byte) {
 	if len(b) == 0 {
+		return
+	}
+	if p.guide != nil {
+		p.writeClean(p.cleaned(b))
+		return
+	}
+	p.open()
+	bt := p.para.bt
+	removed := bt.Removed
+	bt.Append(b, blocktext.Keep)
+	p.r.removed += bt.Removed - removed
+}
+
+// cleaned gives b cleaned by the conventions of the paragraph's builder,
+// for text kept as written (a ruby's guide, a display equation). It is
+// good until the next call.
+func (p *parser) cleaned(b []byte) []byte {
+	if clean.Plain(b) {
 		return b
 	}
-	bt := p.para.bt
-	if !clean.Plain(b) {
-		var removed int
-		p.scratch, removed = clean.Append(p.scratch[:0], b, bt.Flags)
-		p.r.removed += removed
-		b = p.scratch
-	}
+	var removed int
+	p.scratch, removed = clean.Append(p.scratch[:0], b, p.para.bt.Flags)
+	p.r.removed += removed
+	return p.scratch
+}
+
+// writeClean writes clean text to the paragraph, in the span of its run,
+// or records it, for a ruby's guide.
+func (p *parser) writeClean(b []byte) {
 	p.open()
 	if p.guide != nil {
 		var span gofastcore.Span
@@ -735,10 +758,9 @@ func (p *parser) write(b []byte) []byte {
 			span = p.runs[p.cur-1].span
 		}
 		*p.guide = append(*p.guide, piece{span: span, text: append([]byte(nil), b...)})
-		return b
+		return
 	}
-	bt.AppendClean(b)
-	return b
+	p.para.bt.AppendClean(b)
 }
 
 // lineBreak writes a line break (w:br, w:cr), in the span of its run:
