@@ -245,6 +245,33 @@ func TestWordHiddenCellInHeaderTable(t *testing.T) {
 	ooxmltest.CheckDocument(t, doc)
 }
 
+// A table among the lines of a header or a note is written as core writes
+// one: rows on lines, cells separated by tabs, and a tab inside a cell as
+// a space, so that each tab parts two cells. Cells left empty keep their
+// tabs, so the columns stay where they are, and a hidden cell is still
+// one, its text alone hidden.
+func TestWordTableAsLines(t *testing.T) {
+	cell := func(s string) string { return `<w:tc>` + s + `</w:tc>` }
+	pkg := ooxmltest.DocxSection(para(run(text("Body."))+run(`<w:footnoteReference w:id="2"/>`)), `<w:headerReference w:type="default" r:id="rId1"/>`)
+	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr",
+		`<w:tbl><w:tr>`+cell(para(run(text("Page:")+`<w:tab/>`+text("1"))))+cell(ooxmltest.Para("ACME"))+`</w:tr></w:tbl>`)
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+ooxmltest.Para("Figures:")+
+			`<w:tbl><w:tr>`+cell(ooxmltest.Para(""))+cell(ooxmltest.Para("2025"))+cell(ooxmltest.Para("2026"))+`</w:tr>`+
+			`<w:tr>`+cell(ooxmltest.Para("Sales"))+cell(para(styled(vanish, "4")))+cell(ooxmltest.Para("5"))+`</w:tr></w:tbl>`+
+			ooxmltest.Para("Rounded.")+`</w:footnote>`)
+	doc := word(t, pkg, nil)
+	expectBlocks(t, doc,
+		`header "Page: 1\tACME"`,
+		`paragraph "Body."`,
+		`footnote {1} "Figures:\n\t2025\t2026\nSales\t4\t5\nRounded." display=hidden ["4" hidden]`,
+	)
+	if got := doc.Parts[0].Blocks[2].DisplayedText(gofastcore.DisplayAny); got != "Figures:\n\t2025\t2026\nSales\t\t5\nRounded." {
+		t.Errorf("shown: %q", got)
+	}
+	ooxmltest.CheckDocument(t, doc)
+}
+
 func TestWordHiddenTextInNotesAndCells(t *testing.T) {
 	body := para(run(text("A claim."))+run(`<w:footnoteReference w:id="2"/>`)+run(text(" Another."))+run(`<w:footnoteReference w:id="3"/>`)+run(`<w:commentReference w:id="0"/>`)) +
 		`<w:tbl><w:tr><w:tc>` + ooxmltest.Para("plain") + `</w:tc><w:tc>` + para(run(text("seen "))+styled(vanish, "unseen")) + `</w:tc></w:tr></w:tbl>`

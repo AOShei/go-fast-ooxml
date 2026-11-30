@@ -83,6 +83,23 @@ minor version may change the API.
   is how go-fast-msbin reads it. A text box or picture in a hidden run is
   still hidden with it, since the run holds it. No file of the test
   corpora changes.
+- A Word table written as lines (a header or footer laid out as a table,
+  a table in a footnote, endnote or comment, a table in a table's cell)
+  is written by core's `blocktext.Lines.AddTable`, as in the other
+  go-fast libraries: rows on lines, cells separated by tabs.
+  - A tab or carriage return inside a cell is now a space, so that each
+    tab separates two cells: "Página:\t1" in a header cell is now
+    "Página: 1". A table in a cell of a table that is itself written as
+    lines therefore loses its tabs to spaces.
+  - A table among a note's paragraphs is no longer trimmed on its own:
+    an empty first cell keeps its tab, so the columns stay in place, and
+    a row of empty cells stays as a line of tabs.
+  - A hidden cell is still marked as before, on its text.
+
+  In `testdata/corpus`, 12 of 7,700 files change: 2 footers and 8
+  tables in cells by the first rule, 2 footnotes by the second. In the
+  Common Crawl batch, 17 of 1,980: 15 headers and 2 tables in cells, by
+  the first rule. No other set changes, with spans or without.
 
 ### Fixed
 
