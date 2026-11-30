@@ -61,7 +61,9 @@ const (
 // sheet are put in order.
 type placed struct {
 	row, col int32
-	seq      int
+	// A table's last row and column: the cells it covers, from row, col.
+	r1, c1 int32
+	seq    int
 	// piece marks a later run of rows of a table too large for one
 	// block: it continues the block placed just before it.
 	piece bool
@@ -354,7 +356,7 @@ func (b *builder) table(g group, at *rect, headerRows int, name, role string) bo
 			block.Origin = gofastcore.OriginInferred
 		}
 		b.hide(&block, part)
-		b.out = append(b.out, placed{row: part.r0, col: part.c0, seq: len(b.out), piece: top > 0, block: block})
+		b.out = append(b.out, placed{row: part.r0, col: part.c0, r1: part.r1, c1: part.c1, seq: len(b.out), piece: top > 0, block: block})
 	}
 	return true
 }

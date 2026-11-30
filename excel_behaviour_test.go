@@ -479,6 +479,37 @@ func TestExcelComments(t *testing.T) {
 	)
 }
 
+// A note on a cell of a table follows that table, with the table's other
+// notes in the order of their cells, even where a table beside it begins
+// on a row above the note (core's rules 8 and 9). A note outside every
+// table stays at its cell.
+func TestExcelNotesFollowTheirTable(t *testing.T) {
+	data := xlRow(1, xlStr("A1", "a"), xlStr("B1", "b")) +
+		xlRow(2, xlStr("A2", "c"), xlStr("B2", "d"), xlStr("D2", "x"), xlStr("E2", "y")) +
+		xlRow(3, xlStr("A3", "e"), xlStr("B3", "f"), xlStr("D3", "z"), xlStr("E3", "w")) +
+		xlRow(4, xlStr("A4", "g"), xlStr("B4", "h"))
+	extra := `<dataValidations count="1"><dataValidation type="list" sqref="A2"><formula1>"Yes,No"</formula1></dataValidation></dataValidations>`
+	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "N", Data: data, Extra: extra})
+	pkg.Rel(firstSheet, relBase+"comments", "../comments1.xml")
+	comment := func(ref, text string) string {
+		return `<comment ref="` + ref + `" authorId="0"><text><t>` + text + `</t></text></comment>`
+	}
+	pkg.Add("xl/comments1.xml", ctComments, `<comments xmlns="`+ooxmltest.NSSheet+`"><authors><author>Ada</author></authors><commentList>`+
+		comment("G10", "outside")+comment("B4", "last row")+comment("D3", "beside")+comment("A3", "third row")+comment("A2", "second row")+
+		`</commentList></comments>`)
+	expectSheets(t, excel(t, pkg, nil),
+		`sheet 1 "N"`,
+		`  table A1:B4 inferred [["a" "b"] ["c" "d"] ["e" "f"] ["g" "h"]]`,
+		`  note A2 "second row" author=Ada type=comment`,
+		`  note A2 "Yes\nNo" type=choices`,
+		`  note A3 "third row" author=Ada type=comment`,
+		`  note B4 "last row" author=Ada type=comment`,
+		`  table D2:E3 inferred [["x" "y"] ["z" "w"]]`,
+		`  note D3 "beside" author=Ada type=comment`,
+		`  note G10 "outside" author=Ada type=comment`,
+	)
+}
+
 func TestExcelShapesAndPictures(t *testing.T) {
 	anchor := func(col, row int, inner string) string {
 		return fmt.Sprintf(`<xdr:twoCellAnchor><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>`+
