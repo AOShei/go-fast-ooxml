@@ -7,6 +7,22 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Excel: a comment or a drop-down list on a cell of a table follows
+  that table directly.**
+  - **Before:** a note was placed at its own cell, so a block whose first
+    cell came earlier came between the table and the note. That was
+    usually a table beside it starting on a row above the note.
+  - **Now** the table's notes follow it in the order of their cells, as
+    go-fast-core's rules 8 and 9 ask. In a table split by rows, a note
+    follows the piece holding its row.
+  - A note outside every table stays at its cell, and `loc.range` is
+    unchanged.
+  - **Order only:** no block's content changes. On the corpus, 18 of
+    7,700 files change, 25 of 1,980 Common Crawl files and 3 of 42
+    Office 2003 XML files.
+
 ## [0.7.5] - 2026-11-30
 
 ### Changed

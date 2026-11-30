@@ -516,8 +516,10 @@ func (sh *sheet) content() (sawImage bool) {
 
 	declared := sh.declared()
 	blocks := sh.tablesOf(declared)
+	tables := len(blocks)
 	blocks = append(blocks, sh.comments()...)
 	blocks = append(blocks, sh.choices()...)
+	follow(blocks[:tables], blocks[tables:])
 	for _, target := range sh.drawings {
 		var saw bool
 		blocks, saw = sh.drawing(target, blocks)
@@ -561,9 +563,75 @@ func (sh *sheet) tablesOf(declared []declaredTable) []placed {
 	return sh.regions(declared)
 }
 
+// follow puts each note on a cell of a table at the table's place, so
+// that it follows the table rather than sit among the blocks of the rows
+// the table spans (core's rules 8 and 9). The notes of a table follow it
+// in the order of their cells; at one cell, comments come before
+// drop-down lists. A note on a cell outside every table stays at its
+// cell. A table split by rows has a piece for each run of rows: a note
+// follows the piece that holds its cell.
+func follow(tables, notes []placed) {
+	if len(tables) == 0 || len(notes) == 0 {
+		return
+	}
+	sort.SliceStable(notes, func(i, j int) bool {
+		if notes[i].row != notes[j].row {
+			return notes[i].row < notes[j].row
+		}
+		return notes[i].col < notes[j].col
+	})
+	byRow := make([]int, len(tables))
+	for i := range byRow {
+		byRow[i] = i
+	}
+	sort.Slice(byRow, func(i, j int) bool { return tables[byRow[i]].row < tables[byRow[j]].row })
+	// A sweep down the rows: active holds the tables that have begun at
+	// or above the note's row, by their first column, and reach holds,
+	// for each, the furthest column any of them up to it reaches.
+	var active []int
+	var reach []int32
+	next, row := 0, int32(-1)
+	for n := range notes {
+		at := &notes[n]
+		if at.row != row {
+			row = at.row
+			for next < len(byRow) && tables[byRow[next]].row <= row {
+				active = append(active, byRow[next])
+				next++
+			}
+			kept := active[:0]
+			for _, t := range active {
+				if tables[t].r1 >= row {
+					kept = append(kept, t)
+				}
+			}
+			active = kept
+			sort.Slice(active, func(i, j int) bool { return tables[active[i]].col < tables[active[j]].col })
+			reach = reach[:0]
+			for i, t := range active {
+				c := tables[t].c1
+				if i > 0 {
+					c = max(c, reach[i-1])
+				}
+				reach = append(reach, c)
+			}
+		}
+		// The table that begins nearest to the note's left and covers its
+		// column; where tables overlap, that is the inner one.
+		i := sort.Search(len(active), func(i int) bool { return tables[active[i]].col > at.col }) - 1
+		for ; i >= 0 && reach[i] >= at.col; i-- {
+			if t := &tables[active[i]]; t.c1 >= at.col {
+				at.row, at.col = t.row, t.col
+				break
+			}
+		}
+	}
+}
+
 // arrange puts blocks in the order of the cells they sit at; where two
 // sit at one cell, tables first, then notes, then what floats over the
-// sheet.
+// sheet. A note on a cell of a table sits at the table's first cell
+// (follow).
 func (sh *sheet) arrange(blocks []placed) []gofastcore.Block {
 	for i := range blocks {
 		blocks[i].seq = i

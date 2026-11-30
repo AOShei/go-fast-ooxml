@@ -602,6 +602,25 @@ openpyxl's (`TestExcelDropDownListsAsOpenpyxl`); openpyxl does not read
 the newer kind. Other kinds of validation offer nothing to choose from and
 are not read.
 
+**Order.** A sheet's blocks follow the cells they sit at, row by row and,
+in a row, from left to right:
+- a table at its first cell;
+- a comment at its cell, and a drop-down list at the first cell it is for;
+- a shape, picture or chart at the cell it is anchored to.
+
+At one cell, a table comes first, then notes, then what floats over the
+sheet.
+
+A comment or a drop-down list on a cell of a table follows that table
+directly instead, as a note in a cell follows its table in go-fast-core's
+rules 8 and 9:
+- the table's notes come in the order of their cells, and at one cell
+  comments come before lists;
+- in a table split by rows, a note follows the piece that holds its row.
+
+A note on a cell outside every table stays at its cell. `loc.range` is
+always the note's own cell or cells.
+
 **Tables.** A table the workbook declares is one table block, with its
 header row. The other cells are grouped into blocks separated by empty rows
 and columns; those boundaries are a reading of the layout, so such tables
