@@ -3,6 +3,7 @@ package dml
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
@@ -307,8 +308,8 @@ type Text struct {
 	Programs int // links that start a program or run a macro, over all bodies
 
 	// The paragraph being read: its text, spans and display reasons are
-	// kept by core's builder. A run's text is cleaned once, into piece,
-	// and handed to the builder as clean text.
+	// kept by core's builder. A run's text is gathered into piece, as
+	// read, and the builder cleans it.
 	bt     blocktext.Builder
 	piece  []byte
 	raw    []byte
@@ -565,13 +566,12 @@ func Number(n int, scheme string) string {
 	return body + "."
 }
 
-// appendText cleans text that is not in a run (an equation) and hands it
-// to the paragraph's builder.
+// appendText hands text that is not in a run (an equation) to the
+// paragraph's builder, which cleans it.
 func (t *Text) appendText(b []byte) {
-	var removed int
-	t.piece, removed = clean.Append(t.piece[:0], b, clean.Ligatures)
-	t.Removed += removed
-	t.bt.AppendClean(t.piece)
+	removed := t.bt.Removed
+	t.bt.Append(b, blocktext.Keep)
+	t.Removed += t.bt.Removed - removed
 }
 
 // run reads one run of text (a:r) or a field (a:fld). It returns the
@@ -602,9 +602,7 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 				t.raw, t.sym = t.sym, t.raw
 				t.Unmapped += missing
 			}
-			var removed int
-			t.piece, removed = clean.Append(t.piece, t.raw, clean.Ligatures)
-			t.Removed += removed
+			t.piece = append(t.piece, t.raw...)
 		default:
 			s.Skip()
 		}
@@ -644,12 +642,21 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 			href = t.Link(t.to.id)
 		}
 	}
+	removed := t.bt.Removed
 	if reasons != 0 || style != 0 || href != "" {
 		h := t.bt.Open(gofastcore.Span{Style: style, Href: href, Display: reasons})
-		t.bt.AppendClean(t.piece)
+		t.bt.Append(t.piece, blocktext.Keep)
 		t.bt.Close(h)
 	} else {
-		t.bt.AppendClean(t.piece)
+		t.bt.Append(t.piece, blocktext.Keep)
+	}
+	if removed = t.bt.Removed - removed; removed > 0 {
+		t.Removed += removed
+		if removed == utf8.RuneCount(t.piece) {
+			// Control characters only: cleaning left nothing, and the
+			// run has no text to give its size.
+			return 0
+		}
 	}
 	return shown
 }
