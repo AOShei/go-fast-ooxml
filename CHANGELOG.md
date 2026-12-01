@@ -7,9 +7,18 @@ minor version may change the API.
 
 ## [Unreleased]
 
-Built on the round-5 changes below (PR #113), which merge first.
+Built on the round-5 changes (PR #113) and on one table per region (PR
+#114), which merge first.
 
 ### Changed
+
+- go-fast-core v0.1.34 is required. Its other changes reach this library
+  only through an XML part, a Flat OPC document or an Office 2003 XML
+  file whose declaration names an encoding, which core's scanner
+  decodes: code pages 437 and 850 are now known, and 20 two-byte pairs
+  of GB18030 decode to the characters the Encoding Standard gives them.
+  On its own the new version changes no file of the corpus (no part
+  there is in those encodings).
 
 - **A table is one block however large: go-fast is not a chunker**
   (Andrew, 2026-12-01; go-fast-core README, Series conventions). An
