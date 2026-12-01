@@ -85,8 +85,9 @@ func (b *Body) buildingBlocks(ctx context.Context, p *stored.Part, res *unit.Res
 			stylesPart = rel.Target
 		case ns.IsRel(rel.Type, ns.RelNumbering):
 			r.load(rel.Target, func(s *xmlscan.Scanner) {
-				r.numbering = readNumbering(s)
-				r.lost.Add(warn.CapListLabel, int64(r.numbering.cut))
+				var cut int
+				r.numbering, cut = readNumbering(s)
+				r.lost.Add(warn.CapListLabel, int64(cut))
 			})
 		}
 	}

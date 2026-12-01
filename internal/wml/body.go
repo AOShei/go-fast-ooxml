@@ -12,6 +12,7 @@ import (
 	"github.com/AOShei/go-fast-core/charset"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/fieldcode"
+	"github.com/AOShei/go-fast-core/numbering"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
@@ -671,7 +672,7 @@ func readParaProps(s *xmlscan.Scanner, pp *paraProps, p *parser) {
 						pp.numID = v
 					}
 				case s.Is(ns.Word, "ilvl"):
-					if v, ok := intAttr(s, "val"); ok && v < maxLevels {
+					if v, ok := intAttr(s, "val"); ok && v < numbering.MaxLevels {
 						pp.ilvl = int8(v)
 					}
 				default:
@@ -1118,11 +1119,11 @@ func (p *parser) label(pp *paraProps, numID int, ilvl int8) (marker string, orde
 	if level < 0 {
 		// The level is not written on the paragraph: the list says which
 		// of its levels belongs to the paragraph's style.
-		if level = p.r.numbering.levelOfStyle(numID, pp.styleID); level < 0 {
+		if level = p.r.numbering.LevelOfStyle(numID, pp.styleID); level < 0 {
 			level = 0
 		}
 	}
-	return p.r.num.next(p.r.numbering, numID, level)
+	return p.r.num.Next(p.r.numbering, numID, level)
 }
 
 // run reads w:r into the current paragraph's text. deleted says the run is

@@ -11,6 +11,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/numbering"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/media"
@@ -73,8 +74,8 @@ type reader struct {
 	damagedList      []string // the damaged parts, each once, in order
 
 	styles    *styles
-	numbering *numbering
-	num       numState
+	numbering *numbering.Lists
+	num       numbering.Counter
 	footnotes map[int]note
 	endnotes  map[int]note
 	comments  map[int]note
@@ -148,8 +149,9 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 			stylesPart = rel.Target
 		case ns.IsRel(rel.Type, ns.RelNumbering):
 			r.load(rel.Target, func(s *xmlscan.Scanner) {
-				r.numbering = readNumbering(s)
-				r.lost.Add(warn.CapListLabel, int64(r.numbering.cut))
+				var cut int
+				r.numbering, cut = readNumbering(s)
+				r.lost.Add(warn.CapListLabel, int64(cut))
 			})
 		}
 	}
