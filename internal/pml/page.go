@@ -33,6 +33,12 @@ const (
 // notes page or a handout, which has a size of its own.
 func (r role) paper() bool { return r == roleNotes || r == roleNotesMaster || r == roleHandout }
 
+// notes reports whether a page of this role is of the speaker notes: a
+// notes page, or the notes master, which puts what it holds on every
+// notes page. What they hold besides text is counted with the kinds of
+// speaker notes (unreadNotesPicture and the others), not read.
+func (r role) notes() bool { return r == roleNotes || r == roleNotesMaster }
+
 // phType is the type of a placeholder: a shape that stands for a kind of
 // content and takes its place and formatting from the shape of the same
 // kind on the layout, which takes them from the master.

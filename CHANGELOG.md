@@ -13,6 +13,18 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **PowerPoint: pictures, objects, charts, SmartArt diagrams and clips on
+  the notes master are counted** in `input.unread_content`, with the
+  kinds of a notes page's ("picture in speaker notes", "object in
+  speaker notes", …), once for the notes master however many notes
+  pages it is behind. The notes master is read with the first notes
+  page, so a presentation without notes does not count it. Before,
+  they were counted nowhere.
+  - **In the corpus:** 4 of 6,702 files change, only in this warning:
+    3 gain "picture in speaker notes" (two LibreOffice tests with 2
+    logos on the notes master, a python-pptx file with 1), and one goes
+    from "1 object in speaker notes" to that and 1 picture.
+
 - **A relationship outside the file with no target is not counted** in
   `input.external_reference`, in any format: one whose `Target` is
   empty or missing refers to nothing. Before, it counted as a place

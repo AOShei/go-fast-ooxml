@@ -834,7 +834,10 @@ the same for any number of workers.
 what a notes page holds besides text and tables, counted there by kind
 ("picture in speaker notes", "chart in speaker notes", "SmartArt diagram
 in speaker notes", "object in speaker notes", "audio or video clip in
-speaker notes"), an object given in two forms once;
+speaker notes"), an object given in two forms once, and what the notes
+master holds besides its text, counted with the same kinds once for the
+notes master (it is read with the first notes page; a presentation
+without notes does not count it);
 the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever

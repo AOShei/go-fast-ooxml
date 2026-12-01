@@ -730,6 +730,9 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
+		if which == 0 {
+			p.notesUnread = pg.unread
+		}
 	})
 	return p.paper[which], p.paperFrom[which], p.paperBytes[which]
 }

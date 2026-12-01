@@ -215,9 +215,9 @@ func (pg *page) pic(g *group) {
 		}
 	}
 	pg.place(&sh, g)
-	if pg.role == roleNotes {
-		// Speaker notes are text: what else a notes page holds is
-		// counted, not read.
+	if pg.role.notes() {
+		// Speaker notes are text: what else a notes page or the notes
+		// master holds is counted, not read.
 		switch {
 		case sh.media:
 			pg.count(unreadNotesMedia)
@@ -312,7 +312,7 @@ func (pg *page) frame(g *group) {
 			id, _ := s.Attr(ns.Rel, "id")
 			pg.places.Use(pg.rels, id)
 			object = true
-		case s.Is(ns.Pres, "pic") && pg.role == roleNotes:
+		case s.Is(ns.Pres, "pic") && pg.role.notes():
 			s.Skip() // what an object looks like: the object is counted
 		case s.Is(ns.Pres, "pic"):
 			pg.pic(g) // what an embedded object looks like on the slide
@@ -333,7 +333,7 @@ func (pg *page) frame(g *group) {
 		pg.places.Restore(held)
 	}
 	pg.place(&sh, g)
-	if object && pg.role == roleNotes {
+	if object && pg.role.notes() {
 		pg.count(unreadNotesObject) // once, in whichever forms it is given
 	}
 }
