@@ -7,7 +7,6 @@ package pml
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -400,7 +399,7 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
-			fmt.Sprintf("%d links to pictures, media or files outside the presentation; nothing was fetched", external))
+			gofastcore.ExternalReferenceMessage(external, ""))
 	}
 	if len(unread) > 0 {
 		kinds := make([]string, 0, len(unread))

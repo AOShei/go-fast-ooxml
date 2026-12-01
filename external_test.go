@@ -10,7 +10,8 @@ import (
 )
 
 // externalCount returns the number input.external_reference gives, 0 if
-// the document has no such warning.
+// the document has no such warning, and checks that the message is
+// core's (ExternalReferenceMessage) in every format.
 func externalCount(t *testing.T, doc *gofastcore.Document) int {
 	t.Helper()
 	msgs, _ := warningsOf(doc, gofastcore.WarnInputExternalReference)
@@ -20,9 +21,13 @@ func externalCount(t *testing.T, doc *gofastcore.Document) int {
 	if len(msgs) > 1 {
 		t.Errorf("input.external_reference given %d times: %q", len(msgs), msgs)
 	}
-	n, err := strconv.Atoi(strings.TrimSuffix(strings.Fields(msgs[0])[0], ","))
+	n, err := strconv.Atoi(strings.Fields(msgs[0])[0])
 	if err != nil {
 		t.Fatalf("message %q: %v", msgs[0], err)
+	}
+	// Worded as every go-fast library words it, naming no kinds.
+	if want := gofastcore.ExternalReferenceMessage(n, ""); msgs[0] != want {
+		t.Errorf("input.external_reference: %q, want %q", msgs[0], want)
 	}
 	return n
 }

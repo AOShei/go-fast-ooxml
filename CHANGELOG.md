@@ -13,6 +13,20 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **`input.external_reference` is worded by core**
+  (`ExternalReferenceMessage`), as in every go-fast library: "3
+  references to files or addresses outside the document; nothing was
+  fetched" ("1 reference to a file or address …" for one). Before, each
+  format had its own words: Word "3, not counting hyperlinks; …",
+  PowerPoint "3 links to pictures, media or files outside the
+  presentation; …", Excel "3 links to other workbooks or files; …",
+  Visio "3 links to pictures, data or files outside the drawing; …".
+  Those named what a reference may be, not what the file's are, so the
+  message names no kinds. The number is unchanged.
+  - **In the corpus:** the 263 of 6,702 files that have the warning
+    (143 Word, 90 Excel, 30 PowerPoint) change in its wording only; no
+    number changes and no other file changes.
+
 - **Excel: a pivot cache whose source is outside the file counts in
   `input.external_reference`**, once per cache, as a reference of the
   workbook as a whole by core's rule. Before, nothing was counted.

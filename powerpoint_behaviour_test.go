@@ -785,7 +785,7 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 	}
 	want := []string{
 		"input.active_content: 1 actions that start a program, open a file or run a macro; none was run",
-		"input.external_reference: 1 links to pictures, media or files outside the presentation; nothing was fetched",
+		"input.external_reference: 1 reference to a file or address outside the document; nothing was fetched",
 		"input.unread_content: 1 audio or video clip",
 	}
 	if strings.Join(codes, "\n") != strings.Join(want, "\n") {

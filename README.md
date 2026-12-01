@@ -196,7 +196,11 @@ with warnings that say what could not.
   itself (an attached template, a mail merge's data source, a link to
   another workbook, the source of a pivot cache outside the workbook)
   once. The same address used in two places counts
-  twice. Nothing is fetched. A part of an Office file names what is
+  twice. Nothing is fetched. The message is core's
+  (`ExternalReferenceMessage`), the same in all four formats and in
+  every go-fast library: "3 references to files or addresses outside
+  the document; nothing was fetched". It names no kinds: what is
+  counted is not told apart by kind. A part of an Office file names what is
   outside by relationships (hyperlinks are not counted): each element of
   its content that names one is a place, where it is read. That is a
   picture (`a:blip`, `v:imagedata`) and a picture that fills a shape, a
