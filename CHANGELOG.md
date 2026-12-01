@@ -22,6 +22,13 @@ the benchmark batches (8,682 files).
   because skipping an element still reads its markup; go-fast-core's
   scanner will skip without reading it (v0.2.0), and the glossary then
   costs about what its building blocks' first lines do.
+- **Word: the code of a field is split into words only for a
+  hyperlink.** Every complex field's code was split when its result
+  began, to look for a `HYPERLINK` target; its type (go-fast-core's
+  `fieldcode`, which the field's count needs anyway, now read once) is
+  looked at first. `01466.docx`, a document of many fields: −18.4%
+  instructions, −38% bytes allocated; the Word batch (1,411 files):
+  −0.5%.
 
 ### Changed
 
