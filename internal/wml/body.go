@@ -1039,9 +1039,14 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	text, spans, display := p.para.bt.Finish()
 	if text == "" {
 		// An empty paragraph is spacing. A numbered one still counts in
-		// its list, as it does in Word.
+		// its list, as it does in Word. In a table cell its label is the
+		// cell's text, as Word shows it: a column numbered with nothing
+		// else in it is a column of numbers (go-fast-rtf gives it so).
 		if numID > 0 {
-			p.label(pp, numID, ilvl)
+			marker, ordered, listed := p.label(pp, numID, ilvl)
+			if p.cell != nil && listed && marker != "" && p.r.text.Take(len(marker)) {
+				return gofastcore.Block{Kind: gofastcore.KindListItem, Ordered: ordered, Marker: marker, Level: 1}, true
+			}
 		}
 		return gofastcore.Block{}, false
 	}
@@ -1101,8 +1106,14 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	return b, true
 }
 
-// label advances the paragraph's list and returns its label.
+// label advances the paragraph's list and returns its label. A paragraph
+// in a cell merged into the cell above it (w:vMerge continue) is neither
+// numbered nor counted, as Word shows the column: its text is the merged
+// cell's, under the label of the cell that starts it.
 func (p *parser) label(pp *paraProps, numID int, ilvl int8) (marker string, ordered, ok bool) {
+	if p.cell != nil && p.cell.vMerge == 2 {
+		return "", false, false
+	}
 	level := int(ilvl)
 	if level < 0 {
 		// The level is not written on the paragraph: the list says which

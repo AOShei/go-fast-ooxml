@@ -1127,3 +1127,63 @@ func TestWordSignatureLine(t *testing.T) {
 	none = append(none, notes...)
 	expectBlocks(t, word(t, pkg, &gofastcore.Options{Images: gofastcore.ImagesNone}), none...)
 }
+
+// A numbered paragraph with no text of its own is the cell's text when it
+// is in a table cell: its label, as Word shows it ("1.", "2."), as
+// go-fast-rtf gives it. In the body it gives no block, and it still
+// counts in its list.
+func TestWordNumberedCells(t *testing.T) {
+	empty := `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr></w:p>`
+	cell := func(x string) string { return `<w:tc>` + x + `</w:tc>` }
+	row := func(a, b string) string { return `<w:tr>` + cell(a) + cell(b) + `</w:tr>` }
+	body := `<w:tbl>` + row(empty, para(run(text("Apples")))) + row(empty, para(run(text("Pears")))) + `</w:tbl>` +
+		empty + ooxmltest.ListPara(1, 0, "After")
+	doc := word(t, ooxmltest.Docx(body).WithNumbering(wordNumbering), nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Table != nil {
+			got = append(got, fmt.Sprint(b.Table.Rows))
+		} else {
+			got = append(got, fmt.Sprintf("%s %s %q", b.Kind, b.Marker, b.Text))
+		}
+	}
+	want := []string{`[[1. Apples] [2. Pears]]`, `list_item 4. "After"`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+
+	t.Run("bullet", func(t *testing.T) {
+		// A bulleted cell with nothing else: its bullet.
+		bullet := `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr></w:p>`
+		doc := word(t, ooxmltest.Docx(`<w:tbl>`+row(bullet, para(run(text("Item"))))+`</w:tbl>`).WithNumbering(wordNumbering), nil)
+		if rows := fmt.Sprintf("%q", doc.Parts[0].Blocks[0].Table.Rows); rows != "[[\"\u2022\" \"Item\"]]" {
+			t.Errorf("rows %s", rows)
+		}
+	})
+
+	t.Run("merged", func(t *testing.T) {
+		// A cell merged into the one above it (w:vMerge continue) is
+		// neither numbered nor counted, as Word shows the column: the
+		// merged cells are 1. and 2., and the list goes on at 3.
+		mcell := func(merge, x string) string { return `<w:tc><w:tcPr>` + merge + `</w:tcPr>` + x + `</w:tc>` }
+		mrow := func(merge, b string) string {
+			return `<w:tr>` + mcell(merge, empty) + cell(para(run(text(b)))) + `</w:tr>`
+		}
+		start, cont := `<w:vMerge w:val="restart"/>`, `<w:vMerge/>`
+		body := `<w:tbl>` + mrow(start, "a") + mrow(cont, "b") + mrow(cont, "c") + mrow(start, "d") + mrow(cont, "e") + `</w:tbl>` +
+			ooxmltest.ListPara(1, 0, "After")
+		doc := word(t, ooxmltest.Docx(body).WithNumbering(wordNumbering), nil)
+		var got []string
+		for _, b := range doc.Parts[0].Blocks {
+			if b.Table != nil {
+				got = append(got, fmt.Sprintf("%q", b.Table.Rows))
+			} else {
+				got = append(got, fmt.Sprintf("%s %s %q", b.Kind, b.Marker, b.Text))
+			}
+		}
+		want := []string{`[["1." "a"] ["" "b"] ["" "c"] ["2." "d"] ["" "e"]]`, `list_item 3. "After"`}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+		}
+	})
+}

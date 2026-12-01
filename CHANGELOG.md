@@ -73,6 +73,32 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word: no numbers in a cell merged into the one above it**: a
+  numbered paragraph in a cell merged into the cell above it
+  (`w:vMerge` continue) is neither numbered nor counted. This is how
+  Word shows the column, and how go-fast-msbin gives it for `.doc`.
+  Before, it counted, and its label was added to the merged cell's
+  text, so a column merged in groups read `1.\n2.\n3.`, `4.`, ... where
+  Word shows `1.`, `2.`. Its text, if it has any, is still the merged
+  cell's.
+  - **In the corpus:** 1 of 8,682 files changes, LibreOffice's
+    `tdf147646_mergedCellNumbering.docx`: its column now reads 1. to 6.
+    (before this PR it was empty; with the previous commit it read
+    1. to 14.). The `.docx` twin of govdocs `000973` that go-fast-msbin
+    compares with now gives the bullet-only cell `▪` (the previous
+    commit), as msbin does.
+
+- **Word: a numbered paragraph with no text keeps its label in a table
+  cell**: in a table cell, a numbered paragraph with no text of its own
+  now gives its label as a line of the cell's text. So a numbered column
+  is "1.", "2.", ... as Word shows it, and as go-fast-rtf gives it
+  (Andrew, 2026-12-01). Before, such a cell was empty. In the body,
+  such a paragraph still gives no block and still counts in its list.
+  - **In the corpus:** 45 of 8,682 files change, no held-out file among
+    them. 638 empty cells gain their number, and 19 cells that had text
+    gain a line for an empty numbered paragraph after it (`(1) W` becomes
+    `(1) W` and `(2)`).
+
 - **Equations: no text is lost, whatever surrounds it**: every `m:t`
   in an equation now reaches its linear form in the file's order. The
   only exceptions are deleted text (`w:del`, `w:moveFrom`, `w:delText`)
