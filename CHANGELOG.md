@@ -29,6 +29,13 @@ the benchmark batches (8,682 files).
   looked at first. `01466.docx`, a document of many fields: −18.4%
   instructions, −38% bytes allocated; the Word batch (1,411 files):
   −0.5%.
+- **Content in two forms with many objects is read in time in
+  proportion to them** (`mc:AlternateContent`, whose second form names
+  the first form's objects again, which are not counted twice). Each
+  object of the second form was looked for among all of the first's:
+  100,000 objects took 6 to 17 seconds; now a twentieth of a second. A
+  form of up to 16 objects is searched as before. The batches: no change
+  (within ±0.2%).
 
 ### Changed
 
