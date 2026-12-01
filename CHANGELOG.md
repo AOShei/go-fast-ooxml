@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **What the XML scanner's bounds cut is said** with `limit.exceeded`
+  on the document, as go-fast-core v0.2.0 asks (`Stats.CutMessage`):
+  attributes past the 1,024th of one tag, attribute values, element
+  names and namespace declarations cut, entities kept as written,
+  elements nested too deep, each with its number, counted once for each
+  part however often it is read, in WordprocessingML 2003 too. Before,
+  only the characters read as U+FFFD were counted, and these cuts were
+  silent. No file of the corpus reaches them.
+
 - **Warnings in go-fast-core v0.2.0's words and by its rules.**
   - `input.active_content` is one warning for the document, worded by
     `ActiveContentMessage`, with every kind the file holds: "12 actions

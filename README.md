@@ -197,7 +197,11 @@ with warnings that say what could not.
   way. What belongs to no part (sheets past the 65,536th, links to other
   workbooks, document properties) is said on the document.
   `limit.exceeded` is the only code for a cut, so its absence means
-  nothing was cut.
+  nothing was cut. What the XML scanner's own bounds cut (attributes past
+  the 1,024th of one tag, values, names and namespace declarations cut,
+  elements nested too deep) is said on the document with go-fast-core's
+  words, each with its number ("bounds of the XML scanner reached: 76
+  attributes past the most kept of one tag not read").
 - **One warning for each shared code on a document**, as go-fast-core
   asks: `input.active_content` names every kind the file holds in core's
   words (`ActiveContentMessage`): "12 actions that start a program, open

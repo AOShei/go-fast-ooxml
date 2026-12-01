@@ -79,6 +79,9 @@ type Result struct {
 	// translated that are not part of a UTF-8 character, each read as
 	// U+FFFD (xmlscan's Stats.InvalidUTF8).
 	InvalidUTF8 int
+	// Cuts counts what the scanners' bounds cut in what was translated
+	// (xmlscan's Stats.Cuts).
+	Cuts xmlscan.Stats
 }
 
 // scanOptions maps the namespaces the translation tells apart.
@@ -141,6 +144,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 		}
 		t.refs += s.Stats.CharRefsReplaced
 		t.invalid += s.Stats.InvalidUTF8
+		t.cuts = opc.SumCuts(t.cuts, opc.CountsOf(&s).Cuts)
 		s.Release()
 	}
 	doc.closeAll()
@@ -156,7 +160,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 	if t.over {
 		return nil, ErrBudget
 	}
-	res.CharRefs, res.InvalidUTF8 = t.refs, t.invalid
+	res.CharRefs, res.InvalidUTF8, res.Cuts = t.refs, t.invalid, t.cuts
 	for _, p := range t.parts {
 		p.closeAll()
 		res.Sections = append(res.Sections, opc.Section{Name: p.name, ContentType: p.contentType, Data: p.buf.Bytes()})
@@ -185,6 +189,7 @@ type translator struct {
 	byName  map[string]string // a binData's wordml name -> its part, from the part's directory
 	refs    int               // character references to no character, as Result.CharRefs
 	invalid int               // bytes that are not UTF-8, as Result.InvalidUTF8
+	cuts    xmlscan.Stats     // what the scanners' bounds cut, as Result.Cuts
 }
 
 type media struct {
@@ -203,6 +208,7 @@ func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 	}
 	t.refs += s.Stats.CharRefsReplaced
 	t.invalid += s.Stats.InvalidUTF8
+	t.cuts = opc.SumCuts(t.cuts, opc.CountsOf(&s).Cuts)
 }
 
 // part is a part being written.

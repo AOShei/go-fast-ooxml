@@ -140,7 +140,7 @@ func (f *File) openWordML(first bool, lim opc.Limits) (*session, error) {
 	pkg := opc.NewSections(x.Src, lim, tr.Sections)
 	pkg.CountReplaced(&f.replaced)
 	// What was translated counts as one section, in no part's name.
-	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8})
+	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8, Cuts: tr.Cuts})
 	meta, err := props.Read2003(pkg, wordml.Props, wordml.Custom)
 	if first {
 		f.source = gofastcore.Source{Format: formatWordML, MIME: mimeWordML, Name: f.opts.Name, Size: f.size}

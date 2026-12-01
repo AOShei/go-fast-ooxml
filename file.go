@@ -850,11 +850,14 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 	if n.InvalidUTF8 > 0 {
 		w = append(w, gofastcore.Warning{Code: gofastcore.WarnTextUnmappedGlyphs, Severity: gofastcore.SeverityWarning, Message: warn.InvalidUTF8(n.InvalidUTF8)})
 	}
+	// What the scanners' own bounds left out: attributes past the most
+	// kept of one tag, values cut, elements nested too deep.
+	if msg := n.Cuts.CutMessage(); msg != "" {
+		w = append(w, gofastcore.Warning{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: msg})
+	}
 	return w
 }
 
-// warnAll adds ws to doc through Document.Warn, which bounds how many a
-// document keeps.
 // oneEach gives each shared code once, as core's rule asks of a document's
 // warnings, but limit.exceeded, which is given once for each bound
 // reached: two warnings of one code (control characters removed in the
@@ -899,6 +902,8 @@ func oneEach(ws []gofastcore.Warning) []gofastcore.Warning {
 	return out
 }
 
+// warnAll adds ws to doc through Document.Warn, which bounds how many a
+// document keeps.
 func warnAll(doc *gofastcore.Document, ws []gofastcore.Warning) {
 	for _, w := range ws {
 		doc.Warn(w.Severity, w.Code, w.Message)

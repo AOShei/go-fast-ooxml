@@ -359,3 +359,21 @@ func TestOffice2003CustomNamesKeptTo4KiB(t *testing.T) {
 		t.Errorf("a name of 5,000 bytes: property %q", got)
 	}
 }
+
+// What the XML scanner's own bounds leave out is said with limit.exceeded,
+// as go-fast-core asks (Stats.CutMessage): here attributes past the most
+// kept of one tag.
+func TestScannerCutsAreSaid(t *testing.T) {
+	var attrs strings.Builder
+	for i := range 1100 {
+		fmt.Fprintf(&attrs, ` x%d="1"`, i)
+	}
+	doc := capsExtract(t, ooxmltest.Docx(`<w:p`+attrs.String()+`><w:r><w:t>kept</w:t></w:r></w:p>`).Bytes())
+	msgs, sevs := warningsOf(doc, gofastcore.WarnLimitExceeded)
+	if len(msgs) != 1 || !strings.HasPrefix(msgs[0], "bounds of the XML scanner reached: ") || !strings.Contains(msgs[0], "attributes past the most kept of one tag not read") || sevs[0] != gofastcore.SeverityError {
+		t.Errorf("limit.exceeded: %q %v", msgs, sevs)
+	}
+	if !strings.Contains(doc.Text(), "kept") {
+		t.Errorf("text %q", doc.Text())
+	}
+}
