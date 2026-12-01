@@ -73,6 +73,19 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Equations: text outside a structure's own parts keeps its place**:
+  in the linear form (UnicodeMath) of an equation, what a structure has
+  that is not one of its own parts (a run directly inside a script, a
+  part of another name, a second numerator) now stays in the file's
+  order. It goes with the part before it, or before the structure when
+  no part comes before it. Before, it was put after the whole structure,
+  so an `m:sSup` with a stray run and no `m:e` gave `^2 b` for `b`, `2`.
+  The `FuzzLinear` fuzz smoke in CI found it, and the input is now a
+  seed. The fuzz check now compares only the text of the element it
+  reads; a second seed is the input that showed the old check was
+  wrong. Structures as Word writes them are unchanged.
+  - **In the corpus:** no file changes.
+
 - **Charts: data labels of their own and text boxes are read** (B8):
   a data label with text of its own (`c:dLbl` with `c:tx/c:rich`) and
   a text box drawn on the chart (`c:userShapes`) are paragraphs after
