@@ -374,13 +374,8 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
 			gofastcore.ExternalReferenceMessage(external, ""))
 	}
-	if len(unread) > 0 {
-		kinds := make([]string, 0, len(unread))
-		for kind, n := range unread {
-			kinds = append(kinds, strconv.Itoa(n)+" "+kind)
-		}
-		sort.Strings(kinds)
-		add(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, strings.Join(kinds, ", "))
+	if msg := warn.Unread(unread); msg != "" {
+		add(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)
 	}
 	sort.Strings(damaged)
 	var names warn.Names
@@ -453,7 +448,7 @@ func (wb *workbook) start(ctx context.Context, index int, ref sheetRef, budget b
 			sh.macros = true
 			return sh, true
 		case ns.RelDialogsheet:
-			sh.unread["dialog sheet"]++
+			sh.unread[warn.UnreadDialogSheet]++
 		default:
 			return sh, true
 		}

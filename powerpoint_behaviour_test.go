@@ -785,7 +785,7 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 		codes = append(codes, w.Code+": "+w.Message)
 	}
 	want := []string{
-		"input.active_content: 1 actions that start a program, open a file or run a macro; none was run",
+		"input.active_content: 1 action that starts a program, opens a file or runs a macro; none was run",
 		"input.external_reference: 1 reference to a file or address outside the document; nothing was fetched",
 		"input.unread_content: 1 audio or video clip",
 	}
@@ -1166,6 +1166,9 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 		pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/plan.xlsx") // rId3
 		msgs, _ := warningsOf(powerpoint(t, pkg, nil), gofastcore.WarnInputActiveContent)
 		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none was run"
+		if c.want == 1 {
+			want = "1 action that starts a program, opens a file or runs a macro; none was run"
+		}
 		if len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%s: input.active_content %q, want %q", c.name, msgs, want)
 		}

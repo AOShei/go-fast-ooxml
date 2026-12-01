@@ -83,10 +83,10 @@ type Chart struct {
 // input.unread_content.
 const (
 	// UnreadTextBox is a shape with text drawn on the chart (c:userShapes).
-	UnreadTextBox = "text box drawn on a chart"
+	UnreadTextBox = warn.UnreadChartTextBox
 	// UnreadLabel is a data label with text of its own (c:dLbl/c:tx/c:rich),
 	// not the value or category the chart labels a point with.
-	UnreadLabel = "chart data label with its own text"
+	UnreadLabel = warn.UnreadChartLabel
 )
 
 // count notes content of a kind that is not read.

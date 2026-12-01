@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -114,13 +113,13 @@ type reader struct {
 
 // unreadGlossary is a building block of the glossary document (AutoText,
 // a cover page), as it is named in input.unread_content.
-const unreadGlossary = "building block of the glossary document"
+const unreadGlossary = warn.UnreadGlossary
 
 // unreadPlaceholder is a building block of the glossary document that is
 // the placeholder of a content control (its gallery is placeholder): the
 // text the control shows while it is empty, which is in the body while
 // the control shows it.
-const unreadPlaceholder = "placeholder of a content control"
+const unreadPlaceholder = warn.UnreadPlaceholder
 
 // Extract reads the Word document whose main part is named main into doc:
 // it appends one body part, and puts the warnings about the document and
@@ -759,13 +758,8 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 			unread[kind] += n
 		}
 	}
-	if len(unread) > 0 {
-		kinds := make([]string, 0, len(unread))
-		for kind, n := range unread {
-			kinds = append(kinds, strconv.Itoa(n)+" "+kind)
-		}
-		sort.Strings(kinds)
-		out = append(out, gofastcore.Warning{Code: gofastcore.WarnInputUnreadContent, Severity: gofastcore.SeverityWarning, Message: strings.Join(kinds, ", ")})
+	if msg := warn.Unread(unread); msg != "" {
+		out = append(out, gofastcore.Warning{Code: gofastcore.WarnInputUnreadContent, Severity: gofastcore.SeverityWarning, Message: msg})
 	}
 	if msg := damaged.Message(warn.DamagedOne, warn.DamagedMany); msg != "" {
 		out = append(out, gofastcore.Warning{Code: gofastcore.WarnInputStreamDamaged, Severity: gofastcore.SeverityWarning, Message: msg})

@@ -20,6 +20,29 @@ Built on the round-5 changes (PR #113) and on one table per region (PR
   On its own the new version changes no file of the corpus (no part
   there is in those encodings).
 
+- **`input.unread_content` is worded by core** (`UnreadContentMessage`),
+  as in every go-fast library: each kind is named for one piece or for
+  more ("1 picture in speaker notes", "2 pictures in speaker notes"),
+  the most numerous first, then by name. Before, a kind had one name
+  whatever the number ("2 text box drawn on a chart", "1 binary formulas
+  not read back") and the kinds were in the order of their text. The
+  kinds of speaker notes are go-fast-msbin's word for word: picture,
+  chart, SmartArt diagram, object, audio or video clip "in speaker
+  notes", with their plurals. The other kinds: "audio or video clip(s)",
+  "programmable tag list(s)", "building block(s) of the glossary
+  document", "placeholder(s) of content controls" ("placeholder of a
+  content control" for one), "binary formula(s) not read back", "dialog
+  sheet(s)", "text box(es) drawn on a chart", "chart data label(s) with
+  its/their own text". The numbers are unchanged.
+- **`input.active_content` of PowerPoint says "1 action that starts a
+  program, opens a file or runs a macro"** for one; before, "1 actions
+  that start …".
+  - **In the corpus:** 166 of 6,702 files change in the wording of these
+    two warnings only, no number and nothing else: 164 in
+    `input.unread_content` (126 Word, 35 PowerPoint, 5 Excel; of the
+    274 files with it, the rest name single pieces of one kind, which
+    read as before) and 2 in `input.active_content`.
+
 - **The reading order of shapes is go-fast-core's package `order`**,
   moved there from this library's `internal/order` so that go-fast-msbin
   sorts the shapes of a `.ppt` file the same way: slides, notes pages

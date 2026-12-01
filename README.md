@@ -198,6 +198,11 @@ with warnings that say what could not.
   workbooks, document properties) is said on the document.
   `limit.exceeded` is the only code for a cut, so its absence means
   nothing was cut.
+- **`input.unread_content` is worded by core** (`UnreadContentMessage`),
+  as in every go-fast library: each kind with its number, named for one
+  or for more ("2 text boxes drawn on a chart, 1 equation"), the most
+  numerous first. The kinds of speaker notes are go-fast-msbin's word
+  for word.
 - **An event every go-fast library can meet has the shared code.**
   Control characters removed, content of a kind not read, a supporting
   part or the document properties damaged, a formula with no stored
@@ -756,8 +761,8 @@ number of their link (`[1]Rates!A1`, `'[1]Q 2'!A1`, `[1]!Tax`), the
 functions of add-ins by the name the workbook lists, and the functions and
 commands of Excel 4 macro sheets (`GET.CELL`, `ALERT`), whose names are
 those of the specification's tables. A formula that still cannot be read
-back is left out and counted in `input.unread_content` ("binary formulas
-not read back"): wrong text would be worse than none. That is one through
+back is left out and counted in `input.unread_content` ("3 binary
+formulas not read back"): wrong text would be worse than none. That is one through
 a DDE or OLE link, or that names a table, column, sheet or name the
 workbook does not have.
 
@@ -846,11 +851,12 @@ without notes does not count it);
 the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever
-slides are read ("2 programmable tag list"); animations. An action that
+slides are read ("2 programmable tag lists"); animations. An action that
 starts a program, opens a file (`ppaction://hlinkfile`; a link to another
 presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
-start a program, open a file or run a macro; none was run") and never
+start a program, open a file or run a macro; none was run", "1 action
+that starts …" for one) and never
 run; on text, the address of a file it opens is given as a link's. Each
 link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
@@ -984,8 +990,8 @@ one series, as Office shows it.
 - **Not read:** text boxes drawn on a chart (`c:userShapes`) and data
   labels with text of their own (`c:dLbl` with `c:tx/c:rich`). Those
   whose text is more than spaces are counted in `input.unread_content`
-  ("1 chart data label with its own text, 2 text box drawn on a
-  chart"). A label that shows a value, a category, a series' name or a
+  ("2 text boxes drawn on a chart, 1 chart data label with its own
+  text"). A label that shows a value, a category, a series' name or a
   cell's text is not counted.
 - Across 1,413 series in the corpus and the soak set, the names,
   categories and values agree with python-pptx and openpyxl
@@ -1137,8 +1143,8 @@ glossary document (AutoText, cover pages, the text a content control
 shows while it is empty), those with text counted in
 `input.unread_content`: the placeholders of content controls (whose
 gallery is `placeholder`; the body has their text while a control shows
-it) as "2 placeholder of a content control", the others as "3 building
-block of the glossary document"; in
+it) as "2 placeholders of content controls", the others as "3 building
+blocks of the glossary document"; in
 PowerPoint, the tags that add-ins store on slides and shapes, counted
 there too; attribute values of custom XML data.
 
