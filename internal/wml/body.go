@@ -11,6 +11,7 @@ import (
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/charset"
 	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/fieldcode"
 	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-core/xmlscan"
@@ -85,7 +86,7 @@ type field struct {
 }
 
 // simpleField is a field written in one piece (w:fldSimple), whose
-// result is the runs it holds: the first word of its code, and the depth
+// result is the runs it holds: its type (fieldcode.Type), and the depth
 // of its element.
 type simpleField struct {
 	word   string
@@ -156,7 +157,7 @@ func (p *parser) fieldChar() {
 		f := p.fields[n-1]
 		p.fields = p.fields[:n-1]
 		code := bytes.TrimSpace(f.code)
-		p.countField(fieldWord(code), f.linked)
+		p.countField(fieldcode.Type(code), f.linked)
 		switch {
 		case len(code) == 0:
 			if f.cut {
@@ -210,71 +211,30 @@ func (p *parser) fieldNote(code []byte) {
 }
 
 // countField counts a field that has ended if it refers to a file
-// outside the document or runs something, by the first word of its code
-// (fieldWord), as go-fast-rtf and go-fast-msbin count the same fields of
-// Word's field language: INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK and
-// IMPORT bring in a file (input.external_reference); DDE and DDEAUTO ask
-// another program for data (input.active_content). Nothing is fetched or
-// run.
+// outside the document or runs something, by its type (the first word
+// of its code, fieldcode.Type), as go-fast-rtf and go-fast-msbin count
+// the same fields of Word's field language with the same package,
+// go-fast-core's fieldcode: INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK
+// and IMPORT bring in a file (input.external_reference); DDE and DDEAUTO
+// ask another program for data (input.active_content). Nothing is
+// fetched or run. A .docx stores no number for the type, so the word
+// alone says it.
 //
 // Each place is counted once. An INCLUDEPICTURE field whose result is a
 // picture linked to a file, and a LINK field whose result is an object
 // linked to one, are one place with that picture or object (linked,
 // parser.place), not two.
-func (p *parser) countField(word string, linked linkedResult) {
-	switch word {
-	case "INCLUDEPICTURE":
-		if !linked.pic {
+func (p *parser) countField(typ string, linked linkedResult) {
+	switch fieldcode.KindOf(typ) {
+	case fieldcode.External:
+		switch {
+		case typ == "INCLUDEPICTURE" && linked.pic, typ == "LINK" && linked.obj:
+		default:
 			p.r.external++
 		}
-	case "LINK":
-		if !linked.obj {
-			p.r.external++
-		}
-	case "INCLUDETEXT", "INCLUDE", "IMPORT":
-		p.r.external++
-	case "DDE", "DDEAUTO":
+	case fieldcode.Active:
 		p.r.active++
 	}
-}
-
-// maxFieldWord bounds the first word of a field's code that fieldWord
-// gives: no name of a field it is compared with is longer.
-const maxFieldWord = 16
-
-// fieldWord returns the first word of a field's code, in capitals, split
-// as go-fast-rtf's fieldWords splits a code: words are parted by spaces,
-// tabs and line feeds outside quotes, a quoted string is part of a word
-// without its quotes, and a doubled backslash in it is one. A word longer
-// than maxFieldWord is given as "".
-func fieldWord(code []byte) string {
-	var buf [maxFieldWord]byte
-	w := buf[:0]
-	in, any := false, false
-	for i := 0; i < len(code); i++ {
-		c := code[i]
-		switch {
-		case c == '"':
-			in, any = !in, true
-		case c == '\\' && in && i+1 < len(code) && code[i+1] == '\\':
-			if len(w) == maxFieldWord {
-				return ""
-			}
-			w = append(w, '\\')
-			i++
-		case (c == ' ' || c == '\t' || c == '\n') && !in:
-			if any {
-				return strings.ToUpper(string(w))
-			}
-		default:
-			if len(w) == maxFieldWord {
-				return ""
-			}
-			w = append(w, c)
-			any = true
-		}
-	}
-	return strings.ToUpper(string(w))
 }
 
 // place counts the current element, a picture (obj false) or an object
@@ -704,7 +664,7 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 				code = bytes.TrimSpace(code)
 				p.fieldNote(code)
 				// Counted when it ends, by what its result holds.
-				if w := fieldWord(code); w != "" && len(p.simple) < maxFieldDepth {
+				if w := fieldcode.Type(code); w != "" && len(p.simple) < maxFieldDepth {
 					p.simple = append(p.simple, simpleField{word: w, depth: s.Depth()})
 				}
 			}

@@ -9,6 +9,19 @@ minor version may change the API.
 
 ### Changed
 
+- go-fast-core v0.1.32 is required. A Word field's type is read by its
+  package `fieldcode`, which go-fast-msbin and go-fast-rtf use too, in
+  place of this library's own splitter: the same field gives the same
+  warnings in `.docx`, `.doc` and `.rtf`.
+  - **What differs:** the type ends at a backslash or a quote as well
+    as at white space, so `INCLUDETEXT"a.docx"` and
+    `INCLUDEPICTURE\d "logo.png"` are counted, where before their first
+    word ran on and matched nothing; a word only partly quoted
+    (`IN"CLUDE"`) is no longer read as one. A first word longer than 64
+    bytes is not a type (before 16; no type counted is longer than 14,
+    so nothing changes there).
+  - **In the corpus:** no file changes.
+
 - **`input.external_reference` counts places, not relationships**, by
   the rule every go-fast library now follows: the number is how many
   places in the file refer outside it, each picture, object, field or
