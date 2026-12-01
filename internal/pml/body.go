@@ -230,7 +230,7 @@ func (pg *page) pic(g *group) {
 		return
 	}
 	if sh.media {
-		pg.count("audio or video clip")
+		pg.count(warn.UnreadMedia)
 	}
 	first := len(pg.blocks)
 	// A picture on a slide, or one a layout or master puts on every slide

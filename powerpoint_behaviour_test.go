@@ -785,7 +785,7 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 		codes = append(codes, w.Code+": "+w.Message)
 	}
 	want := []string{
-		"input.active_content: 1 actions that start a program, open a file or run a macro; none was run",
+		"input.active_content: 1 action that starts a program, opens a file or runs a macro; none was run",
 		"input.external_reference: 1 reference to a file or address outside the document; nothing was fetched",
 		"input.unread_content: 1 audio or video clip",
 	}
@@ -1166,8 +1166,29 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 		pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/plan.xlsx") // rId3
 		msgs, _ := warningsOf(powerpoint(t, pkg, nil), gofastcore.WarnInputActiveContent)
 		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none was run"
+		if c.want == 1 {
+			want = "1 action that starts a program, opens a file or runs a macro; none was run"
+		}
 		if len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%s: input.active_content %q, want %q", c.name, msgs, want)
+		}
+	}
+}
+
+// An action on a layout or a master counts once for it, however many
+// slides show it, as go-fast-msbin counts a .ppt file's masters'.
+func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
+	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Next"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr>` + ooxmltest.TextBody(dpara("", plain("Next"))) + `</p:sp>`
+	link := box(41, 10, 500, 300, 30, "", dpara("", drun("", `<a:hlinkClick r:id="" action="ppaction://macro?name=Home"/>`, "Home")))
+	slide := ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))}
+	pkg := deck(slide, slide, slide)
+	pkg.Layout("", testLayout()+button, "")
+	pkg.Master("", testMaster()+link, "", testTxStyles)
+	for _, workers := range []int{1, 4} {
+		msgs, _ := warningsOf(powerpoint(t, pkg, &gofastcore.Options{Workers: workers}), gofastcore.WarnInputActiveContent)
+		if want := "2 actions that start a program, open a file or run a macro; none was run"; len(msgs) != 1 || msgs[0] != want {
+			t.Errorf("%d workers: input.active_content %q, want %q", workers, msgs, want)
 		}
 	}
 }

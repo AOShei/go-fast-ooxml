@@ -204,7 +204,7 @@ func TestPowerPointNotesMasterContentThatIsNotRead(t *testing.T) {
 		want  string
 	}{
 		{"two notes pages", []string{say, say}, "1 SmartArt diagram in speaker notes, 1 chart in speaker notes, 1 object in speaker notes, 1 picture in speaker notes"},
-		{"and a picture of a notes page", []string{withPicture, say}, "1 SmartArt diagram in speaker notes, 1 chart in speaker notes, 1 object in speaker notes, 2 picture in speaker notes"},
+		{"and a picture of a notes page", []string{withPicture, say}, "2 pictures in speaker notes, 1 SmartArt diagram in speaker notes, 1 chart in speaker notes, 1 object in speaker notes"},
 		{"no notes", []string{"", ""}, ""},
 	} {
 		for _, workers := range []int{1, 4} {

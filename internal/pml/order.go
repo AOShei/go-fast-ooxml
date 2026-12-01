@@ -2,8 +2,8 @@ package pml
 
 import (
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/order"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
-	"github.com/AOShei/go-fast-ooxml/internal/order"
 )
 
 type item = order.Item
@@ -11,9 +11,9 @@ type item = order.Item
 // rank says where an item in the given box is, as far as order goes.
 func (pg *page) rank(box dml.Rect, boxed bool) uint8 {
 	if pg.role.paper() {
-		return order.Rank(box, boxed, pg.p.paperWidth, pg.p.paperHeight)
+		return order.Rank(order.Rect(box), boxed, pg.p.paperWidth, pg.p.paperHeight)
 	}
-	return order.Rank(box, boxed, pg.p.width, pg.p.height)
+	return order.Rank(order.Rect(box), boxed, pg.p.width, pg.p.height)
 }
 
 // arrange returns the page's blocks in reading order: the title first,
@@ -37,19 +37,19 @@ func (pg *page) arrange() []gofastcore.Block {
 			if sh.first == sh.end {
 				continue
 			}
-			members = append(members, item{Box: sh.box, Rank: pg.rank(sh.box, sh.boxed), First: sh.first, End: sh.end})
+			members = append(members, item{Box: order.Rect(sh.box), Rank: pg.rank(sh.box, sh.boxed), First: sh.first, End: sh.end})
 			if sh.boxed {
 				if !boxed {
-					u.Box, boxed = sh.box, true
+					u.Box, boxed = order.Rect(sh.box), true
 				} else {
-					u.Box = dml.Rect{X0: min(u.Box.X0, sh.box.X0), Y0: min(u.Box.Y0, sh.box.Y0), X1: max(u.Box.X1, sh.box.X1), Y1: max(u.Box.Y1, sh.box.Y1)}
+					u.Box = order.Rect{X0: min(u.Box.X0, sh.box.X0), Y0: min(u.Box.Y0, sh.box.Y0), X1: max(u.Box.X1, sh.box.X1), Y1: max(u.Box.Y1, sh.box.Y1)}
 				}
 			}
 			if sh.title && title < 0 {
 				title = len(units)
 			}
 		}
-		u.End, u.Rank = len(members), pg.rank(u.Box, boxed)
+		u.End, u.Rank = len(members), pg.rank(dml.Rect(u.Box), boxed)
 		if u.End > u.First {
 			units = append(units, u)
 		}

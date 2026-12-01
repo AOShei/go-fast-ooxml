@@ -29,7 +29,7 @@ import (
 
 // unreadFormula is the kind under which formulas not read back are
 // counted.
-const unreadFormula = "binary formulas not read back"
+const unreadFormula = warn.UnreadFormula
 
 // binary reports whether a part of a workbook is in records rather than
 // XML: Excel's binary parts are declared with a content type of its own

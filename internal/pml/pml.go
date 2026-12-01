@@ -77,6 +77,9 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
+	// paperPrograms counts their actions that start a program, open a
+	// file or run a macro.
+	paperPrograms [2]int
 	// paperNumbered says the notes master's text has a slide-number
 	// field, which shows each slide's number (notesNumber).
 	paperNumbered bool
@@ -296,18 +299,18 @@ const tagsType = "application/vnd.openxmlformats-officedocument.presentationml.t
 
 // unreadTags is a part of programmable tags, as it is named in
 // input.unread_content.
-const unreadTags = "programmable tag list"
+const unreadTags = warn.UnreadTags
 
 // What a notes page holds besides text, as it is named in
 // input.unread_content: speaker notes are text with its formatting, and
 // their tables; the rest is counted, not read, as go-fast-msbin counts it
 // in a .ppt file.
 const (
-	unreadNotesPicture = "picture in speaker notes"
-	unreadNotesChart   = "chart in speaker notes"
-	unreadNotesDiagram = "SmartArt diagram in speaker notes"
-	unreadNotesObject  = "object in speaker notes"
-	unreadNotesMedia   = "audio or video clip in speaker notes"
+	unreadNotesPicture = warn.UnreadNotesPicture
+	unreadNotesChart   = warn.UnreadNotesChart
+	unreadNotesDiagram = warn.UnreadNotesDiagram
+	unreadNotesObject  = warn.UnreadNotesObject
+	unreadNotesMedia   = warn.UnreadNotesMedia
 )
 
 // Len returns the number of parts: one for each slide, and one for a
@@ -385,9 +388,11 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	// handout masters if they were.
 	for _, l := range d.p.sheets {
 		external += l.external
+		programs += l.programs
 	}
 	d.p.mu.Unlock()
 	external += d.p.paperExternal[0] + d.p.paperExternal[1]
+	programs += d.p.paperPrograms[0] + d.p.paperPrograms[1]
 	for kind, n := range d.p.notesUnread {
 		unread[kind] += n
 	}
@@ -403,20 +408,18 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	out = append(out, d.p.lost.Warnings()...)
 	out = append(out, warn.Package(d.p.pkg)...)
 	if programs > 0 {
-		add(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent,
-			strconv.Itoa(programs)+" actions that start a program, open a file or run a macro; none was run")
+		msg := strconv.Itoa(programs) + " actions that start a program, open a file or run a macro; none was run"
+		if programs == 1 {
+			msg = "1 action that starts a program, opens a file or runs a macro; none was run"
+		}
+		add(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
 			gofastcore.ExternalReferenceMessage(external, ""))
 	}
-	if len(unread) > 0 {
-		kinds := make([]string, 0, len(unread))
-		for kind, n := range unread {
-			kinds = append(kinds, strconv.Itoa(n)+" "+kind)
-		}
-		sort.Strings(kinds)
-		add(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, strings.Join(kinds, ", "))
+	if msg := warn.Unread(unread); msg != "" {
+		add(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)
 	}
 	sort.Strings(damaged)
 	var names warn.Names

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -611,13 +610,8 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
 			gofastcore.ExternalReferenceMessage(external, ""))
 	}
-	if len(unread) > 0 {
-		kinds := make([]string, 0, len(unread))
-		for kind, n := range unread {
-			kinds = append(kinds, strconv.Itoa(n)+" "+kind)
-		}
-		sort.Strings(kinds)
-		add(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, strings.Join(kinds, ", "))
+	if msg := warn.Unread(unread); msg != "" {
+		add(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)
 	}
 	sort.Strings(damaged)
 	var names warn.Names

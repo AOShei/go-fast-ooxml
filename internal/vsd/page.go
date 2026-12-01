@@ -10,12 +10,12 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/order"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/order"
 	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
@@ -647,12 +647,12 @@ func (pg *page) arrange() []gofastcore.Block {
 		boxed := false
 		for ; j < len(pg.placed) && pg.placed[j].unit == pg.placed[i].unit; j++ {
 			sh := &pg.placed[j]
-			members = append(members, order.Item{Box: sh.box, Rank: order.Rank(sh.box, sh.boxed, pg.width, pg.height), First: sh.first, End: sh.end})
+			members = append(members, order.Item{Box: order.Rect(sh.box), Rank: order.Rank(order.Rect(sh.box), sh.boxed, pg.width, pg.height), First: sh.first, End: sh.end})
 			if sh.boxed {
 				if !boxed {
-					u.Box, boxed = sh.box, true
+					u.Box, boxed = order.Rect(sh.box), true
 				} else {
-					u.Box = dml.Rect{X0: min(u.Box.X0, sh.box.X0), Y0: min(u.Box.Y0, sh.box.Y0), X1: max(u.Box.X1, sh.box.X1), Y1: max(u.Box.Y1, sh.box.Y1)}
+					u.Box = order.Rect{X0: min(u.Box.X0, sh.box.X0), Y0: min(u.Box.Y0, sh.box.Y0), X1: max(u.Box.X1, sh.box.X1), Y1: max(u.Box.Y1, sh.box.Y1)}
 				}
 			}
 		}

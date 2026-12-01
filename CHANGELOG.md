@@ -7,9 +7,55 @@ minor version may change the API.
 
 ## [Unreleased]
 
-Built on the round-5 changes below (PR #113), which merge first.
+Built on the round-5 changes (PR #113) and on one table per region (PR
+#114), which merge first.
 
 ### Changed
+
+- go-fast-core v0.1.34 is required. Its other changes reach this library
+  only through an XML part, a Flat OPC document or an Office 2003 XML
+  file whose declaration names an encoding, which core's scanner
+  decodes: code pages 437 and 850 are now known, and 20 two-byte pairs
+  of GB18030 decode to the characters the Encoding Standard gives them.
+  On its own the new version changes no file of the corpus (no part
+  there is in those encodings).
+
+- **`input.unread_content` is worded by core** (`UnreadContentMessage`),
+  as in every go-fast library: each kind is named for one piece or for
+  more ("1 picture in speaker notes", "2 pictures in speaker notes"),
+  the most numerous first, then by name. Before, a kind had one name
+  whatever the number ("2 text box drawn on a chart", "1 binary formulas
+  not read back") and the kinds were in the order of their text. The
+  kinds of speaker notes are go-fast-msbin's word for word: picture,
+  chart, SmartArt diagram, object, audio or video clip "in speaker
+  notes", with their plurals. The other kinds: "audio or video clip(s)",
+  "programmable tag list(s)", "building block(s) of the glossary
+  document", "placeholder(s) of content controls" ("placeholder of a
+  content control" for one), "binary formula(s) not read back", "dialog
+  sheet(s)", "text box(es) drawn on a chart", "chart data label(s) with
+  its/their own text". The numbers are unchanged.
+- **`input.active_content` of PowerPoint says "1 action that starts a
+  program, opens a file or runs a macro"** for one; before, "1 actions
+  that start …".
+  - **In the corpus:** 166 of 6,702 files change in the wording of these
+    two warnings only, no number and nothing else: 164 in
+    `input.unread_content` (126 Word, 35 PowerPoint, 5 Excel; of the
+    274 files with it, the rest name single pieces of one kind, which
+    read as before) and 2 in `input.active_content`.
+
+- **PowerPoint: an action on a layout or a master counts**, once for it
+  however many slides show it, in `input.active_content`: an action
+  that starts a program, opens a file or runs a macro on a layout, a
+  slide master, the notes master or the handout master, as go-fast-msbin
+  counts a `.ppt` file's masters'. Before, only slides and notes pages
+  were counted.
+  - **In the corpus:** no file changes.
+
+- **The reading order of shapes is go-fast-core's package `order`**,
+  moved there from this library's `internal/order` so that go-fast-msbin
+  sorts the shapes of a `.ppt` file the same way: slides, notes pages
+  and Visio pages. The behaviour is the same; this library's copy is
+  gone. In the corpus no file changes, byte for byte.
 
 - **A table is one block however large: go-fast is not a chunker**
   (Andrew, 2026-12-01; go-fast-core README, Series conventions). An

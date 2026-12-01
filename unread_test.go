@@ -76,7 +76,7 @@ func withLabelledChart(pkg *ooxmltest.Package, dir string) {
 	pkg.Add(dir+"/drawings/drawing9.xml", ctChartShapes, chartShapes)
 }
 
-const chartUnread = "1 chart data label with its own text, 2 text box drawn on a chart"
+const chartUnread = "2 text boxes drawn on a chart, 1 chart data label with its own text"
 
 // The text boxes drawn on a chart and the data labels with text of their
 // own are not read, and are counted, in each of the three formats a chart
@@ -171,7 +171,7 @@ func TestUnreadWordGlossary(t *testing.T) {
 	pkg.Add("word/glossary/document.xml", ctGlossary, glossary)
 	doc := word(t, pkg, nil)
 	expectBlocks(t, doc, `paragraph "The body."`)
-	expectUnread(t, doc, "2 placeholder of a content control, 3 building block of the glossary document")
+	expectUnread(t, doc, "3 building blocks of the glossary document, 2 placeholders of content controls")
 
 	// A document without a glossary has no such warning.
 	expectUnread(t, word(t, ooxmltest.Docx(para(run(text("The body.")))), nil))
@@ -205,7 +205,7 @@ func TestUnreadPowerPointTags(t *testing.T) {
 	if text := doc.Text(); !strings.Contains(text, "Tagged shape") || strings.Contains(text, "think of a number") || strings.Contains(text, "finance") {
 		t.Errorf("text: %q", text)
 	}
-	expectUnread(t, doc, "3 programmable tag list")
+	expectUnread(t, doc, "3 programmable tag lists")
 
 	// With only some of the slides asked for, the count is the same: the
 	// lists are counted for the presentation as a whole.
@@ -213,5 +213,5 @@ func TestUnreadPowerPointTags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectUnread(t, doc, "3 programmable tag list")
+	expectUnread(t, doc, "3 programmable tag lists")
 }
