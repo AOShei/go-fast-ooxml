@@ -395,7 +395,8 @@ older than `.xlsx`, but what it says of cells is what `.xlsx` says, and it
 is read into the same sheets by the same code: number formats, dates in
 ISO 8601, cell types, merged cells, hidden rows, columns and sheets,
 comments, links (with `Options.Spans`), drop-down lists, defined names
-(in the stored part), table splitting, limits, `File.Sheets` and
+(in the stored part), sparse regions as tables of one row
+(`table.region_split`), limits, `File.Sheets` and
 `File.Rows`. Its `format` is `spreadsheetml` and its `mime`
 `application/vnd.ms-spreadsheetml`. Every workbook of the corpus written as
 SpreadsheetML 2003 by the test harness shows the cells, merged ranges and
@@ -1193,7 +1194,7 @@ downloaded corpus skip themselves when those are absent. To run everything,
 see `bench/README.md` and `python3 testdata/fetch.py`.
 
 ```sh
-python3 testdata/soak.py && go test -run TestSoak -v .   # 6,598 files, under a minute
+python3 testdata/soak.py && go test -run TestSoak -v .   # 6,703 files, under a minute
 go test -run 'Budgets' -v -speed .                       # allocation budgets and the speed targets
 ```
 
