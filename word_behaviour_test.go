@@ -716,6 +716,38 @@ func TestWordDegenerateTable(t *testing.T) {
 	expectBlocks(t, ok, `table header=0 [["title" "" "" "" "" ""] ["x" "x" "x" "x" "x" "x"]] merges=[{0 0 1 6}]`)
 }
 
+// In a table written as text, a cell the file declares not shown is a
+// span with that reason over the cell's text and the tab that sets it
+// apart, as blocktext places the reasons of a paragraph, so that taking
+// the span out leaves the cells shown; a row of such cells is hidden
+// whole.
+func TestWordDegenerateTableHiddenCells(t *testing.T) {
+	hidden := func(text string) string {
+		return `<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
+	}
+	row := func(a, b string) string {
+		return `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="5000"/></w:tcPr>` + a + `</w:tc><w:tc>` + b + `</w:tc></w:tr>`
+	}
+	doc := word(t, ooxmltest.Docx(`<w:tbl>`+row(hidden("secret"), ooxmltest.Para("shown"))+row(ooxmltest.Para("shown"), hidden("tail"))+
+		row(hidden("both"), hidden("hidden"))+`</w:tbl>`), &gofastcore.Options{Spans: true})
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		line := fmt.Sprintf("%q display=%v", b.Text, b.Display)
+		for _, sp := range b.Spans {
+			line += fmt.Sprintf(" [%d,%d %v]", sp.Start, sp.End, sp.Display)
+		}
+		got = append(got, line)
+	}
+	want := []string{
+		`"secret\tshown" display=hidden [0,7 hidden]`,
+		`"shown\ttail" display=hidden [5,10 hidden]`,
+		`"both\thidden" display=hidden`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}
+
 // Control characters are removed and counted wherever text is written: in
 // a run, in a span, in a ruby's guide, in an equation, and in a run that
 // holds nothing else.

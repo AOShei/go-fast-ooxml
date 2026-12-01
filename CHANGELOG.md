@@ -7,6 +7,17 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **Word: a table written as text** (a grid declared far larger than its
+  cells, `ooxml.table_flattened`) builds each row with go-fast-core's
+  `blocktext`, as every paragraph is built, in place of the `hidden`
+  package v0.2.0 removes. A cell the file declares not shown is a span
+  that now takes in the tab that sets it apart, as a hidden run of a
+  paragraph takes in the space beside it: taking the span out leaves the
+  cells shown, with no tab at an end. No file of the corpus has such a
+  table.
+
 ### Performance
 
 Measured in the library with the processor's count of user-space
