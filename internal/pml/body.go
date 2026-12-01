@@ -290,7 +290,7 @@ func (pg *page) frame(g *group) {
 			sh.xfrm = dml.ReadXfrm(s)
 		case s.Is(ns.Draw, "tbl"):
 			pg.place(&sh, g)
-			if pg.role != roleSlide && pg.role != roleNotes {
+			if pg.role != roleSlide && pg.role != roleNotes && !pg.ownOfSheet(&sh) {
 				s.Skip()
 				continue
 			}

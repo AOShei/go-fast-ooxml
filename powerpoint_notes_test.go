@@ -251,3 +251,24 @@ func TestPowerPointSections(t *testing.T) {
 		t.Errorf("outline %s, want %s", got, want)
 	}
 }
+
+// A table a layout or master has of its own (not a placeholder) is read,
+// and shown on every slide that uses the layout, as its text and pictures
+// are; a placeholder's is not, as before.
+func TestPowerPointLayoutTables(t *testing.T) {
+	slide := ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))}
+	pkg := deck(slide, slide)
+	pkg.Layout("", testLayout()+tableFrame(40, 50, 450, 600, 50, `<a:tblPr/>`, trow(tc("Quarter"), tc("Sales"))), "")
+	doc := powerpoint(t, pkg, nil)
+	for _, p := range doc.Parts {
+		var tables []string
+		for _, b := range p.Blocks {
+			if b.Table != nil {
+				tables = append(tables, fmt.Sprint(b.Table.Rows))
+			}
+		}
+		if len(tables) != 1 || tables[0] != "[[Quarter Sales]]" {
+			t.Errorf("slide %d: tables %q", p.Number, tables)
+		}
+	}
+}

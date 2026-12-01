@@ -197,6 +197,8 @@ type layout struct {
 	// programs its actions that start a program, open a file or run a
 	// macro, once however many slides show it.
 	external, programs int
+	// unread counts what its charts hold that is not read, once.
+	unread map[string]int
 }
 
 // sheet returns the layout or master in the named part, reading it the

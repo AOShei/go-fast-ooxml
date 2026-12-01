@@ -11,8 +11,10 @@ import (
 
 // chart reads the chart a graphic frame shows (c:chart or cx:chart, whose
 // Start token is current): a caption with its title and tables of its
-// data, at the frame's place. A layout's or master's chart is not read;
-// one on a notes page or the notes master is counted as not read.
+// data, at the frame's place. A layout's or master's chart of its own
+// (not in a placeholder) is read, and shown on every slide that uses it,
+// as its text and pictures are; one on a notes page or the notes master
+// is counted as not read.
 func (pg *page) chart(sh *props, g *group) {
 	s := &pg.s
 	v, ok := s.Attr(ns.Rel, "id")
@@ -21,7 +23,7 @@ func (pg *page) chart(sh *props, g *group) {
 	if pg.role.notes() {
 		pg.count(unreadNotesChart)
 	}
-	if pg.role != roleSlide {
+	if pg.role != roleSlide && !pg.ownOfSheet(sh) {
 		return
 	}
 	rel, found := pg.rels[id]
@@ -68,8 +70,8 @@ func (pg *page) chart(sh *props, g *group) {
 // diagram reads the SmartArt diagram a graphic frame shows (dgm:relIds,
 // whose Start token is current): the text of its nodes as list items,
 // each at the shape the drawing shows it in, or at the frame. A layout's
-// or master's diagram is not read; one on a notes page or the notes
-// master is counted as not read.
+// or master's diagram of its own is read, as its text is; one on a notes
+// page or the notes master is counted as not read.
 func (pg *page) diagram(sh *props, g *group) {
 	s := &pg.s
 	v, ok := s.Attr(ns.Rel, "dm")
@@ -78,7 +80,7 @@ func (pg *page) diagram(sh *props, g *group) {
 	if pg.role.notes() {
 		pg.count(unreadNotesDiagram)
 	}
-	if pg.role != roleSlide {
+	if pg.role != roleSlide && !pg.ownOfSheet(sh) {
 		return
 	}
 	rel, found := pg.rels[id]
@@ -119,4 +121,12 @@ func (pg *page) diagram(sh *props, g *group) {
 	if len(pg.blocks) > at {
 		pg.add(sh, g, at, false)
 	}
+}
+
+// ownOfSheet reports whether a shape is a layout's or a master's own (not
+// a placeholder, which only says what a slide's takes after): its table,
+// chart or diagram is read, and shown on every slide that uses the layout
+// or master, as its text and pictures are.
+func (pg *page) ownOfSheet(sh *props) bool {
+	return (pg.role == roleLayout || pg.role == roleMaster) && !sh.ph.has
 }

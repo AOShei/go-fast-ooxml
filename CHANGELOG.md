@@ -73,6 +73,14 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **PowerPoint: the tables, charts and SmartArt diagrams of layouts and
+  masters are read** (O4), when they are the layout's or master's own
+  (not in a placeholder), and given on every slide that uses it, as its
+  text and pictures are; what their charts hold that is not read is
+  counted once. Before, they were skipped with no word.
+  - **In the corpus:** no file changes: the two presentations with a
+    table of a layout's own have no slide that uses that layout.
+
 - **Excel: pictures placed in cells are read** (O7): a cell whose value
   is a picture (Excel 365's rich values: the cell's `vm`,
   `xl/metadata.xml`, `xl/richData`) gives an `image` block at the cell,

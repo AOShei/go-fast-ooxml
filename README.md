@@ -308,8 +308,7 @@ with warnings that say what could not.
   in a file is a place, one with the picture or object of its result
   (see What a file stores and shows nowhere). What is not read is not
   counted: Excel's legacy VML drawings, the frames of a Word document
-  saved as a web page (`webSettings`), the charts of PowerPoint layouts
-  and masters. An action that opens a file (`ppaction://hlinkfile`, or
+  saved as a web page (`webSettings`). An action that opens a file (`ppaction://hlinkfile`, or
   `ppaction://hlinkpres`, another presentation at one of its slides) is
   not counted here: it is counted in `input.active_content`, as an
   action that starts a program is, and on text its address is given as
@@ -908,6 +907,10 @@ layout, from the one on the master, from the master's style for that kind
 of text, or from the presentation's defaults. All of those are read. The
 "Click to edit" text of the placeholders on layouts and masters is not on
 any slide and is not extracted.
+
+**Layouts and masters.** What a layout or master has of its own (not in
+a placeholder) is on every slide that uses it: its text, its pictures,
+and its tables, charts and SmartArt diagrams, read as a slide's are.
 
 **Sections.** A presentation's sections (`p14:sectionLst`) are its own
 table of contents: `Document.Outline`, each section's name (level 1)

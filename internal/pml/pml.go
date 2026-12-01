@@ -440,6 +440,9 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	for _, l := range d.p.sheets {
 		external += l.external
 		programs += l.programs
+		for kind, n := range l.unread {
+			unread[kind] += n
+		}
 	}
 	d.p.mu.Unlock()
 	external += d.p.paperExternal[0] + d.p.paperExternal[1]
