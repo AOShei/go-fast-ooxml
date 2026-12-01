@@ -542,6 +542,9 @@ func TestExcelShapesAndPictures(t *testing.T) {
 		// Two forms of one thing: the first is read, the second is not.
 		`<mc:AlternateContent><mc:Choice Requires="x">` + anchor(0, 40, shape("", "", "", para(run(">", "The modern form.")))) + `</mc:Choice>` +
 		`<mc:Fallback>` + anchor(0, 40, shape("", "", "", para(run(">", "The fallback form.")))) + `</mc:Fallback></mc:AlternateContent>` +
+		// A shape filled with a picture, with text: the picture first,
+		// then the text, as go-fast-odf gives a frame's.
+		anchor(0, 50, shape("", `<a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>`, "", para(run(">", "Text on a picture.")))) +
 		`</xdr:wsDr>`
 	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: `<drawing r:id="rId1"/>`})
 	pkg.Rel(firstSheet, relBase+"drawing", "../drawings/drawing1.xml")
@@ -569,6 +572,8 @@ func TestExcelShapesAndPictures(t *testing.T) {
 		`  caption A31 "Sales"`,
 		`  table A31 chart=bar name=Chart 1 role=chart x_axis=Quarter header=1 [["" "North" "South"] ["Q1" "10" "7"] ["Q2" "12.5" "9"]]`,
 		`  paragraph A41 "The modern form."`,
+		`  image A51 image(xl/media/image1.png image/png 3x2)`,
+		`  paragraph A51 "Text on a picture."`,
 	)
 	if warned(doc, gofastcore.WarnInputUnreadContent) {
 		t.Errorf("the chart is reported as not read: %+v", doc.Warnings)

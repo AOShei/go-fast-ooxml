@@ -37,36 +37,6 @@ func Rels(rels []opc.Rel) int {
 	return n
 }
 
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
-
-// Part returns the number of relationships of the part source that
-// count, each once, as Rels does, for a part whose relationships are not
-// otherwise needed: they are read with s and not kept.
-func Part(pkg *opc.Package, source string, s *xmlscan.Scanner) (int, error) {
-	name := opc.RelsName(source)
-	if !pkg.Has(name) {
-		return 0, nil
-	}
-	c, err := pkg.Package.Scan(name, s, scanOptions)
-	if err != nil {
-		return 0, err
-	}
-	defer c.Close()
-	n := 0
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || !s.Is(ns.PackageRels, "Relationship") {
-			continue
-		}
-		if mode, _ := s.Attr(xmlscan.NoSpace, "TargetMode"); string(mode) != "External" {
-			continue
-		}
-		if typ, _ := s.Attr(xmlscan.NoSpace, "Type"); !ns.IsRel(string(typ), ns.RelHyperlink) {
-			n++
-		}
-	}
-	return n, s.Err()
-}
-
 // Places counts the places of one part that refer outside the document.
 // The zero value is ready to use.
 type Places struct {
@@ -157,6 +127,53 @@ func (p *Places) Named(rels map[string]opc.Rel, ids ...[]byte) {
 				p.used = map[string]bool{}
 			}
 			p.used[rel.ID] = true
+		}
+	}
+}
+
+// Picture notes the current element as Use does if it is a picture or
+// a fill's picture that names relationships: a:blip (r:embed, r:link),
+// v:fill (r:id, o:relid) or v:imagedata (r:id, r:href, r:pict,
+// o:relid). It reports whether the element is one of those.
+func (p *Places) Picture(s *xmlscan.Scanner, rels map[string]opc.Rel) bool {
+	switch {
+	case s.Is(ns.Draw, "blip"):
+		embed, _ := s.Attr(ns.Rel, "embed")
+		link, _ := s.Attr(ns.Rel, "link")
+		p.Use(rels, embed, link)
+	case s.Is(ns.VML, "fill"):
+		id, _ := s.Attr(ns.Rel, "id")
+		relid, _ := s.Attr(ns.Office, "relid")
+		p.Use(rels, id, relid)
+	case s.Is(ns.VML, "imagedata"):
+		id, _ := s.Attr(ns.Rel, "id")
+		href, _ := s.Attr(ns.Rel, "href")
+		pict, _ := s.Attr(ns.Rel, "pict")
+		relid, _ := s.Attr(ns.Office, "relid")
+		p.Use(rels, id, href, pict, relid)
+	default:
+		return false
+	}
+	return true
+}
+
+// Skip reads to the end of the element whose Start is current, as the
+// scanner's Skip does, and notes each picture in it (Picture): the fill
+// of a shape or of a background, which the reader does not otherwise
+// read, is a place where it is. With no relationship that counts (rels
+// empty) it is the scanner's Skip.
+func (p *Places) Skip(s *xmlscan.Scanner, rels map[string]opc.Rel) {
+	if len(rels) == 0 {
+		s.Skip()
+		return
+	}
+	depth := s.Depth()
+	if s.Kind() == xmlscan.Start {
+		p.Picture(s, rels)
+	}
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() == xmlscan.Start {
+			p.Picture(s, rels)
 		}
 	}
 }

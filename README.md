@@ -14,7 +14,7 @@ What it promises about files from strangers is in [`SECURITY.md`](SECURITY.md).
 
 | Format | State |
 |---|---|
-| Word | Text and structure are extracted: headings, list items with their computed labels, tables with merged cells, footnotes and endnotes with the numbers the document's settings and sections give them, comments, tracked changes, headers and footers, text boxes, pictures, embedded files, the data of charts and the text of SmartArt diagrams. Word's Horizontal Line, a shape the file marks as one, is a `thematic_break` in the body (not in a table, text box, header or note); a paragraph that only has a border is not one, and section, page and column breaks are layout and give no block. What the file declares about the display of text is kept (see below). With `Options.Spans`, bold, italic, underline, strike-through, superscript, subscript and links are reported as spans |
+| Word | Text and structure are extracted: headings, list items with their computed labels, tables with merged cells, footnotes and endnotes with the numbers the document's settings and sections give them, comments, tracked changes, headers and footers, text boxes, pictures, embedded files, the data of charts and the text of SmartArt diagrams. What a drawing holds follows the paragraph it is anchored in, shape by shape: a shape that shows a picture and holds text (a VML shape with `v:imagedata` and a text box, a shape filled with a picture with a text box) gives the picture first, then the text, as go-fast-odf gives a frame's and as an Excel or Visio shape gives them here. A signature line (`o:signatureline`, in the shape whose picture is the line) gives, after that picture, a `note` of type `attribute` for each of the suggested signer's name, title and e-mail and the instructions to the signer, `Attrs["attribute"]` naming the attribute (`o:suggestedsigner`, `o:suggestedsigner2`, `o:suggestedsigneremail`, `o:signinginstructions`), with no display reason and whatever `Options.Images` says, as go-fast-odf gives LibreOffice's. Word's Horizontal Line, a shape the file marks as one, is a `thematic_break` in the body (not in a table, text box, header or note); a paragraph that only has a border is not one, and section, page and column breaks are layout and give no block. What the file declares about the display of text is kept (see below). With `Options.Spans`, bold, italic, underline, strike-through, superscript, subscript and links are reported as spans |
 | Excel | Every sheet is a part; its cells are tables, with what each cell displays: numbers through their number formats, dates in ISO 8601, formulas as their stored results. Declared tables, pivot tables, merged cells, comments, drop-down lists, text in shapes, pictures, charts, chart sheets, SmartArt and embedded files are read. What the file declares about the display of text is kept (see below). Sheets are read in parallel. A binary workbook (`.xlsb`) gives what the same workbook as `.xlsx` gives, its formulas read back from their compiled form |
 | Visio | Every page is a part, with the size of the page. Each shape's text is paragraphs or list items, at its place on the page, in reading order; a shape that is an instance of a master takes its text and its fields' values as Visio shows them. Pictures, comments, links and the text of background pages are read, and each shape's data is a stored table after its text. A stencil's masters are parts after its pages; the data recordsets a drawing keeps are tables in the stored part. What the file declares about the display of text is kept (see below). Pages are read in parallel |
 | PowerPoint | Every slide is a part, with the size of the slide. Its title is a heading and the slide's name; body text is list items with their bullets or numbers, or paragraphs; tables keep their merged cells; pictures, charts, SmartArt, speaker's notes and comments are read, and so is the text the layout and master put on every slide. Every block has its place on the slide. What the file declares about the display of text is kept (see below). Slides are read in parallel |
@@ -197,20 +197,31 @@ with warnings that say what could not.
   another workbook) once. The same address used in two places counts
   twice. Nothing is fetched. A part of an Office file names what is
   outside by relationships (hyperlinks are not counted): each element of
-  its content that names one is a place (a picture's `a:blip` or
-  `v:imagedata`, an OLE object, a sound or video clip, a Visio shape's
-  foreign data), the two forms of alternate content (`mc:AlternateContent`)
-  are one, and a relationship that nothing read names is one place. A
-  part is counted where it is read: in Word the body, headers, footers,
-  footnotes, endnotes, comments and settings; in PowerPoint the
-  presentation, the slides and their notes pages, and the layouts,
-  masters, notes master and handout master once each, however many
-  slides show them; in Excel the workbook, each sheet and its drawings;
-  in Visio the pages, and the background pages and masters once each;
-  in all four, the charts and SmartArt diagrams (a chart linked to a
-  workbook outside). A Word field that brings in a file is a place, one
-  with the picture or object of its result (see What a file stores and
-  shows nowhere).
+  its content that names one is a place, where it is read. That is a
+  picture (`a:blip`, `v:imagedata`) and a picture that fills a shape, a
+  group, a table cell, a background, a part of a chart or a node of a
+  SmartArt diagram (`a:blip` in a fill, `v:fill`); an OLE object, on a
+  slide, in Word or on a sheet (`oleObject`); a sound or video clip; a
+  Word subdocument (`w:subDoc`); the workbook of a chart linked to one
+  (`c:externalData`); a Visio shape's foreign data. The two forms of
+  alternate content (`mc:AlternateContent`) are one place, and a
+  relationship that nothing read names is one place. A part is counted
+  where it is read: in Word the body, headers, footers, footnotes,
+  endnotes, comments and settings; in PowerPoint the presentation and
+  the slides, and the layouts, masters, notes master and handout master
+  once each, however many slides show them (speaker notes are text with
+  its formatting, in `.pptx` as in `.ppt`: nothing on a notes page is
+  counted); in Excel the workbook, each sheet and its drawings; in Visio
+  the pages, and the background pages and masters once each; in all
+  four, the charts and SmartArt diagrams read. A Word field that brings
+  in a file is a place, one with the picture or object of its result
+  (see What a file stores and shows nowhere). What is not read is not
+  counted: Excel's legacy VML drawings, the building blocks of Word's
+  glossary (which are counted, not read), the frames of a Word document
+  saved as a web page (`webSettings`), the charts of PowerPoint layouts
+  and masters. An action that opens a file (`ppaction://hlinkfile`) is
+  a hyperlink, as go-fast-msbin reads the same action in a `.ppt` file:
+  on text its address is given as a link's, and it is not counted.
 - **A warning that could repeat is said once.** Parts that could not be
   read to their end, and drawings that name a chart or diagram the file
   does not have, are one `input.stream_damaged` warning each, with how many

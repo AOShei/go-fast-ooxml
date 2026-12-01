@@ -71,10 +71,11 @@ type Chart struct {
 	Shapes    string
 	ShapesErr error
 	// External counts the places of the chart that refer outside the
-	// document, for input.external_reference: each relationship of the
-	// chart part, and of the part of its shapes, that counts
-	// (outside.Counts), once. The workbook of a chart linked to one is
-	// such a place (c:externalData).
+	// document, for input.external_reference: in the chart part and the
+	// part of its shapes, each element that names a relationship that
+	// counts (outside.Counts), the workbook of a chart linked to one
+	// (c:externalData) or a picture that fills a part of it, and each
+	// such relationship that nothing read names, once.
 	External int
 }
 
@@ -158,6 +159,35 @@ type reader struct {
 	cut      bool // points were left out
 	lost     *warn.Lost
 	labels   int // data labels with text of their own
+	// The places of the part that refer outside the document, and its
+	// relationships by id if any of them counts (nil if none does).
+	places outside.Places
+	rels   map[string]opc.Rel
+}
+
+// relsByID returns rels by id if any of them counts (outside.Counts),
+// and nil if none does: nothing in the part is then a place.
+func relsByID(rels []opc.Rel) map[string]opc.Rel {
+	if outside.Rels(rels) == 0 {
+		return nil
+	}
+	m := make(map[string]opc.Rel, len(rels))
+	for _, rel := range rels {
+		m[rel.ID] = rel
+	}
+	return m
+}
+
+// skip reads to the end of the current element, counting the pictures
+// in it that fill a part of the chart (outside.Places.Skip).
+func (r *reader) skip() { r.places.Skip(&r.s, r.rels) }
+
+// external reads c:externalData or cx:externalData, the workbook of the
+// chart's data, which is a place if it is outside the file.
+func (r *reader) external() {
+	id, _ := r.s.Attr(ns.Rel, "id")
+	r.places.Use(r.rels, id)
+	r.s.Skip()
 }
 
 var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
@@ -168,9 +198,8 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	rels, err := pkg.Rels(name)
 	if err == nil {
 		c.Rels = rels
-		c.External = outside.Rels(rels)
 	}
-	r := &reader{formats: map[string]*numfmt.Format{}, lost: &c.Lost}
+	r := &reader{formats: map[string]*numfmt.Format{}, lost: &c.Lost, rels: relsByID(c.Rels)}
 	closer, err := pkg.Scan(name, &r.s, scanOptions)
 	if err != nil {
 		return nil, err
@@ -188,10 +217,11 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 		case r.s.Is(ns.ChartEx, "chartSpace"):
 			list = r.newer(c)
 		default:
-			r.s.Skip()
+			r.skip()
 		}
 	}
 	c.Removed = r.removed
+	c.External = r.places.Total(r.rels)
 	c.count(UnreadLabel, r.labels)
 	c.userShapes(pkg, shapes)
 	c.Tables = tables(list, &r.cut)
@@ -528,9 +558,14 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 		return
 	}
 	c.Shapes = name
+	// The places of the shapes' part: the pictures among them, and
+	// each of its relationships that counts and that none names.
+	var own map[string]opc.Rel
 	if rels, err := pkg.Rels(name); err == nil {
-		c.External += outside.Rels(rels)
+		own = relsByID(rels)
 	}
+	var places outside.Places
+	defer func() { c.External += places.Total(own) }()
 	var s xmlscan.Scanner
 	closer, err := pkg.Scan(name, &s, scanOptions)
 	if err != nil {
@@ -541,18 +576,28 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 	var buf []byte
 	n := 0
 	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || !s.Is(ns.ChartDraw, "sp") {
+		if s.Kind() != xmlscan.Start {
 			continue
 		}
-		own := false
+		if !s.Is(ns.ChartDraw, "sp") {
+			if own != nil {
+				places.Picture(&s, own)
+			}
+			continue
+		}
+		text := false
 		depth := s.Depth()
 		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
+			switch {
+			case s.Kind() != xmlscan.Start:
+			case s.Is(ns.Draw, "t"):
 				buf = s.AppendText(buf[:0])
-				own = own || len(bytes.TrimSpace(buf)) > 0
+				text = text || len(bytes.TrimSpace(buf)) > 0
+			case own != nil:
+				places.Picture(&s, own)
 			}
 		}
-		if own {
+		if text {
 			n++
 		}
 	}

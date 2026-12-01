@@ -952,3 +952,66 @@ func TestWordNotesInHeaders(t *testing.T) {
 	)
 	ooxmltest.CheckDocument(t, doc)
 }
+
+// A shape that shows a picture and holds text gives the picture first,
+// then the text, as go-fast-odf gives a frame's: a VML shape with
+// v:imagedata and a text box, a DrawingML shape filled with a picture
+// with a text box. Shapes side by side in a group keep their order.
+func TestWordPictureBeforeText(t *testing.T) {
+	vml := run(`<w:pict><v:shape style="width:200pt;height:100pt"><v:imagedata r:id="rId9" o:title=""/>` +
+		`<v:textbox><w:txbxContent>` + ooxmltest.Para("Caption in the shape.") + `</w:txbxContent></v:textbox></v:shape></w:pict>`)
+	dml := run(`<w:drawing><wp:anchor><wp:extent cx="2540000" cy="914400"/><wp:docPr id="1" name="Shape"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:cNvPr id="2" name="Box"/><wps:spPr><a:blipFill><a:blip r:link="rId9"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></wps:spPr>` +
+		`<wps:txbx><w:txbxContent>` + ooxmltest.Para("Text on the picture.") + `</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`)
+	group := run(`<w:drawing><wp:anchor><wp:extent cx="2540000" cy="914400"/><wp:docPr id="3" name="Group"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp><wpg:grpSpPr/>` +
+		`<wps:wsp><wps:cNvPr id="4" name="Box"/><wps:txbx><w:txbxContent>` + ooxmltest.Para("A box before the picture.") + `</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>` +
+		`<pic:pic><pic:nvPicPr><pic:cNvPr id="5" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:link="rId9"/></pic:blipFill></pic:pic>` +
+		`</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>`)
+	pkg := ooxmltest.Docx(para(run(text("One."))+vml) + para(run(text("Two."))+dml) + para(run(text("Three."))+group))
+	for pkg.ExternalRel("word/document.xml", ooxmltest.RelImage, "https://example.org/p.png") != "rId9" {
+	}
+	expectBlocks(t, word(t, pkg, nil),
+		`paragraph "One."`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
+		`paragraph "Caption in the shape."`,
+		`paragraph "Two."`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
+		`paragraph "Text on the picture."`,
+		`paragraph "Three."`,
+		`paragraph "A box before the picture."`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
+	)
+}
+
+// A signature line (o:signatureline in the VML shape whose picture Word
+// draws as the line) gives the suggested signer's name, title and e-mail
+// and the instructions to the signer as notes of type attribute after
+// the picture, as go-fast-odf gives LibreOffice's: with no display
+// reason, also in a hidden drawing, and also with no pictures asked for.
+func TestWordSignatureLine(t *testing.T) {
+	line := func(style string) string {
+		return run(`<w:pict><v:shape id="Signature" type="#_x0000_t75" alt="Signature line" style="width:192pt;height:96pt` + style + `">` +
+			`<v:imagedata r:id="rId9" o:title=""/><o:lock v:ext="edit" ungrouping="t" rotation="t" cropping="t" verticies="t" text="t" grouping="t"/>` +
+			`<o:signatureline v:ext="edit" id="{0EBE47D5-A1BD-4C9E-A52E-6256E5C345E9}" provid="{00000000-0000-0000-0000-000000000000}" ` +
+			`o:suggestedsigner="John Doe" o:suggestedsigner2="Farmer" o:suggestedsigneremail="john@thefarmers.com" o:signinginstructions="Check the machines!" ` +
+			`allowcomments="t" signinginstructionsset="t" issignatureline="t"/></v:shape></w:pict>`)
+	}
+	pkg := ooxmltest.Docx(para(run(text("Sign here:"))+line("")) + para(run(text("Hidden:"))+line(";visibility:hidden")))
+	for pkg.ExternalRel("word/document.xml", ooxmltest.RelImage, "https://example.org/p.png") != "rId9" {
+	}
+	notes := []string{
+		`note "John Doe" attribute=o:suggestedsigner type=attribute`,
+		`note "Farmer" attribute=o:suggestedsigner2 type=attribute`,
+		`note "john@thefarmers.com" attribute=o:suggestedsigneremail type=attribute`,
+		`note "Check the machines!" attribute=o:signinginstructions type=attribute`,
+	}
+	want := append([]string{`paragraph "Sign here:"`, `image "Signature line" href=https://example.org/p.png image(  0x0 0 bytes)`}, notes...)
+	want = append(want, `paragraph "Hidden:"`, `image "Signature line" display=hidden href=https://example.org/p.png image(  0x0 0 bytes)`)
+	want = append(want, notes...)
+	expectBlocks(t, word(t, pkg, nil), want...)
+
+	none := append([]string{`paragraph "Sign here:"`}, notes...)
+	none = append(none, `paragraph "Hidden:"`)
+	none = append(none, notes...)
+	expectBlocks(t, word(t, pkg, &gofastcore.Options{Images: gofastcore.ImagesNone}), none...)
+}

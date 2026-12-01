@@ -58,10 +58,11 @@ type Diagram struct {
 	// Lost counts what the reader's fixed bounds left out.
 	Lost warn.Lost
 	// External counts the places of the diagram that refer outside the
-	// document, for input.external_reference: each relationship of its
-	// data model's part that counts (outside.Counts), once. The drawing
-	// shows the same pictures again, and its relationships are not
-	// counted.
+	// document, for input.external_reference: each picture that fills a
+	// node of its data model and names a relationship that counts
+	// (outside.Counts), and each such relationship that nothing read
+	// names, once. The drawing shows the same pictures again, and its
+	// relationships are not counted.
 	External int
 }
 
@@ -96,10 +97,18 @@ func Read(pkg *opc.Package, data string, rels map[string]opc.Rel, pal *dml.Palet
 	if err != nil {
 		return nil, err
 	}
-	if own, err := pkg.Rels(data); err == nil {
-		d.External = outside.Rels(own)
+	// The relationships of the data model, by id, if any refers outside
+	// the document: a picture that fills a node is a place.
+	var own map[string]opc.Rel
+	if list, err := pkg.Rels(data); err == nil && outside.Rels(list) > 0 {
+		own = make(map[string]opc.Rel, len(list))
+		for _, rel := range list {
+			own[rel.ID] = rel
+		}
 	}
-	points, cxns, drawingID := d.model(&s)
+	var places outside.Places
+	points, cxns, drawingID := d.model(&s, &places, own)
+	d.External = places.Total(own)
 	c.Close()
 	if err := s.Err(); err != nil && len(points) == 0 {
 		return d, err
@@ -139,8 +148,9 @@ func Read(pkg *opc.Package, data string, rels map[string]opc.Rel, pal *dml.Palet
 	return d, readErr
 }
 
-// model reads the data model, whose part s scans.
-func (d *Diagram) model(s *xmlscan.Scanner) (points []point, cxns []cxn, drawingID string) {
+// model reads the data model, whose part s scans, and counts with places
+// the pictures that fill its nodes, of the relationships own.
+func (d *Diagram) model(s *xmlscan.Scanner, places *outside.Places, own map[string]opc.Rel) (points []point, cxns []cxn, drawingID string) {
 	var buf []byte
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start {
@@ -166,7 +176,10 @@ func (d *Diagram) model(s *xmlscan.Scanner) (points []point, cxns []cxn, drawing
 					continue
 				}
 				if !s.Is(ns.Diagram, "t") {
-					if s.Is(ns.Diagram, "prSet") || s.Is(ns.Diagram, "spPr") || s.Is(ns.Diagram, "extLst") {
+					switch {
+					case s.Is(ns.Diagram, "spPr"):
+						places.Skip(s, own)
+					case s.Is(ns.Diagram, "prSet"), s.Is(ns.Diagram, "extLst"):
 						s.Skip()
 					}
 					continue

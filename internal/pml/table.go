@@ -145,7 +145,9 @@ func (pg *page) table(sh *props) {
 							cn.reasons |= t.Paras[i].Display
 						}
 					default:
-						s.Skip()
+						// The cell's properties: a picture that fills it
+						// is a place.
+						pg.places.Skip(s, pg.rels)
 					}
 				}
 

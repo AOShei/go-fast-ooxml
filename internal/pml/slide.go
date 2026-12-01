@@ -13,7 +13,6 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
@@ -167,11 +166,9 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 
 		// The speaker's notes, then the comments.
 		if notes != "" && p.pkg.Has(notes) && !pg.exceeded {
-			// The notes page's relationships are not used to read it:
-			// those that count are counted, each once.
-			n, err := outside.Part(p.pkg, notes, &pg.s)
-			pg.fail(opc.RelsName(notes), err, false)
-			res.External += n
+			// Speaker notes are text: the notes page's relationships
+			// are not read, and nothing on it is counted as referring
+			// outside the file.
 			pg.role, pg.name = roleNotes, notes
 			pg.parent, pg.master, pg.styles = nil, nil, nil
 			pg.number = ""
