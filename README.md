@@ -740,6 +740,17 @@ in a row, from left to right:
 At one cell, a table comes first, then notes, then what floats over the
 sheet.
 
+A sheet's page headers and footers (`headerFooter`: odd, even and first
+page) are `header` and `footer` blocks of its part, the headers before
+its cells and the footers after them, which the renderers leave out
+unless asked for, as a Word document's are. Their left, centre and right
+sections are a tab apart; the fields Excel fills in are written as its
+dialog names them (`&[Page]`, `&[Pages]`, `&[Date]`, `&[Time]`,
+`&[File]`, `&[Tab]`, `&[Path]`, `&[Picture]`), and what sets how the text
+looks (fonts, sizes, colours, bold) is left out. An even page's where
+odd and even pages do not differ, and a first page's where the first
+does not differ, are declared `hidden`.
+
 The messages of a data validation (any kind, a list or a number range
 or another) are `attribute` notes at the cells it is for: a note for each
 of its input message's title and text and its error message's title and

@@ -71,6 +71,7 @@ type sheet struct {
 	chartSheet bool           // a sheet that is one chart
 	lists      []choiceList
 	messages   []validationMessage // the text the validations show
+	pageTexts  []pageText          // its page headers and footers
 	listRanges int                 // the ranges of all of them
 	drawings   []string
 	controls   []control // the form controls the sheet names
@@ -267,6 +268,12 @@ func (sh *sheet) read() {
 		case "drawing":
 			sh.addDrawing(sh.target(ns.RelDrawing))
 			s.Skip()
+		case "headerFooter":
+			if sh.pass == passWhole {
+				sh.readHeaderFooter(s)
+			} else {
+				s.Skip()
+			}
 		case "controls":
 			if sh.pass == passWhole {
 				sh.readControls(s)

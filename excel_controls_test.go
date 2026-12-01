@@ -89,3 +89,21 @@ func TestExcelValidationMessages(t *testing.T) {
 		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 }
+
+// A sheet's page headers and footers are header and footer blocks of its
+// part, before and after its cells, their sections a tab apart and their
+// fields as Excel's dialog names them; an even page's, where odd and even
+// pages do not differ, is declared hidden.
+func TestExcelHeadersAndFooters(t *testing.T) {
+	hf := `<headerFooter><oddHeader>&amp;LConfidentiel&amp;CRapport annuel</oddHeader><oddFooter>&amp;CPage &amp;P of &amp;N</oddFooter><evenFooter>Even</evenFooter></headerFooter>`
+	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: hf})
+	doc := excel(t, pkg, nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		got = append(got, fmt.Sprintf("%s %q %s", b.Kind, b.Text, b.Display))
+	}
+	want := []string{`header "Confidentiel\tRapport annuel" `, `table "" `, `footer "Page &[Page] of &[Pages]" `, `footer "Even" hidden`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}

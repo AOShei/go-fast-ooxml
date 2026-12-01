@@ -529,7 +529,10 @@ func (sh *sheet) content() (sawImage bool) {
 		sawImage = sawImage || saw
 	}
 	blocks = append(blocks, sh.controlBlocks()...)
-	sh.part.Blocks = sh.arrange(blocks)
+	// The page headers before the cells, the footers after them.
+	headers := sh.pageBlocks(gofastcore.KindHeader)
+	sh.part.Blocks = append(headers, sh.arrange(blocks)...)
+	sh.part.Blocks = append(sh.part.Blocks, sh.pageBlocks(gofastcore.KindFooter)...)
 	// The tables hold the text now; the list of cells is not needed while
 	// the other sheets are read.
 	sh.cells, sh.raw, sh.out = nil, nil, nil

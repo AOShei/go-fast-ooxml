@@ -73,6 +73,22 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Excel: page headers and footers are read** (O5): `headerFooter`
+  (odd, even and first page) gives `header` and `footer` blocks in the
+  sheet's part, the headers before its cells and the footers after
+  them, as a Word document's are; the renderers leave them out unless
+  asked for. The code they are written in is read: the left, centre and
+  right sections a tab apart, the fields Excel fills in as its dialog
+  names them (`&[Page]`, `&[Pages]`, `&[Date]`, `&[Time]`, `&[File]`,
+  `&[Tab]`, `&[Path]`, `&[Picture]`), "&&" an "&", and what sets how the
+  text looks left out. An even page's where odd and even pages do not
+  differ, and a first page's where the first does not, are declared
+  `hidden`. Before, they were lost with no warning. (go-fast-msbin is
+  to give a `.xls` file's HEADER and FOOTER records in the same form.)
+  - **In the corpus:** 300 of 8,682 files change: 684 headers and 942
+    footers (41 of them hidden); 47 sheets that had no text now have
+    these.
+
 - **Excel: the messages of data validations are read** (O6): the title
   and text of the input message (`promptTitle`, `prompt`) and of the
   error message (`errorTitle`, `error`) of any kind of validation are
