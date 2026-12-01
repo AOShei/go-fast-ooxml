@@ -77,6 +77,9 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
+	// paperNumbered says the notes master's text has a slide-number
+	// field, which shows each slide's number (notesNumber).
+	paperNumbered bool
 	// notesUnread counts what the notes master holds that is not read
 	// (pictures, objects, charts, diagrams, clips), by kind, once.
 	notesUnread map[string]int

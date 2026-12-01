@@ -13,6 +13,18 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **PowerPoint: a slide-number field of the notes master shows each
+  slide's number.** The notes master's header, footer and own text are
+  given after each slide's notes; a slide-number field in them now shows
+  that slide's number, as the slide's own notes page shows it and as
+  go-fast-msbin fills it in a `.ppt` file. Before, it showed the text
+  the file saved with it (`‹#›`) on every slide. The notes master is
+  still read once; the number is put in for each slide, and spans after
+  it move with it. The handout master's field keeps the saved text.
+  - **In the corpus:** no file changes: no notes master of the corpus
+    has a slide-number field outside its number placeholder, which is
+    not read (PowerPoint fills it in when it prints).
+
 - **PowerPoint: pictures, objects, charts, SmartArt diagrams and clips on
   the notes master are counted** in `input.unread_content`, with the
   kinds of a notes page's ("picture in speaker notes", "object in

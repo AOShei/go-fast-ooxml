@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1066,6 +1067,69 @@ func TestPowerPointNotesAndHandoutMasters(t *testing.T) {
 		}
 	}
 	ooxmltest.CheckDocument(t, doc)
+}
+
+// A slide-number field in the notes master's text shows the number of
+// each slide whose notes page it is behind, as the slide's own notes page
+// shows it and as go-fast-msbin fills it in a .ppt file; spans after it
+// move with it. The handout master's shows what it was saved with.
+func TestPowerPointNotesMasterSlideNumber(t *testing.T) {
+	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	field := `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>`
+	bold := `<a:r><a:rPr lang="en-US" b="1"/><a:t> of the deck</a:t></a:r>`
+	slides := make([]ooxmltest.Slide, 12)
+	for i := range slides {
+		slides[i] = ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide"))), Notes: ooxmltest.Shape(3, ph("body", 3), "", ooxmltest.TextBody(dpara("", plain("Say it."))))}
+	}
+	slides[1].Notes = "" // no notes page: no number
+	pkg := deck(slides...)
+	tree := func(shapes string) string {
+		return `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` + shapes + `</p:spTree></p:cSld>`
+	}
+	at := func(y float64) string { return ooxmltest.Xfrm(10, y, 300, 20) }
+	pkg.Add("ppt/notesMasters/notesMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml",
+		`<p:notesMaster`+presNS+`>`+tree(
+			ooxmltest.Shape(4, ph("body", 3), at(300), ooxmltest.TextBody(dpara("", plain("Click to edit Master text styles"))))+
+				ooxmltest.Shape(5, ph("ftr", 4), at(700), ooxmltest.TextBody(dpara("", plain("Page "), field, bold)))+
+				// The number placeholder is filled in when the page is
+				// printed: not read, as before.
+				ooxmltest.Shape(6, ph("sldNum", 5), at(700), ooxmltest.TextBody(dpara("", field))),
+		)+`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`)
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster", "notesMasters/notesMaster1.xml")
+	pkg.Add("ppt/handoutMasters/handoutMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml",
+		`<p:handoutMaster`+presNS+`>`+tree(ooxmltest.Shape(2, ph("ftr", 1), at(700), ooxmltest.TextBody(dpara("", plain("Handout "), field))))+
+			`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:handoutMaster>`)
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/handoutMaster", "handoutMasters/handoutMaster1.xml")
+
+	for _, workers := range []int{1, 4} {
+		doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true, Workers: workers})
+		for _, part := range doc.Parts {
+			var footers []string
+			for _, b := range part.Blocks {
+				if b.Kind != gofastcore.KindFooter {
+					continue
+				}
+				footers = append(footers, b.Text)
+				if strings.HasPrefix(b.Text, "Page ") {
+					// The bold run after the number, wherever it moved.
+					if len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != "of the deck" {
+						t.Errorf("slide %d, %d workers: spans %+v of %q", part.Number, workers, b.Spans, b.Text)
+					}
+				}
+			}
+			var want []string
+			switch part.Number {
+			case 1:
+				want = []string{"Page 1 of the deck", "Handout ‹#›"}
+			case 2:
+			default:
+				want = []string{"Page " + strconv.Itoa(part.Number) + " of the deck"}
+			}
+			if strings.Join(footers, "|") != strings.Join(want, "|") {
+				t.Errorf("slide %d, %d workers: footers %q, want %q", part.Number, workers, footers, want)
+			}
+		}
+	}
 }
 
 // An action that opens a file (ppaction://hlinkfile) is active content,
