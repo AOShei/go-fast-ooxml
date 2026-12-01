@@ -9,6 +9,10 @@ minor version may change the API.
 
 ### Changed
 
+- go-fast-core v0.1.33 is required, for `Image.Href` and
+  `ExternalReferenceMessage`. On its own the new version changes no
+  file of the corpus.
+
 - **Excel: a pivot cache whose source is outside the file counts in
   `input.external_reference`**, once per cache, as a reference of the
   workbook as a whole by core's rule. Before, nothing was counted.
