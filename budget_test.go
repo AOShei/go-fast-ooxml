@@ -131,15 +131,16 @@ func TestLargeFileBudgets(t *testing.T) {
 		megabytes   uint64
 		single, all time.Duration // the speed targets: one worker, all
 	}{
-		// Measured on 2026-12-01: 48,443 allocations and 35 MB.
+		// Measured on 2026-12-01: 48,496 allocations and 35 MB.
 		{"large.docx", 65_000, 48, 110 * time.Millisecond, 110 * time.Millisecond},
-		// Measured: 1,006 allocations and 145 MB, since the cells of a
-		// sheet are foreseen (before, 1,150 and 411 MB).
+		// Measured on 2026-12-01: 1,051 to 1,063 allocations and 145 MB,
+		// since the cells of a sheet are foreseen (before, 1,150 and
+		// 411 MB).
 		{"large.xlsx", 2_000, 200, 800 * time.Millisecond, 300 * time.Millisecond},
 		// Each of its tables has a name (about 3,200 allocations).
-		// Measured: 211,745 allocations and 19 MB when the test runs
-		// alone; up to 214,793 and 21 MB after the other budget tests,
-		// whose heap brings a collection that empties the pools of
+		// Measured on 2026-12-01: 211,514 allocations and 19 MB when the
+		// test runs alone; up to 214,793 and 22 MB after the other budget
+		// tests, whose heap brings a collection that empties the pools of
 		// buffers in the middle of the reading.
 		{"large.pptx", 220_000, 24, 100 * time.Millisecond, 40 * time.Millisecond},
 	} {
