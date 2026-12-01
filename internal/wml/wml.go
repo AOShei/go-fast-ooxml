@@ -283,7 +283,9 @@ func (r *reader) count(kind string, n int) {
 // (w:glossaryDocument) that hold text: those with a w:t that is not all
 // spaces. The placeholders of content controls, whose gallery
 // (w:docPartPr/w:category/w:gallery) is placeholder, are counted apart
-// from the others.
+// from the others. Only what the count needs is read: once a building
+// block is known to hold text, the rest of its body is skipped, element
+// by element (Skip).
 func (r *reader) glossary(s *xmlscan.Scanner) {
 	var buf []byte
 	blocks, placeholders := 0, 0
@@ -307,7 +309,10 @@ func (r *reader) glossary(s *xmlscan.Scanner) {
 			case props > 0 && s.Depth() == props+2 && s.Is(ns.Word, "gallery"):
 				v, _ := s.Attr(ns.Word, "val")
 				placeholder = placeholder || string(v) == "placeholder"
-			case !own && s.Is(ns.Word, "t"):
+			case props > 0:
+			case own:
+				s.Skip() // the text is known: the rest is not needed
+			case s.Is(ns.Word, "t"):
 				buf = s.AppendText(buf[:0])
 				own = len(bytes.TrimSpace(buf)) > 0
 			}

@@ -7,8 +7,21 @@ minor version may change the API.
 
 ## [Unreleased]
 
-Built on the round-5 changes (PR #113) and on one table per region (PR
-#114), which merge first.
+### Performance
+
+Measured in the library with the processor's count of user-space
+instructions (one worker, best of three runs) against the commit before
+each change; the output is the same, byte for byte, over the corpus and
+the benchmark batches (8,682 files).
+
+- **Word: the glossary document is read only as far as its count
+  needs.** Once a building block is known to hold text, the rest of its
+  body is skipped element by element. On the 92 Word templates of the
+  corpus, which carry the glossaries: −0.4% instructions. The glossary
+  still costs up to 3.5 times the rest of a template (Oriel Resume),
+  because skipping an element still reads its markup; go-fast-core's
+  scanner will skip without reading it (v0.2.0), and the glossary then
+  costs about what its building blocks' first lines do.
 
 ### Changed
 
