@@ -143,6 +143,13 @@ with warnings that say what could not.
   a list or combo box gives the entries of its range on the same sheet
   as a `choices` note; their labels are the text of their stand-in
   shapes, as before.
+- **Word headers and footers stand around the body**: the headers
+  (`header` blocks) before it and the footers (`footer` blocks) after
+  it, in the order the document names them, each part once; one whose
+  text is that of one already given and shown is not given again (each
+  section may have parts of its own that say the same), as go-fast-msbin
+  and go-fast-odf give them. One the document's settings switch off is
+  given with the reason `hidden`.
 - **WordArt is text** (`v:textpath string`; a watermark is one): the
   shape's text, a paragraph a line after the paragraph it is anchored
   in, a line of the header in a header, as go-fast-msbin and go-fast-rtf

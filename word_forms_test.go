@@ -121,3 +121,21 @@ func TestWordWordArt(t *testing.T) {
 		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 }
+
+// A header or footer whose text is that of one already given and shown
+// is not given again, as go-fast-msbin and go-fast-odf give them: two
+// sections with parts of their own that say the same give it once.
+// Headers come before the body and footers after it.
+func TestWordHeadersOnce(t *testing.T) {
+	pkg := ooxmltest.Docx(para(run(text("Body."))))
+	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr", para(run(text("Société Générale"))))
+	pkg.WordPart("header2.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr", para(run(text("Société Générale"))))
+	pkg.WordPart("header3.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr", para(run(text("Annexe"))))
+	pkg.WordPart("footer1.xml", ooxmltest.CTFooter, ooxmltest.RelFooter, "ftr", para(run(text("Page"))))
+	pkg.WordPart("footer2.xml", ooxmltest.CTFooter, ooxmltest.RelFooter, "ftr", para(run(text("Page"))))
+	got := formBlocks(word(t, pkg, nil))
+	want := []string{`header "Société Générale"`, `header "Annexe"`, `paragraph "Body."`, `footer "Page"`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}

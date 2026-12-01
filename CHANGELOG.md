@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word headers and footers with the same text are given once** (O9),
+  as go-fast-msbin and go-fast-odf give them: a header or footer whose
+  text is that of one already given and shown is left out (each section
+  of a document may have parts of its own that say the same). The
+  README now says where they stand: headers before the body, footers
+  after it.
+  - **In the corpus:** 125 of 8,682 files change: 144 header and 68
+    footer blocks fewer, with the 65 pictures and 52 notes they held.
+
 - **Word: the text of WordArt is read** (O2; `v:textpath string`, a
   watermark is one): a paragraph a line after the paragraph the shape is
   anchored in, a line of the header in a header, as go-fast-msbin and

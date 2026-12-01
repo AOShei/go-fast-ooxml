@@ -232,10 +232,38 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 		}
 	}
 	off := func(name string) bool { return named[name] && !shown[name] }
-	// Running headers go first and footers last, each distinct one once.
+	// Running headers go first and footers last, each distinct one once:
+	// a part read once, and a header or footer whose text is that of one
+	// given and shown not again, as go-fast-msbin and go-fast-odf give
+	// them (each section of a document may have parts of its own that say
+	// the same).
+	given := map[string]bool{} // the texts given, by kind, and whether shown
+	once := func(blocks []gofastcore.Block, kind gofastcore.Kind) []gofastcore.Block {
+		var key strings.Builder
+		key.WriteString(kind.String())
+		hidden := len(blocks) > 0
+		for i := range blocks {
+			key.WriteByte(0)
+			key.WriteString(blocks[i].Text)
+			hidden = hidden && blocks[i].Display&gofastcore.DisplayHidden != 0
+		}
+		k := key.String()
+		switch {
+		case len(blocks) == 0:
+		case given[k+"\x00shown"]:
+			return nil // the same text, shown already
+		case hidden && given[k+"\x00hidden"]:
+			return nil
+		case hidden:
+			given[k+"\x00hidden"] = true
+		default:
+			given[k+"\x00shown"] = true
+		}
+		return blocks
+	}
 	for _, f := range r.furniture {
 		if f.header {
-			r.part.Blocks = append(r.part.Blocks, r.readFurniture(f.name, gofastcore.KindHeader, off(f.name))...)
+			r.part.Blocks = append(r.part.Blocks, once(r.readFurniture(f.name, gofastcore.KindHeader, off(f.name)), gofastcore.KindHeader)...)
 		}
 	}
 	if len(r.part.Blocks) == 0 {
@@ -245,7 +273,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	}
 	for _, f := range r.furniture {
 		if !f.header {
-			r.part.Blocks = append(r.part.Blocks, r.readFurniture(f.name, gofastcore.KindFooter, off(f.name))...)
+			r.part.Blocks = append(r.part.Blocks, once(r.readFurniture(f.name, gofastcore.KindFooter, off(f.name)), gofastcore.KindFooter)...)
 		}
 	}
 	// The workbooks the charts embed are files the document embeds.
