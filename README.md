@@ -134,7 +134,15 @@ with warnings that say what could not.
   block it stands in, one to a line, with its name in `field` (the
   control's title, else its tag; the form field's `w:name`); the note of
   a legacy form field's code carries its name in `field` too. What is
-  chosen, or typed, is the text the document shows.
+  chosen, or typed, is the text the document shows. A ticked check box
+  gives a block `checked` after its paragraph, as go-fast-odf gives a form
+  control's state, with its name in `field` and `control` `checkbox`: a
+  legacy `FORMCHECKBOX` field (`w:ffData/w:checkBox`) and a check box
+  content control (`w14:checkbox`). Excel's form controls do the same at
+  their cell (`checked`, `mixed`; `control` `checkbox` or `radio`), and
+  a list or combo box gives the entries of its range on the same sheet
+  as a `choices` note; their labels are the text of their stand-in
+  shapes, as before.
 - **Word paragraph styles say what a paragraph is** by go-fast-core's
   table of style names (`KindOfStyle`), the same for .docx, .doc, .rtf
   and OpenDocument: Title and Subtitle are headings of level 1 and 2

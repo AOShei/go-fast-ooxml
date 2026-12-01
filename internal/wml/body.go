@@ -99,6 +99,23 @@ type field struct {
 type formData struct {
 	name    string
 	choices []string
+	// checkBox says it is a check box, and checked that it is ticked.
+	checkBox, checked bool
+}
+
+// control returns the block of a check box, as go-fast-odf gives a form
+// control's: "checked" when it is ticked, with its name in
+// Attrs["field"] and Attrs["control"] "checkbox"; ok is false for one
+// that is not, which says nothing more than its paragraph does.
+func (f *formData) control() (b gofastcore.Block, ok bool) {
+	if !f.checkBox || !f.checked {
+		return b, false
+	}
+	b = gofastcore.Block{Kind: gofastcore.KindParagraph, Text: "checked", Attrs: map[string]string{"control": "checkbox"}}
+	if f.name != "" {
+		b.Attrs[gofastcore.AttrField] = f.name
+	}
+	return b, true
 }
 
 // note returns the choices note of a drop-down list or combo box, as
@@ -220,8 +237,11 @@ func (p *parser) fieldChar() {
 				p.after[at].Attrs[gofastcore.AttrField] = f.form.name
 			}
 		}
-		// A drop-down list's entries follow.
+		// A drop-down list's entries follow, or a check box's state.
 		if b, ok := f.form.note(); ok {
+			p.after = append(p.after, b)
+		}
+		if b, ok := f.form.control(); ok {
 			p.after = append(p.after, b)
 		}
 	}
@@ -2254,6 +2274,18 @@ func (p *parser) formFieldData(f *formData) {
 			if v, ok := s.Attr(ns.Word, "val"); ok {
 				p.choice(f, v)
 			}
+		case "checkBox":
+			f.checkBox = true
+		case "default":
+			// A check box's state where it says none of its own.
+			if f.checkBox {
+				v, _ := s.Attr(ns.Word, "val")
+				f.checked = f.checked || isOn(v)
+			}
+		case "checked":
+			// Ticked, unless its value says not.
+			v, ok := s.Attr(ns.Word, "val")
+			f.checked = !ok || isOn(v)
 		}
 	}
 }
@@ -2268,7 +2300,21 @@ func (p *parser) sdtProps() {
 	var tag string
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-		if s.Kind() != xmlscan.Start || s.Space() != ns.Word {
+		if s.Kind() != xmlscan.Start {
+			continue
+		}
+		if s.Space() == ns.Word14 {
+			// A check box content control (w14:checkbox): its state.
+			switch string(s.Local()) {
+			case "checkbox":
+				f.checkBox = true
+			case "checked":
+				v, _ := s.Attr(ns.Word14, "val")
+				f.checked = isOn(v)
+			}
+			continue
+		}
+		if s.Space() != ns.Word {
 			continue
 		}
 		switch string(s.Local()) {
@@ -2294,6 +2340,9 @@ func (p *parser) sdtProps() {
 		f.name = tag
 	}
 	if b, ok := f.note(); ok {
+		p.after = append(p.after, b)
+	}
+	if b, ok := f.control(); ok {
 		p.after = append(p.after, b)
 	}
 }

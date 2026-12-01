@@ -73,6 +73,21 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Check boxes and list boxes give their state and entries** (O8), as
+  go-fast-odf gives a form control's: a ticked check box is a block
+  `checked` (`mixed` for an Excel check box in the third state), with
+  its name in `field` and `control` `checkbox` (or `radio`): in Word, a
+  legacy `FORMCHECKBOX` field (`w:checked`, `w:default`) and a check box
+  content control (`w14:checkbox`), after their paragraph; in Excel, a
+  form control (`ctrlProps`, `checked="Checked"`), at its cell. An Excel
+  list or combo box gives the entries of its range (`fmlaRange`) on the
+  same sheet as a `choices` note there. A box that is not ticked gives
+  nothing more than its label. Controls past 4,096 on a sheet are
+  counted in `limit.exceeded`.
+  - **In the corpus:** 28 of 8,682 files change: 176 ticked boxes (50
+    in Word, 126 check boxes and 2 option buttons in Excel), 4 Excel
+    lists.
+
 - **Word drop-down lists and form fields give their entries and names**
   (O1), as go-fast-rtf and go-fast-odf give theirs: a content control's
   `w:dropDownList` or `w:comboBox` and a legacy `FORMDROPDOWN` field's

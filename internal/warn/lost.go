@@ -56,6 +56,7 @@ const (
 	CapMerges
 	CapMergesBelow
 	CapChoices
+	CapControls
 	CapTableParts
 	CapFormula
 	CapNames
@@ -140,6 +141,7 @@ var caps = [numCaps]capInfo{
 	CapDrawingParts:        {"drawing parts of a sheet past " + itoa(MaxDrawingParts) + " were not read (their charts, pictures and text boxes)", "part", "parts"},
 	CapDrawings:            {"drawing parts of a chart sheet past " + itoa(MaxDrawings) + " charts, pictures and text boxes were not read", "part", "parts"},
 	CapMerges:              {"merged ranges of a sheet past " + itoa(MaxMerges) + " were not read; their cells are given unmerged", "range", "ranges"},
+	CapControls:            {"form controls of a sheet past " + itoa(MaxControls) + " were not read", "control", "controls"},
 	CapChoices:             {"drop-down list entries past " + itoa(MaxChoices) + " in one list were not read", "entry", "entries"},
 	CapMergesBelow:         {"merged ranges of a SpreadsheetML 2003 sheet that reach below their rows past " + itoa(MaxMergesBelow) + " open at once were not followed; a cell with no index under one is placed as if it were not there", "range", "ranges"},
 	CapTableParts:          {"declared tables of a sheet past " + itoa(MaxTables) + " were not read; their cells are given as cells of the sheet", "table", "tables"},
@@ -216,6 +218,7 @@ const (
 	MaxMerges              = 1 << 18
 	MaxMergesBelow         = 1 << 12
 	MaxChoices             = 1 << 10
+	MaxControls            = 1 << 12
 	MaxTables              = 1 << 12
 	MaxFormula             = 32 << 10
 	MaxNames               = 1 << 14

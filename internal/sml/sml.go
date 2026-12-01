@@ -528,6 +528,7 @@ func (sh *sheet) content() (sawImage bool) {
 		blocks, saw = sh.drawing(target, blocks)
 		sawImage = sawImage || saw
 	}
+	blocks = append(blocks, sh.controlBlocks()...)
 	sh.part.Blocks = sh.arrange(blocks)
 	// The tables hold the text now; the list of cells is not needed while
 	// the other sheets are read.

@@ -65,3 +65,41 @@ func TestWordDropDowns(t *testing.T) {
 		t.Errorf("warnings %+v", doc.Warnings)
 	}
 }
+
+// A ticked check box gives a block "checked" after its paragraph, with
+// its name in Attrs["field"] and Attrs["control"] "checkbox", as
+// go-fast-odf gives a form control's state: a legacy FORMCHECKBOX field
+// (w:ffData/w:checkBox, w:checked or w:default) and a check box content
+// control (w14:checkbox). One that is not ticked gives nothing more than
+// its paragraph.
+func TestWordCheckBoxes(t *testing.T) {
+	legacy := func(name, state string) string {
+		return run(`<w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="`+name+`"/><w:enabled/><w:checkBox><w:sizeAuto/>`+state+`</w:checkBox></w:ffData></w:fldChar>`) +
+			run(`<w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText>`) + run(`<w:fldChar w:fldCharType="separate"/>`) + run(`<w:fldChar w:fldCharType="end"/>`)
+	}
+	box := func(alias, checked, glyph string) string {
+		return `<w:sdt><w:sdtPr><w:alias w:val="` + alias + `"/><w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w14:checked w14:val="` + checked + `"/></w14:checkbox></w:sdtPr>` +
+			`<w:sdtContent>` + run(text(glyph)) + `</w:sdtContent></w:sdt>`
+	}
+	body := para(legacy("Agree", `<w:default w:val="0"/><w:checked/>`)+run(text(" I agree"))) +
+		para(legacy("News", `<w:default w:val="0"/>`)+run(text(" Send news"))) +
+		para(legacy("Old", `<w:default w:val="1"/>`)+run(text(" Default ticked"))) +
+		para(box("Paid", "1", "☒")+run(text(" Paid"))) +
+		para(box("Sent", "0", "☐")+run(text(" Sent")))
+	want := []string{
+		`paragraph "I agree"`,
+		`note "FORMCHECKBOX" type=field field=Agree`,
+		`paragraph "checked" field=Agree control=checkbox`,
+		`paragraph "Send news"`,
+		`note "FORMCHECKBOX" type=field field=News`,
+		`paragraph "Default ticked"`,
+		`note "FORMCHECKBOX" type=field field=Old`,
+		`paragraph "checked" field=Old control=checkbox`,
+		`paragraph "☒ Paid"`,
+		`paragraph "checked" field=Paid control=checkbox`,
+		`paragraph "☐ Sent"`,
+	}
+	if got := formBlocks(word(t, ooxmltest.Docx(body), nil)); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}

@@ -72,6 +72,10 @@ type sheet struct {
 	lists      []choiceList
 	listRanges int // the ranges of all of them
 	drawings   []string
+	controls   []control // the form controls the sheet names
+	// controlSeen holds the shape ids of the controls read: a control
+	// given in two forms is read once.
+	controlSeen map[string]bool
 
 	text   arena
 	shapes dml.Text // reads the text of the shapes on the sheet
@@ -156,6 +160,12 @@ func (sh *sheet) read() {
 	s := &sh.s
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start || s.Depth() != 2 {
+			continue
+		}
+		if s.Is(ns.MC, "AlternateContent") && sh.pass == passWhole {
+			// Excel 2010 writes the form controls in a form for programs
+			// that know them (mc:Choice Requires="x14").
+			sh.alternateControls(s)
 			continue
 		}
 		if s.Space() != ns.Sheet {
@@ -256,6 +266,12 @@ func (sh *sheet) read() {
 		case "drawing":
 			sh.addDrawing(sh.target(ns.RelDrawing))
 			s.Skip()
+		case "controls":
+			if sh.pass == passWhole {
+				sh.readControls(s)
+			} else {
+				s.Skip()
+			}
 		case "oleObjects":
 			sh.objects()
 		case "picture":
