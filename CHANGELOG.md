@@ -73,6 +73,19 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **go-fast-core v0.2.2 is required.** Its `xmlscan` now matches an end
+  tag to its start tag byte for byte, and takes a prefix that is not
+  declared (an element's, or an attribute's that is read) as an error,
+  as Namespaces in XML requires; its `oleobject` gives a storage whose
+  only stream that could hold the file is empty as the storage itself
+  (`application/x-ole-storage`). Over the test corpus, the Visio set of
+  the shared corpus and the fixtures (7,741 files, the held-out ones run
+  and counted only), as JSON with spans, one file's output changes: a
+  fuzzer's damaged .xlsx of LibreOffice's tests (`forcepoint107.xlsx`),
+  whose sheet is cut off already, names the undeclared prefix in its
+  `part.failed` message instead of a later end tag that does not match.
+  A test of OMML that used an undeclared prefix for "an element of no
+  vocabulary" now declares it.
 - **Word lists are counted by go-fast-core's `numbering`**. This is the
   engine go-fast-msbin and go-fast-rtf also use, built from this
   library's `internal/wml/numbering.go`, so a document numbers its
