@@ -1026,7 +1026,10 @@ source is in the workbook (they repeat its cells), and the formulas of a
 pivot table's calculated items; in Word, the building blocks of its
 glossary document (AutoText, cover pages, the text a content control
 shows while it is empty), those with text counted in
-`input.unread_content` ("3 building block of the glossary document"); in
+`input.unread_content`: the placeholders of content controls (whose
+gallery is `placeholder`; the body has their text while a control shows
+it) as "2 placeholder of a content control", the others as "3 building
+block of the glossary document"; in
 PowerPoint, the tags that add-ins store on slides and shapes, counted
 there too; attribute values of custom XML data.
 

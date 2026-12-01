@@ -111,9 +111,14 @@ type reader struct {
 }
 
 // unreadGlossary is a building block of the glossary document (AutoText,
-// a cover page, the text a content control shows while it is empty),
-// as it is named in input.unread_content.
+// a cover page), as it is named in input.unread_content.
 const unreadGlossary = "building block of the glossary document"
+
+// unreadPlaceholder is a building block of the glossary document that is
+// the placeholder of a content control (its gallery is placeholder): the
+// text the control shows while it is empty, which is in the body while
+// the control shows it.
+const unreadPlaceholder = "placeholder of a content control"
 
 // Extract reads the Word document whose main part is named main into doc:
 // it appends one body part, and puts the warnings about the document and
@@ -278,27 +283,47 @@ func (r *reader) count(kind string, n int) {
 
 // glossary counts the building blocks of the glossary document
 // (w:glossaryDocument) that hold text: those with a w:t that is not all
-// spaces.
+// spaces. The placeholders of content controls, whose gallery
+// (w:docPartPr/w:category/w:gallery) is placeholder, are counted apart
+// from the others.
 func (r *reader) glossary(s *xmlscan.Scanner) {
 	var buf []byte
-	n := 0
+	blocks, placeholders := 0, 0
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start || !s.Is(ns.Word, "docPart") {
 			continue
 		}
-		own := false
+		own, placeholder := false, false
 		depth := s.Depth()
+		props := 0 // the depth of the docPart's w:docPartPr, while it is open
 		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if !own && s.Kind() == xmlscan.Start && s.Is(ns.Word, "t") {
+			if s.Kind() != xmlscan.Start {
+				if props > 0 && s.Depth() < props {
+					props = 0
+				}
+				continue
+			}
+			switch {
+			case s.Depth() == depth+1 && s.Is(ns.Word, "docPartPr"):
+				props = s.Depth()
+			case props > 0 && s.Depth() == props+2 && s.Is(ns.Word, "gallery"):
+				v, _ := s.Attr(ns.Word, "val")
+				placeholder = placeholder || string(v) == "placeholder"
+			case !own && s.Is(ns.Word, "t"):
 				buf = s.AppendText(buf[:0])
 				own = len(bytes.TrimSpace(buf)) > 0
 			}
 		}
-		if own {
-			n++
+		switch {
+		case !own:
+		case placeholder:
+			placeholders++
+		default:
+			blocks++
 		}
 	}
-	r.count(unreadGlossary, n)
+	r.count(unreadGlossary, blocks)
+	r.count(unreadPlaceholder, placeholders)
 }
 
 // load reads a supporting part. Damage to it is reported and what was read

@@ -147,7 +147,8 @@ func TestUnreadChartContent(t *testing.T) {
 
 // The building blocks of a Word document's glossary (AutoText, the text
 // a content control shows while it is empty) are not read, and those
-// with text are counted.
+// with text are counted: the placeholders of content controls apart from
+// the others.
 func TestUnreadWordGlossary(t *testing.T) {
 	block := func(name, gallery, body string) string {
 		return `<w:docPart><w:docPartPr><w:name w:val="` + name + `"/><w:category><w:name w:val="General"/><w:gallery w:val="` + gallery + `"/></w:category></w:docPartPr>` +
@@ -155,16 +156,22 @@ func TestUnreadWordGlossary(t *testing.T) {
 	}
 	glossary := `<w:glossaryDocument xmlns:w="` + ooxmltest.NSWord + `"><w:docParts>` +
 		block("Signature", "autoTxt", para(run(text("Kind regards, the team")))) +
+		block("CoverPage", "coverPg", para(run(text("Annual report")))) +
 		block("DefaultPlaceholder", "placeholder", para(run(text("Click or tap here to enter text.")))) +
+		block("DatePlaceholder", "placeholder", para(run(text("Click to enter a date.")))) +
+		block("EmptyPlaceholder", "placeholder", para(run(text("  ")))) +
 		block("Empty", "autoTxt", `<w:p/>`) +
 		block("Spaces", "autoTxt", para(run(text("   ")))) +
+		// A content control in a building block's body names a gallery of
+		// its own (w:docPartGallery): the block is no placeholder.
+		block("Field", "autoTxt", `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="placeholder"/></w:docPartObj></w:sdtPr><w:sdtContent>`+para(run(text("Insert a name")))+`</w:sdtContent></w:sdt>`) +
 		`</w:docParts></w:glossaryDocument>`
 	pkg := ooxmltest.Docx(para(run(text("The body."))))
 	pkg.Rel("word/document.xml", relGlossary, "glossary/document.xml")
 	pkg.Add("word/glossary/document.xml", ctGlossary, glossary)
 	doc := word(t, pkg, nil)
 	expectBlocks(t, doc, `paragraph "The body."`)
-	expectUnread(t, doc, "2 building block of the glossary document")
+	expectUnread(t, doc, "2 placeholder of a content control, 3 building block of the glossary document")
 
 	// A document without a glossary has no such warning.
 	expectUnread(t, word(t, ooxmltest.Docx(para(run(text("The body.")))), nil))

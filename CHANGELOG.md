@@ -16,9 +16,12 @@ minor version may change the API.
     text of their own (`c:dLbl` with `c:tx/c:rich`), "chart data label
     with its own text"; each only if its text is more than spaces.
   - **Word:** the building blocks of the glossary document that hold
-    text (AutoText, cover pages, the text a content control shows while
-    it is empty), "building block of the glossary document". A Word
-    document now has this warning, as the other formats had.
+    text. The placeholders of content controls (gallery `placeholder`:
+    the text a control shows while it is empty, which the body has while
+    the control shows it) are "placeholder of a content control"; the
+    others (AutoText, cover pages, headers and footers) are "building
+    block of the glossary document". A Word document now has this
+    warning, as the other formats had.
   - **PowerPoint:** the lists of programmable tags that add-ins and
     macros store (`p:tagLst`, a part each), "programmable tag list",
     every one the file holds, once, whichever slides are read.
@@ -27,9 +30,10 @@ minor version may change the API.
     named in `input.stream_damaged`; three fuzzed or damaged Word files
     of the corpus now say so of their glossary.
   - **In the corpus:** 247 of 6,742 files gain the warning. By kind:
-    glossary building blocks in 187 files (8,710 blocks, 8,549 of them
-    the text of content controls), tag lists in 30 (132), data labels
-    in 24 (107), text boxes on charts in 10 (29).
+    glossary building blocks in 187 files (8,710 blocks: 8,577
+    placeholders of content controls in 184 files, 133 others in 18),
+    tag lists in 30 (132), data labels in 24 (107), text boxes on charts
+    in 10 (29).
 
 ## [0.7.6] - 2026-11-30
 
