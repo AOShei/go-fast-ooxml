@@ -317,7 +317,7 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 		p.note(name, errors.New("damaged"))
 	}
 	l.cmap, l.show, l.phs = colors, pg.showMaster, pg.phs
-	l.external = pg.places.Total(pg.rels) + pg.external
+	l.external, l.programs = pg.places.Total(pg.rels)+pg.external, pg.programs
 	// Its own text, from the top down.
 	l.static = append([]gofastcore.Block(nil), pg.blocks...)
 	sort.SliceStable(l.static, func(i, j int) bool {
@@ -797,6 +797,7 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
+		p.paperPrograms[which] = pg.programs
 		if which == 0 {
 			p.notesUnread = pg.unread
 		}

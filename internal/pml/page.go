@@ -193,9 +193,10 @@ type layout struct {
 	repeats     []bool            // of a layout: which of static the master has too
 	styles      [3]*dml.ListStyle // a master's text styles
 	lost        *warn.Lost        // what the fixed bounds left out of it, said on every slide that shows it
-	// external counts its places that refer outside the file, once
-	// however many slides show it.
-	external int
+	// external counts its places that refer outside the file, and
+	// programs its actions that start a program, open a file or run a
+	// macro, once however many slides show it.
+	external, programs int
 }
 
 // sheet returns the layout or master in the named part, reading it the

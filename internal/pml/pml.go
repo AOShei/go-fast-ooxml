@@ -77,6 +77,9 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
+	// paperPrograms counts their actions that start a program, open a
+	// file or run a macro.
+	paperPrograms [2]int
 	// paperNumbered says the notes master's text has a slide-number
 	// field, which shows each slide's number (notesNumber).
 	paperNumbered bool
@@ -385,9 +388,11 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	// handout masters if they were.
 	for _, l := range d.p.sheets {
 		external += l.external
+		programs += l.programs
 	}
 	d.p.mu.Unlock()
 	external += d.p.paperExternal[0] + d.p.paperExternal[1]
+	programs += d.p.paperPrograms[0] + d.p.paperPrograms[1]
 	for kind, n := range d.p.notesUnread {
 		unread[kind] += n
 	}

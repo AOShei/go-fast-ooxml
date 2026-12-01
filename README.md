@@ -862,7 +862,8 @@ link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
 action and relationship are one link however many runs it is written
 in, and a shape's actions (on a click, on the mouse passing over it)
-are one.
+are one. An action on a layout, a master, the notes master or the
+handout master counts once for it, however many slides show it.
 
 ## Visio drawings
 

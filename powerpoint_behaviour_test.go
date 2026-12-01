@@ -1175,6 +1175,24 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 	}
 }
 
+// An action on a layout or a master counts once for it, however many
+// slides show it, as go-fast-msbin counts a .ppt file's masters'.
+func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
+	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Next"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr>` + ooxmltest.TextBody(dpara("", plain("Next"))) + `</p:sp>`
+	link := box(41, 10, 500, 300, 30, "", dpara("", drun("", `<a:hlinkClick r:id="" action="ppaction://macro?name=Home"/>`, "Home")))
+	slide := ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))}
+	pkg := deck(slide, slide, slide)
+	pkg.Layout("", testLayout()+button, "")
+	pkg.Master("", testMaster()+link, "", testTxStyles)
+	for _, workers := range []int{1, 4} {
+		msgs, _ := warningsOf(powerpoint(t, pkg, &gofastcore.Options{Workers: workers}), gofastcore.WarnInputActiveContent)
+		if want := "2 actions that start a program, open a file or run a macro; none was run"; len(msgs) != 1 || msgs[0] != want {
+			t.Errorf("%d workers: input.active_content %q, want %q", workers, msgs, want)
+		}
+	}
+}
+
 // A link to another presentation (ppaction://hlinkpres) opens a file, at
 // one of its slides: it is active content, as an action that opens a
 // file is, with the same message; on text its address is still given as

@@ -43,6 +43,14 @@ Built on the round-5 changes (PR #113) and on one table per region (PR
     274 files with it, the rest name single pieces of one kind, which
     read as before) and 2 in `input.active_content`.
 
+- **PowerPoint: an action on a layout or a master counts**, once for it
+  however many slides show it, in `input.active_content`: an action
+  that starts a program, opens a file or runs a macro on a layout, a
+  slide master, the notes master or the handout master, as go-fast-msbin
+  counts a `.ppt` file's masters'. Before, only slides and notes pages
+  were counted.
+  - **In the corpus:** no file changes.
+
 - **The reading order of shapes is go-fast-core's package `order`**,
   moved there from this library's `internal/order` so that go-fast-msbin
   sorts the shapes of a `.ppt` file the same way: slides, notes pages
