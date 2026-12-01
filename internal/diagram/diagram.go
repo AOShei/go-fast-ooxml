@@ -25,6 +25,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -56,6 +57,12 @@ type Diagram struct {
 	Removed int // control characters taken out
 	// Lost counts what the reader's fixed bounds left out.
 	Lost warn.Lost
+	// External counts the places of the diagram that refer outside the
+	// document, for input.external_reference: each relationship of its
+	// data model's part that counts (outside.Counts), once. The drawing
+	// shows the same pictures again, and its relationships are not
+	// counted.
+	External int
 }
 
 type point struct {
@@ -88,6 +95,9 @@ func Read(pkg *opc.Package, data string, rels map[string]opc.Rel, pal *dml.Palet
 	c, err := pkg.Scan(data, &s, scanOptions)
 	if err != nil {
 		return nil, err
+	}
+	if own, err := pkg.Rels(data); err == nil {
+		d.External = outside.Rels(own)
 	}
 	points, cxns, drawingID := d.model(&s)
 	c.Close()

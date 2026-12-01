@@ -201,7 +201,14 @@ with warnings that say what could not.
   `v:imagedata`, an OLE object, a sound or video clip, a Visio shape's
   foreign data), the two forms of alternate content (`mc:AlternateContent`)
   are one, and a relationship that nothing read names is one place. A
-  Word field that brings in a file is a place, one
+  part is counted where it is read: in Word the body, headers, footers,
+  footnotes, endnotes, comments and settings; in PowerPoint the
+  presentation, the slides and their notes pages, and the layouts,
+  masters, notes master and handout master once each, however many
+  slides show them; in Excel the workbook, each sheet and its drawings;
+  in Visio the pages, and the background pages and masters once each;
+  in all four, the charts and SmartArt diagrams (a chart linked to a
+  workbook outside). A Word field that brings in a file is a place, one
   with the picture or object of its result (see What a file stores and
   shows nowhere).
 - **A warning that could repeat is said once.** Parts that could not be

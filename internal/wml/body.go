@@ -284,10 +284,8 @@ func fieldWord(code []byte) string {
 // branch, which holds the same picture or object in another form, is
 // not read. The fields whose results are being read have it in their
 // result, and are not counted again (countField).
-//
-// Only the places of the main part are counted.
 func (p *parser) place(obj bool, ids ...[]byte) {
-	if !p.body || !p.places.Use(p.rels, ids...) {
+	if !p.places.Use(p.rels, ids...) {
 		return
 	}
 	p.produced++

@@ -186,6 +186,9 @@ type layout struct {
 	repeats     []bool            // of a layout: which of static the master has too
 	styles      [3]*dml.ListStyle // a master's text styles
 	lost        *warn.Lost        // what the fixed bounds left out of it, said on every slide that shows it
+	// external counts its places that refer outside the file, once
+	// however many slides show it.
+	external int
 }
 
 // sheet returns the layout or master in the named part, reading it the
@@ -321,8 +324,8 @@ type page struct {
 	unread   map[string]int
 	charts   []opc.Rel // what the charts read embed: their workbooks
 	damaged  []string
-	external int
-	places   outside.Places // places of the part's content that refer outside the document
+	external int            // places of the charts and diagrams read that refer outside the document
+	places   outside.Places // places of the part's own content that do
 	programs int
 	exceeded bool      // the decompression budget ran out
 	cut      string    // why the part was cut short, if it was

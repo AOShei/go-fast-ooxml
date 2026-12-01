@@ -62,6 +62,7 @@ type sheet struct {
 	merges     []rect
 	tables     []string  // parts of the tables the sheet declares
 	charts     []opc.Rel // what the charts read embed: their workbooks
+	external   int       // places of the sheet and what is drawn on it that refer outside the file
 	chartSheet bool      // a sheet that is one chart
 	lists      []choiceList
 	listRanges int // the ranges of all of them

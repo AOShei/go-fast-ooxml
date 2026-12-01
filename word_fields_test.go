@@ -167,8 +167,7 @@ func TestWordFieldsCountedOnce(t *testing.T) {
 		}
 	}
 
-	// In a header, whose relationships are not counted, the field is the
-	// one count of its picture.
+	// In a header the field and its picture are one place too.
 	pkg := ooxmltest.Docx(para(run(text("Body."))))
 	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr",
 		para(complexField(vml("rId1"), `INCLUDEPICTURE "C:\\pictures\\logo.png" \d`)))

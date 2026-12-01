@@ -424,6 +424,7 @@ func (r *reader) readNotes(name, element string) map[int]note {
 			notes[id] = n
 		}
 	})
+	r.external += p.places.Total(byID)
 	return notes
 }
 
@@ -484,6 +485,7 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 			add(b)
 		}
 	})
+	r.external += p.places.Total(byID)
 	if off {
 		for i := range out {
 			out[i].SetDisplayWhole(gofastcore.DisplayHidden)

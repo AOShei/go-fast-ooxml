@@ -18,6 +18,7 @@ func (sh *sheet) chart(name string, out []placed, row, col int32, frame string, 
 		return out, false
 	}
 	sh.removed += c.Removed
+	sh.external += c.External
 	sh.noteErr(c.Shapes, c.ShapesErr)
 	for kind, n := range c.Unread {
 		sh.unread[kind] += n
@@ -47,6 +48,7 @@ func (sh *sheet) diagram(name string, rels map[string]opc.Rel, pal *dml.Palette,
 		return out, false
 	}
 	sh.removed += d.Removed
+	sh.external += d.External
 	sh.lost.Merge(&d.Lost)
 	blocks, _, cut := d.Blocks(sh.room)
 	for _, b := range blocks {

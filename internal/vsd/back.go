@@ -23,6 +23,7 @@ type backEntry struct {
 	damaged  []string
 	unread   map[string]int
 	sawImage bool
+	external int // its places that refer outside the file, counted once
 }
 
 // back returns what the background page with the given index puts on the
@@ -69,7 +70,7 @@ func (d *drawing) back(index int) *backEntry {
 			e.bytes += len(b.Text)
 		}
 		e.lost.Merge(&bp.lost)
-		e.damaged, e.unread, e.sawImage = bp.damaged, bp.unread, bp.sawImage
+		e.damaged, e.unread, e.sawImage, e.external = bp.damaged, bp.unread, bp.sawImage, bp.external
 	})
 	return e
 }

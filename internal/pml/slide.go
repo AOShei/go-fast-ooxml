@@ -13,6 +13,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
@@ -102,7 +103,7 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 		}
 		// The places of the slide that refer outside the file, before
 		// the notes are read in their stead.
-		res.External = pg.places.Total(pg.rels)
+		res.External = pg.places.Total(pg.rels) + pg.external
 		blocks := pg.arrange()
 		pg.anchors = false
 		own := len(blocks) // the slide's own blocks, after which come the layout's, the notes and the comments
@@ -166,6 +167,11 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 
 		// The speaker's notes, then the comments.
 		if notes != "" && p.pkg.Has(notes) && !pg.exceeded {
+			// The notes page's relationships are not used to read it:
+			// those that count are counted, each once.
+			n, err := outside.Part(p.pkg, notes, &pg.s)
+			pg.fail(opc.RelsName(notes), err, false)
+			res.External += n
 			pg.role, pg.name = roleNotes, notes
 			pg.parent, pg.master, pg.styles = nil, nil, nil
 			pg.number = ""
@@ -295,6 +301,7 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 		p.note(name, errors.New("damaged"))
 	}
 	l.cmap, l.show, l.phs = colors, pg.showMaster, pg.phs
+	l.external = pg.places.Total(pg.rels) + pg.external
 	// Its own text, from the top down.
 	l.static = append([]gofastcore.Block(nil), pg.blocks...)
 	sort.SliceStable(l.static, func(i, j int) bool {
@@ -690,6 +697,7 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			bytes += blockBytes(&blocks[i])
 		}
 		p.paper[which], p.paperFrom[which], p.paperBytes[which] = blocks, from, bytes
+		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
 	})
 	return p.paper[which], p.paperFrom[which], p.paperBytes[which]
 }

@@ -26,6 +26,7 @@ func (p *parser) chart(name string, nameOver int64) {
 		return
 	}
 	p.r.removed += c.Removed
+	p.r.external += c.External
 	p.r.noteErr(c.Shapes, c.ShapesErr)
 	for kind, n := range c.Unread {
 		p.r.count(kind, n)
@@ -60,6 +61,7 @@ func (p *parser) diagram() {
 		return
 	}
 	p.r.removed += d.Removed
+	p.r.external += d.External
 	p.r.lost.Merge(&d.Lost)
 	blocks, _, cut := d.Blocks(p.r.text)
 	if len(blocks) > 0 {
