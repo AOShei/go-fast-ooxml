@@ -124,6 +124,44 @@ func TestWordChart(t *testing.T) {
 	}
 }
 
+// A series with very many sets of values (c:val) is read in time in
+// proportion to them, and only the first sets are kept: the rest are
+// counted in limit.exceeded. Each set used to be put before the others,
+// so that 40,000 of them took seconds.
+func TestChartManyValueSets(t *testing.T) {
+	const n = 40_000
+	one := barChart("", []string{"Q1"}, []string{"North", "10"})
+	many := strings.Replace(one, `</c:val></c:ser>`, `</c:val>`+strings.Repeat(`<c:val/>`, n)+`</c:ser>`, 1)
+	drawing := `<w:drawing><wp:inline><wp:extent cx="5486400" cy="3200400"/><wp:docPr id="1" name="Chart 7"/>` +
+		`<a:graphic><a:graphicData uri="` + chartURI + `"><c:chart` + chartNS + ` r:id="rId1"/></a:graphicData></a:graphic></wp:inline></w:drawing>`
+	pkg := ooxmltest.Docx(para(run(drawing)))
+	pkg.Rel("word/document.xml", relChart, "charts/chart1.xml")
+	pkg.Add("word/charts/chart1.xml", ctChart, many)
+	start := time.Now()
+	doc := word(t, pkg, nil)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("%d sets of values took %v", n, d)
+	}
+	var found bool
+	for _, w := range append(append([]gofastcore.Warning(nil), doc.Warnings...), doc.Parts[0].Warnings...) {
+		if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, "sets of values of a chart series") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no limit.exceeded for the sets of values: %+v %+v", doc.Warnings, doc.Parts[0].Warnings)
+	}
+	var table *gofastcore.Table
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Table != nil {
+			table = b.Table
+		}
+	}
+	if table == nil || len(table.Rows) == 0 || len(table.Rows[0]) > 9 {
+		t.Fatalf("table: %+v", table)
+	}
+}
+
 // oracleSeries is a series of a chart as an oracle reads it.
 type oracleSeries struct {
 	Name   string     `json:"name"`

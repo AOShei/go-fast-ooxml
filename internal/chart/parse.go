@@ -2,6 +2,7 @@ package chart
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 
 	"github.com/AOShei/go-fast-core/clean"
@@ -262,7 +263,19 @@ func (r *reader) axis() axis {
 func (r *reader) series(hidden bool) series {
 	s := &r.s
 	out := series{hidden: hidden}
-	hasValues := false
+	// The values (c:val, c:yVal) and the sizes of a bubble chart's
+	// bubbles, kept apart and joined once at the end: the values come
+	// first, the last read first, whatever the order in the file. At
+	// most maxValues sets are read; the rest are counted.
+	var vals, sizes []dim
+	more := func() bool {
+		if len(vals)+len(sizes) < maxValues {
+			return true
+		}
+		r.lost.Add(warn.CapChartValues, 1)
+		r.skip()
+		return false
+	}
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start || s.Depth() != depth+1 {
@@ -274,12 +287,13 @@ func (r *reader) series(hidden bool) series {
 		case s.Is(ns.Chart, "cat"), s.Is(ns.Chart, "xVal"):
 			out.cats = r.dim()
 		case s.Is(ns.Chart, "val"), s.Is(ns.Chart, "yVal"):
-			// The values come before the sizes of a bubble chart's
-			// bubbles, whatever the order in the file.
-			out.vals = append([]dim{r.dim()}, out.vals...)
-			hasValues = true
+			if more() {
+				vals = append(vals, r.dim())
+			}
 		case s.Is(ns.Chart, "bubbleSize"):
-			out.vals = append(out.vals, r.dim())
+			if more() {
+				sizes = append(sizes, r.dim())
+			}
 		case s.Is(ns.Chart, "dLbls"):
 			ld := s.Depth()
 			for s.Next() != xmlscan.EOF && s.Depth() >= ld {
@@ -295,11 +309,13 @@ func (r *reader) series(hidden bool) series {
 			r.skip()
 		}
 	}
-	if !hasValues {
+	if len(vals) == 0 {
 		// A series with no values still has a column for them, which
 		// carries its name, before any sizes of bubbles.
-		out.vals = append([]dim{{}}, out.vals...)
+		vals = append(vals, dim{})
 	}
+	slices.Reverse(vals)
+	out.vals = append(vals, sizes...)
 	return out
 }
 

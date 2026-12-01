@@ -36,6 +36,14 @@ the benchmark batches (8,682 files).
   100,000 objects took 6 to 17 seconds; now a twentieth of a second. A
   form of up to 16 objects is searched as before. The batches: no change
   (within ±0.2%).
+- **Charts: a series' sets of values are read in time in proportion to
+  them, and bounded.** Each set (`c:val`, `c:yVal`) was put before
+  those already read, so that 40,000 of them took 6 seconds, and none
+  was left out. Now at most 8 sets (values and bubble sizes together)
+  are read, as for the newer charts (`cx:`), and the rest are counted
+  in `limit.exceeded` ("sets of values of a chart series past 8 were
+  not read"); 40,000 take a few milliseconds. A series has one set of
+  values, two for a bubble chart: no file of the corpus changes.
 
 ### Changed
 
