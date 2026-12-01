@@ -164,7 +164,7 @@ func short(v []byte, was string) string {
 // link is what a run's properties say it links to.
 type link struct {
 	id      []byte // the relationship
-	program bool   // the link starts a program or runs a macro
+	program bool   // the link starts a program, opens a file or runs a macro
 }
 
 // readRunProps reads run properties (a:rPr, a:defRPr) and consumes the
@@ -246,11 +246,16 @@ func readRunProps(s *xmlscan.Scanner, rp *RunProps, to *link) {
 }
 
 // StartsProgram reports whether the action of a link is one that starts a
-// program or runs a macro, as opposed to going somewhere.
+// program, opens a file or runs a macro, as opposed to going somewhere:
+// what core counts as active content. A file is opened by the program
+// that opens its kind (ppaction://hlinkfile), so it may run what it holds.
 func StartsProgram(action []byte) bool {
-	const program, macro = "ppaction://program", "ppaction://macro"
-	return len(action) >= len(program) && string(action[:len(program)]) == program ||
-		len(action) >= len(macro) && string(action[:len(macro)]) == macro
+	for _, prefix := range [...]string{"ppaction://program", "ppaction://macro", "ppaction://hlinkfile"} {
+		if len(action) >= len(prefix) && string(action[:len(prefix)]) == prefix {
+			return true
+		}
+	}
+	return false
 }
 
 // Para is one paragraph of a text body that has text.
@@ -317,7 +322,7 @@ type Text struct {
 
 	Removed  int // control characters removed, over all bodies
 	Unmapped int // codes of symbol fonts with no character, over all bodies
-	Programs int // links that start a program or run a macro, over all bodies
+	Programs int // links that start a program, open a file or run a macro, over all bodies
 
 	// The paragraph being read: its text, spans and display reasons are
 	// kept by core's builder. A run's text is gathered into piece, as

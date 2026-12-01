@@ -37,6 +37,8 @@ func (b *Book) binarySource(target string) (src cacheSource, ok bool) {
 				switch f.U32() {
 				case 1:
 					src.typ = "external"
+					// The connection it is drawn from, by its id.
+					src.conn, src.hasConn = strconv.FormatUint(uint64(f.U32()), 10), true
 				case 2:
 					src.typ = "consolidation"
 				case 3:
@@ -49,8 +51,11 @@ func (b *Book) binarySource(target string) (src cacheSource, ok bool) {
 					src.sheet = string(buf)
 				}
 				if flags&1 != 0 {
-					f.String(nil)
+					buf = f.String(buf[:0])
 					src.external = true
+					if len(src.ids) < 256 {
+						src.ids = append(src.ids, string(buf))
+					}
 				}
 				if isName&1 != 0 {
 					buf = f.String(buf[:0])
@@ -70,6 +75,9 @@ func (b *Book) binarySource(target string) (src cacheSource, ok bool) {
 				}
 				if flags&1 != 0 {
 					src.external = true
+					if id := f.String(nil); len(src.ids) < 256 {
+						src.ids = append(src.ids, string(id))
+					}
 				}
 				if len(src.consolidation) < 256 {
 					src.consolidation = append(src.consolidation, sheet)

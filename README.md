@@ -194,7 +194,8 @@ with warnings that say what could not.
   outside it**, as every go-fast library counts them: each picture,
   object, field or action that does, and each reference of the file
   itself (an attached template, a mail merge's data source, a link to
-  another workbook) once. The same address used in two places counts
+  another workbook, the source of a pivot cache outside the workbook)
+  once. The same address used in two places counts
   twice. Nothing is fetched. A part of an Office file names what is
   outside by relationships (hyperlinks are not counted): each element of
   its content that names one is a place, where it is read. That is a
@@ -211,7 +212,9 @@ with warnings that say what could not.
   the slides, and the layouts, masters, notes master and handout master
   once each, however many slides show them (speaker notes are text with
   its formatting, in `.pptx` as in `.ppt`: nothing on a notes page is
-  counted); in Excel the workbook, each sheet and its drawings; in Visio
+  counted, and its relationships are read only for the addresses of
+  links); in Excel the workbook, each sheet and its drawings, and the
+  definitions of the pivot caches; in Visio
   the pages, and the background pages and masters once each; in all
   four, the charts and SmartArt diagrams read. A Word field that brings
   in a file is a place, one with the picture or object of its result
@@ -220,8 +223,9 @@ with warnings that say what could not.
   glossary (which are counted, not read), the frames of a Word document
   saved as a web page (`webSettings`), the charts of PowerPoint layouts
   and masters. An action that opens a file (`ppaction://hlinkfile`) is
-  a hyperlink, as go-fast-msbin reads the same action in a `.ppt` file:
-  on text its address is given as a link's, and it is not counted.
+  not counted here: it is counted in `input.active_content`, as an
+  action that starts a program is, and on text its address is given as
+  a link's.
 - **A warning that could repeat is said once.** Parts that could not be
   read to their end, and drawings that name a chart or diagram the file
   does not have, are one `input.stream_damaged` warning each, with how many
@@ -692,6 +696,21 @@ such a table, and every cache whose source is gone is in the stored part
 with its fields and its number of records (`TestPivotsAsOpenpyxl`,
 `GOFAST_PIVOTS_SOAK=1` for the soak set).
 
+A cache whose source is outside the file counts once in
+`input.external_reference`, as a reference of the workbook as a whole:
+another workbook, named by a relationship of the cache's definition
+(`worksheetSource` or the `rangeSet`s of a consolidation, however many
+they name), or a connection (`connectionId`) to a database, an OLAP
+cube, a web page or a file. A connection to the workbook's own data
+model, to a range of it, or to a query it holds (Power Query, whose data
+source is `$Workbook$`) is in the file and does not count; what such a
+query reads is the query's, which is not read. A connection the workbook
+does not list counts, the cache saying its source is outside. Two caches
+drawn from one connection count twice. The connections of a binary
+workbook (`connections.bin`) are records that are not read: its caches
+drawn from one count only where it lists no connections. A relationship outside the file that a cache's definition has
+and nothing in it names counts once, as in every part read.
+
 **Binary workbooks (`.xlsb`).** Excel's binary format is the package of an
 `.xlsx` file whose workbook, sheets, shared strings, styles, comments and
 tables are records ([MS-XLSB](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xlsb/)) in place of XML; its theme, drawings and
@@ -762,8 +781,8 @@ placeholder it takes after, on the layout or the master.
 | Picture | `image`, with its description as text, unless `Options.Images` asks for none |
 | Date, footer and slide-number placeholders | `footer`. A slide-number field shows the slide's number |
 | Text the layout or the master has of its own | `header` if it is in the upper half of the slide, `footer` if in the lower; on every slide that shows it, once where layout and master repeat each other |
-| Speaker's notes | `note` blocks of type `speaker`, one for each paragraph |
-| Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden`. The date and the page number are not read |
+| Speaker's notes | The text of every shape of the slide's notes page, placeholders and text boxes alike: `note` blocks of type `speaker`, one for each paragraph, with its formatting and links (`Options.Spans`), in the order the shapes of a slide are read in (a placeholder that has no place of its own takes the notes master's). A table is a `table` block with the name of its frame, as on a slide. A slide-number field shows the slide's number. The frame of the picture of the slide, and the date and the page number, which PowerPoint fills in when it prints, are not read. go-fast-msbin reads the notes of a `.ppt` file the same way |
+| Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden` |
 | Header and footer of the handouts | `header` and `footer` blocks from the handout master, once, after the first slide |
 | Comments, in both the older and the threaded form | `note` blocks of type `comment`, with author and date; replies follow the comment. A threaded comment anchored to a shape or group follows that shape's or group's blocks. One anchored to a range of a shape's text follows the block holding the range's first character. Other comments come after the speaker's notes: those in the older form, placed at a point of the slide, those anchored to nothing, and those whose shape gives no block |
 
@@ -791,12 +810,18 @@ slide past that says so with `limit.exceeded`. What a limit leaves out is
 the same for any number of workers.
 
 **Not read:** sound and video clips, counted in `input.unread_content`;
+what a notes page holds besides text and tables, counted there by kind
+("picture in speaker notes", "chart in speaker notes", "SmartArt diagram
+in speaker notes", "object in speaker notes", "audio or video clip in
+speaker notes"), an object given in two forms once;
 the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever
 slides are read ("2 programmable tag list"); animations. An action that
-starts a program or runs a macro is reported as `input.active_content`
-and never run.
+starts a program, opens a file (`ppaction://hlinkfile`) or runs a macro
+is reported as `input.active_content` (severity info, "3 actions that
+start a program, open a file or run a macro; none was run") and never
+run; on text, the address of a file it opens is given as a link's.
 
 ## Visio drawings
 

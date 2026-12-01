@@ -10,6 +10,9 @@ type item = order.Item
 
 // rank says where an item in the given box is, as far as order goes.
 func (pg *page) rank(box dml.Rect, boxed bool) uint8 {
+	if pg.role.paper() {
+		return order.Rank(box, boxed, pg.p.paperWidth, pg.p.paperHeight)
+	}
 	return order.Rank(box, boxed, pg.p.width, pg.p.height)
 }
 

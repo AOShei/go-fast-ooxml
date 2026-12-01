@@ -1,0 +1,177 @@
+package gofastooxml_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+)
+
+// What speaker notes are, in .pptx as go-fast-msbin reads them in .ppt:
+// text with its formatting. The text of every shape of a notes page is
+// read, in the order the shapes of a slide are read in, and its tables;
+// its header and footer follow; the date and the page number, which
+// PowerPoint fills in when it prints, are not read. Pictures, charts,
+// SmartArt, objects and clips are counted as not read.
+
+// notesMaster adds a notes master whose placeholders are where the
+// placeholders of the notes pages take their places from.
+func notesMaster(pkg *ooxmltest.Package) {
+	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	at := func(y float64) string { return ooxmltest.Xfrm(40, y, 460, 40) }
+	pkg.Add("ppt/notesMasters/notesMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml",
+		`<p:notesMaster`+presNS+`><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`+
+			ooxmltest.Shape(2, ph("hdr", 1), at(0), ooxmltest.TextBody(dpara("")))+
+			ooxmltest.Shape(3, ph("sldImg", 2), at(60), "")+
+			ooxmltest.Shape(4, ph("body", 3), at(300), ooxmltest.TextBody(dpara("", plain("Click to edit Master text styles"))))+
+			ooxmltest.Shape(5, ph("ftr", 4), at(680), ooxmltest.TextBody(dpara("")))+
+			ooxmltest.Shape(6, ph("sldNum", 5), at(680), ooxmltest.TextBody(dpara("", plain("‹#›"))))+
+			`</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`)
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster", "notesMasters/notesMaster1.xml")
+}
+
+func TestPowerPointNotesAreTheTextOfEveryShape(t *testing.T) {
+	notes := ooxmltest.Shape(2, ph("sldImg", 2), "", "") +
+		// The header comes first in the file, and is given after the
+		// notes, as the notes master's is.
+		ooxmltest.Shape(7, ph("hdr", 6), "", ooxmltest.TextBody(dpara("", plain("Notes header")))) +
+		// The body placeholder has no place of its own: it takes the
+		// notes master's, half way down the page.
+		ooxmltest.Shape(3, ph("body", 3), "", ooxmltest.TextBody(dpara("", plain("Say this.")), dpara(""), dpara("", plain("Then this.")))) +
+		box(4, 40, 500, 460, 40, "", dpara("", plain("A text box below the notes"))) +
+		box(5, 40, 100, 460, 40, "", dpara("", plain("A text box above them"))) +
+		// Another placeholder, and a group's text.
+		ooxmltest.Shape(6, ph("", 7), ooxmltest.Xfrm(40, 560, 460, 40), ooxmltest.TextBody(dpara("", plain("Another placeholder")))) +
+		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="10" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+		box(11, 40, 620, 460, 30, "", dpara("", plain("In a group"))) + `</p:grpSp>` +
+		// A text box of the page's own with the slide's number: it shows
+		// the number, as on a slide.
+		box(12, 40, 700, 460, 20, "", dpara("", plain("Page "), `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"/><a:t>9</a:t></a:fld>`)) +
+		// The date and the number are filled in when the page is printed.
+		ooxmltest.Shape(8, ph("dt", 4), "", ooxmltest.TextBody(dpara("", plain("1/12/2026")))) +
+		ooxmltest.Shape(9, ph("sldNum", 5), "", ooxmltest.TextBody(dpara("", plain("7"))))
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide text"))), Notes: notes})
+	notesMaster(pkg)
+	doc := powerpoint(t, pkg, nil)
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  paragraph "Slide text"`,
+		`  note "A text box above them" type=speaker`,
+		`  note "Say this." type=speaker`,
+		`  note "Then this." type=speaker`,
+		`  note "A text box below the notes" type=speaker`,
+		`  note "Another placeholder" type=speaker`,
+		`  note "In a group" type=speaker`,
+		`  note "Page 1" type=speaker`,
+		`  header "Notes header"`,
+	)
+	if len(doc.Warnings) != 0 {
+		t.Errorf("warnings: %v", doc.Warnings)
+	}
+
+	// Without a notes master the placeholders have no place: they come
+	// after the shapes that have one, in the order of the file.
+	doc = powerpoint(t, deck(ooxmltest.Slide{Notes: notes}), nil)
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  note "A text box above them" type=speaker`,
+		`  note "A text box below the notes" type=speaker`,
+		`  note "Another placeholder" type=speaker`,
+		`  note "In a group" type=speaker`,
+		`  note "Page 1" type=speaker`,
+		`  note "Say this." type=speaker`,
+		`  note "Then this." type=speaker`,
+		`  header "Notes header"`,
+	)
+}
+
+// The notes keep their formatting and their links: the notes page's
+// relationships are read for the addresses of links, and nothing on it
+// is counted as referring outside the file.
+func TestPowerPointNotesFormattingAndLinks(t *testing.T) {
+	notes := noteShapes(dpara("", plain("Read "), drun(` b="1"`, "", "the report"), plain(" at "),
+		drun("", `<a:hlinkClick r:id="rId2"/>`, "this address"), plain(".")))
+	pkg := deck(ooxmltest.Slide{Notes: notes + picture(9, "rId1", "", 40, 600, 100, 100, "")})
+	const page = "ppt/notesSlides/notesSlide1.xml"
+	pkg.ExternalRel(page, ooxmltest.RelImage, logoAddress)
+	pkg.ExternalRel(page, ooxmltest.RelHyperlink, "https://example.com/report")
+	doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true})
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  note "Read the report at this address." ["the report" bold] ["this address" ->https://example.com/report] type=speaker`,
+		`  header "A header of the notes page"`,
+	)
+	if got := externalCount(t, doc); got != 0 {
+		t.Errorf("input.external_reference: %d, want 0", got)
+	}
+	if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); strings.Join(msgs, "|") != "1 picture in speaker notes" {
+		t.Errorf("input.unread_content: %q", msgs)
+	}
+	// Without spans the relationships are not needed, and the text is
+	// the same.
+	doc = powerpoint(t, pkg, nil)
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  note "Read the report at this address." type=speaker`,
+		`  header "A header of the notes page"`,
+	)
+}
+
+// A table on a notes page is a table, as on a slide, with the name of its
+// frame.
+func TestPowerPointNotesTables(t *testing.T) {
+	notes := noteShapes(dpara("", plain("The figures:"))) +
+		tableFrame(8, 40, 600, 460, 60, `<a:tblPr firstRow="1"/>`, trow(tc("Year"), tc("Sales")), trow(tc("2026"), tc("12")))
+	pkg := deck(ooxmltest.Slide{Notes: notes})
+	notesMaster(pkg)
+	expectLines(t, renderSlides(powerpoint(t, pkg, nil), true),
+		`slide 1 ""`,
+		`  note "The figures:" type=speaker`,
+		`  table name=Table 8 header=1 [["Year" "Sales"] ["2026" "12"]]`,
+		`  header "A header of the notes page"`,
+	)
+}
+
+// Pictures, charts, SmartArt, objects and clips on a notes page are not
+// read, and are counted, each once.
+func TestPowerPointNotesContentThatIsNotRead(t *testing.T) {
+	ole := func(inner string) string {
+		return `<p:oleObj name="Worksheet" r:id="rId3" progId="Excel.Sheet.12"><p:embed/>` + inner + `</p:oleObj>`
+	}
+	preview := picture(21, "rId1", "", 40, 300, 200, 100, "")
+	video := `<p:pic><p:nvPicPr><p:cNvPr id="22" name="Clip"/><p:cNvPicPr/><p:nvPr><a:videoFile r:link="rId4"/></p:nvPr></p:nvPicPr>` +
+		`<p:blipFill><a:blip r:embed="rId1"/></p:blipFill><p:spPr>` + ooxmltest.Xfrm(300, 300, 100, 80) + rectGeom + `</p:spPr></p:pic>`
+	notes := noteShapes(dpara("", plain("Talk over the chart."))) +
+		picture(20, "rId1", "A photograph", 40, 500, 100, 100, "") +
+		frame(23, 40, 600, 200, 100, chartURI, `<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId2"/>`) +
+		frame(24, 40, 650, 200, 100, diagramURI, `<dgm:relIds`+dgmNS+` r:dm="rId2" r:lo="rId2" r:qs="rId2" r:cs="rId2"/>`) +
+		// An object in two forms, each with a picture of it: one object.
+		frame(25, 40, 300, 200, 100, "http://schemas.openxmlformats.org/presentationml/2006/ole",
+			`<mc:AlternateContent><mc:Choice Requires="v">`+ole(preview)+`</mc:Choice><mc:Fallback>`+ole(preview)+`</mc:Fallback></mc:AlternateContent>`) +
+		video
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide"))), Notes: notes})
+	doc := powerpoint(t, pkg, nil)
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  paragraph "Slide"`,
+		`  note "Talk over the chart." type=speaker`,
+		`  header "A header of the notes page"`,
+	)
+	var codes []string
+	for _, w := range doc.Warnings {
+		codes = append(codes, w.Code+": "+w.Message)
+	}
+	want := "input.unread_content: 1 SmartArt diagram in speaker notes, 1 audio or video clip in speaker notes, 1 chart in speaker notes, 1 object in speaker notes, 1 picture in speaker notes"
+	if strings.Join(codes, "\n") != want {
+		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
+	}
+}
+
+// A part named as a slide's notes that is not a notes page gives no
+// notes.
+func TestPowerPointNotesPartOfAnotherKind(t *testing.T) {
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Only the slide")))})
+	pkg.Rel("ppt/slides/slide1.xml", ooxmltest.RelNotesSlide, "slide1.xml")
+	expectSlides(t, powerpoint(t, pkg, nil), `slide 1 ""`, `  paragraph "Only the slide"`)
+}

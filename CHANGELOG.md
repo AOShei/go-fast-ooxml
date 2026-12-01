@@ -9,6 +9,81 @@ minor version may change the API.
 
 ### Changed
 
+- **Excel: a pivot cache whose source is outside the file counts in
+  `input.external_reference`**, once per cache, as a reference of the
+  workbook as a whole by core's rule. Before, nothing was counted.
+  - **Counted:** a source in another workbook, named by a relationship
+    of the cache's definition (`worksheetSource`, or the `rangeSet`s of
+    a consolidation, once however many); a source drawn from a
+    connection (`connectionId`) to a database, an OLAP cube, a web page
+    or a file, judged by the workbook's connections (`connections.xml`),
+    one it does not list counting; and, as in every part read, a
+    relationship outside the file that a definition has and nothing in
+    it names.
+  - **Not counted:** a connection to the workbook's own data model, to a
+    range of it, or to a query it holds (Power Query, `$Workbook$`). The
+    connections of a binary workbook are records that are not read: its
+    caches drawn from one count only where it lists no connections.
+  - **In the corpus:** 27 of 6,744 files change, only in this count: 19
+    gain it from connections (OLAP and relational test files of the Open
+    XML SDK, 1 to 6 caches each), 6 from another workbook (among them
+    both copies of `column-style-autofilter.xlsx`, 5 caches each; two
+    ClosedXML files with a cache from a connection too, 2 each; one,
+    with a link to a workbook already counted, goes from 1 to 2), and 2
+    (`64450.xlsx` and a fuzzed copy of it) from an external relationship
+    of the definition that has no address and that nothing names; their
+    caches' source is a sheet of the workbook.
+
+- **PowerPoint: an action that opens a file is active content.** A
+  link or a shape whose action is `ppaction://hlinkfile` opens the file
+  in the program that opens its kind, which may run what it holds: it
+  is counted in `input.active_content` with the actions that start a
+  program or run a macro, as core lists "an action that starts a
+  program or opens a file" there. Severity info, as before; the message
+  names it: "3 actions that start a program, open a file or run a
+  macro; none was run". On text the file's address is still given as a
+  link's. Before, it was read as a plain hyperlink and raised nothing.
+  As for the other actions, each run of text that carries one counts.
+  - **In the corpus:** 5 of 6,744 files change, only in this warning:
+    3 gain the action that opens a file (one goes from none to 13, its
+    two linked texts being written in 5 and 8 runs; one from none to
+    1; one from 2 to 3), and 2 change only in the wording of the
+    message.
+
+- **PowerPoint: speaker notes are the text of every shape of the notes
+  page**, as go-fast-msbin reads the notes of a `.ppt` file, by one
+  definition: speaker notes are text with its formatting. Before, only
+  the body placeholder was read, and the text of other placeholders
+  and of text boxes was dropped without a word.
+  - **Read:** the text of every shape, placeholders and text boxes, in
+    groups too, as `note` blocks of type `speaker`, in the order the
+    shapes of a slide are read in (a placeholder with no place of its
+    own takes the notes master's); its formatting, and its links, whose
+    addresses are read from the notes page's relationships only when a
+    run has a link and spans are asked for; tables, as `table` blocks
+    with the name of their frame, as on a slide. A slide-number field
+    shows the slide's number. The page's own header and footer follow
+    the notes, as the notes master's do; before, they were among the
+    notes, in the order of the file.
+  - **Not read:** the frame of the picture of the slide, and the date
+    and page-number placeholders, which PowerPoint fills in when it
+    prints (as before). Pictures, charts, SmartArt diagrams, objects
+    and sound or video clips on a notes page are now counted in
+    `input.unread_content` ("picture in speaker notes", "chart in
+    speaker notes", "SmartArt diagram in speaker notes", "object in
+    speaker notes", "audio or video clip in speaker notes"); before,
+    nothing said they were there. Nothing on a notes page is counted
+    in `input.external_reference`, as before.
+  - **Cost:** the generated presentation of 1,500 slides with notes
+    reads with 211,745 to 211,758 allocations over runs (211,740 to
+    211,751 before), in the same time (38 to 42 ms on one worker, as
+    before).
+  - **In the corpus:** 6 of 6,744 files change, all PowerPoint. 24
+    notes pages of 5 files gain notes: 23 a text box holding the
+    slide's number (presentations converted from `.ppt`), one a table
+    and a WordArt text, with an object counted as not read. In one
+    file the notes page's own header and footer move after its note.
+
 - go-fast-core v0.1.32 is required. A Word field's type is read by its
   package `fieldcode`, which go-fast-msbin and go-fast-rtf use too, in
   place of this library's own splitter: the same field gives the same
@@ -75,7 +150,7 @@ minor version may change the API.
   part of a chart or a node of a SmartArt diagram. The same address
   used twice counts twice. A relationship nothing read names still
   counts once. An action that opens a file (`ppaction://hlinkfile`)
-  stays a hyperlink, as go-fast-msbin reads it in a `.ppt` file. What
+  is not counted here (it is active content: see below). What
   is not read is not counted, and the README says so: Excel's legacy
   VML drawings, Word's glossary, the frames of `webSettings`, the
   charts of PowerPoint layouts.

@@ -290,15 +290,20 @@ type page struct {
 	full bool // the document has taken all the text it may hold
 	pal  dml.Palette
 
-	rels   map[string]opc.Rel
-	parent *layout                // a slide's layout, a layout's master
-	master *layout                // the master in force, if any
-	styles *[3]*dml.ListStyle     // the master's text styles
-	number string                 // what a slide-number field shows
-	fonts  dml.ListStyle          // scratch: the colour a shape's style gives its text
-	chain  [5]*dml.ListStyle      // scratch
-	lines  blocktext.Lines        // scratch: a title of several paragraphs
-	link   func(id []byte) string // set once
+	rels map[string]opc.Rel
+	// notesRels names a notes page whose relationships are not yet read:
+	// they are read when a link asks for its address, and only for that
+	// (nothing on a notes page is counted as referring outside the file).
+	notesRels string
+	relScan   xmlscan.Scanner        // scratch: for those relationships
+	parent    *layout                // a slide's layout, a layout's master, a notes page's notes master
+	master    *layout                // the master in force, if any
+	styles    *[3]*dml.ListStyle     // the master's text styles
+	number    string                 // what a slide-number field shows
+	fonts     dml.ListStyle          // scratch: the colour a shape's style gives its text
+	chain     [5]*dml.ListStyle      // scratch
+	lines     blocktext.Lines        // scratch: a title of several paragraphs
+	link      func(id []byte) string // set once
 
 	// What the part says of itself.
 	hidden     bool // show="0"
@@ -336,8 +341,10 @@ type page struct {
 	// are shown, and the blocks of each, as pairs of from and to.
 	hf      [2]bool
 	hfBlock [2][]int
-	// Of a notes page: whether it has a header [0] and a footer [1] of its
-	// own, in place of the notes master's.
+	// Of a notes page: the blocks of its own header and footer, as pairs
+	// of from and to in hfBlock[0], which follow its notes; and whether it
+	// has a header [0] and a footer [1] of its own, in place of the notes
+	// master's.
 	ownHF [2]bool
 }
 
@@ -358,12 +365,25 @@ func (pg *page) reset() {
 	}
 	if pg.link == nil {
 		pg.link = func(id []byte) string {
+			if pg.notesRels != "" {
+				pg.readNotesRels()
+			}
 			if rel, ok := pg.rels[string(id)]; ok && rel.External {
 				return rel.Target // cleaned when the relationships were read
 			}
 			return ""
 		}
 	}
+}
+
+// readNotesRels reads the relationships of the notes page being read,
+// for the addresses of its links.
+func (pg *page) readNotesRels() {
+	name := pg.notesRels
+	pg.notesRels = ""
+	rels, err := pg.p.pkg.RelsWith(name, &pg.relScan)
+	pg.fail(opc.RelsName(name), err, false)
+	pg.index(rels)
 }
 
 // fail records why reading a part stopped, if it did. own says the part
@@ -419,6 +439,9 @@ func (pg *page) part() {
 		}
 		switch s.Depth() {
 		case 1:
+			if pg.role == roleNotes && !s.Is(ns.Pres, "notes") {
+				return // a part named as the notes that is not a notes page
+			}
 			if v, ok := s.Attr(xmlscan.NoSpace, "show"); ok {
 				pg.hidden = !isTrue(v)
 			}
@@ -682,7 +705,7 @@ func (pg *page) place(sh *props, g *group) {
 	sh.placed = true
 	if sh.ph.has && pg.role != roleMaster {
 		if pg.parent != nil {
-			sh.in = match(pg.parent.phs, sh.ph, pg.role == roleSlide)
+			sh.in = match(pg.parent.phs, sh.ph, pg.role == roleSlide || pg.role == roleNotes)
 			if sh.in == nil && pg.parent.master != nil {
 				sh.in = match(pg.parent.master.phs, sh.ph, false)
 			}
@@ -762,7 +785,25 @@ func (pg *page) sp(g *group) {
 		}
 		pg.hfBlock[which] = append(pg.hfBlock[which], first, len(pg.blocks))
 	}
-	if pg.role.paper() {
+	switch {
+	case pg.role == roleNotesMaster && sh.ph.has:
+		// Where the notes pages' placeholders are, which take their
+		// places from it.
+		if len(pg.phs) < maxPlaceholders {
+			pg.phs = append(pg.phs, placeholder{ref: sh.ph, box: sh.box, boxed: sh.boxed})
+		}
+		return
+	case pg.role == roleNotes:
+		switch {
+		case len(pg.blocks) == first:
+		case sh.ph.has && (sh.ph.typ == phHeader || sh.ph.typ == phFooter):
+			// The page's own header and footer follow its notes.
+			pg.hfBlock[0] = append(pg.hfBlock[0], first, len(pg.blocks))
+		default:
+			pg.add(&sh, g, first, false)
+		}
+		return
+	case pg.role.paper():
 		return
 	}
 	if sh.ph.has && pg.role != roleSlide {

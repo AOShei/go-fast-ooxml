@@ -228,3 +228,74 @@ func TestPivotTablesAndCaches(t *testing.T) {
 		`  paragraph  "Margin: =Sales*0.1" name=Margin stored=pivot_cache`,
 	)
 }
+
+// A pivot cache whose source is outside the workbook counts once in
+// input.external_reference, as a reference of the workbook as a whole:
+// another workbook, named by a relationship of the cache's definition
+// (one or several), or a connection to a source outside the file. A
+// connection to the workbook's own data model, to a range of it, or to a
+// query it holds is in the file. A relationship outside the file that the
+// definition has and nothing names counts once, as in every part read.
+func TestPivotCachesFromOutside(t *testing.T) {
+	const relBase = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+	const linkPath = relBase + "externalLinkPath"
+	connection := func(id int, attrs, inner string) string {
+		return fmt.Sprintf(`<connection id="%d" name="Connection %d"%s>%s</connection>`, id, id, attrs, inner)
+	}
+	connections := connection(1, ` type="1"`, `<dbPr connection="DSN=Sales;" command="SELECT * FROM orders"/>`) +
+		connection(2, ` type="5"`, `<dbPr connection="Data Model Connection" command="Model" commandType="1"/><olapPr sendLocale="1"/>`+
+			`<extLst><ext uri="{DE250136-89BD-433C-8126-D09CA5730AF9}"><x15:connection id="" model="1"/></ext></extLst>`) +
+		connection(3, ` type="5"`, `<dbPr connection="Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=Orders" command="SELECT * FROM [Orders]"/>`) +
+		connection(4, ` type="102"`, `<extLst><ext uri="{DE250136-89BD-433C-8126-D09CA5730AF9}"><x15:connection id="Range"><x15:rangePr sourceName="_xlcn.Range1"/></x15:connection></ext></extLst>`) +
+		connection(5, ` type="5" sourceFile="C:\data\orders.accdb"`, `<dbPr connection="Provider=Microsoft.ACE.OLEDB.12.0;Data Source=C:\data\orders.accdb"/>`) +
+		connection(6, ` type="4"`, `<webPr url="https://example.org/rates.html"/>`)
+	for _, c := range []struct {
+		name   string
+		source string
+		rels   func(pkg *ooxmltest.Package, def string)
+		want   int
+	}{
+		{"a range of the workbook", `<cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="Data"/></cacheSource>`, nil, 0},
+		{"another workbook", `<cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="Data" r:id="rId1"/></cacheSource>`,
+			func(pkg *ooxmltest.Package, def string) { pkg.ExternalRel(def, linkPath, "other.xlsx") }, 1},
+		{"a table of another workbook, its path missing", `<cacheSource type="worksheet"><worksheetSource name="Table3" r:id="rId1"/></cacheSource>`,
+			func(pkg *ooxmltest.Package, def string) {
+				pkg.ExternalRel(def, "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing", "Survey.xlsx")
+			}, 1},
+		{"ranges of two other workbooks", `<cacheSource type="consolidation"><consolidation><rangeSets count="2">` +
+			`<rangeSet ref="A1:B3" sheet="One" r:id="rId1"/><rangeSet ref="A1:B3" sheet="Two" r:id="rId2"/></rangeSets></consolidation></cacheSource>`,
+			func(pkg *ooxmltest.Package, def string) {
+				pkg.ExternalRel(def, linkPath, "one.xlsx")
+				pkg.ExternalRel(def, linkPath, "two.xlsx")
+			}, 1},
+		{"ranges of the workbook", `<cacheSource type="consolidation"><consolidation><rangeSets count="1"><rangeSet ref="A1:B2" sheet="Data"/></rangeSets></consolidation></cacheSource>`, nil, 0},
+		{"a database", `<cacheSource type="external" connectionId="1"/>`, nil, 1},
+		{"the data model", `<cacheSource type="external" connectionId="2"/>`, nil, 0},
+		{"a query of the workbook", `<cacheSource type="external" connectionId="3"/>`, nil, 0},
+		{"a range by a connection", `<cacheSource type="external" connectionId="4"/>`, nil, 0},
+		{"another file by a connection", `<cacheSource type="external" connectionId="5"/>`, nil, 1},
+		{"a web page", `<cacheSource type="external" connectionId="6"/>`, nil, 1},
+		{"a connection the workbook does not have", `<cacheSource type="external" connectionId="9"/>`, nil, 1},
+		{"scenarios", `<cacheSource type="scenario"/>`, nil, 0},
+		{"a relationship nothing names", `<cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="Data"/></cacheSource>`,
+			func(pkg *ooxmltest.Package, def string) { pkg.ExternalRel(def, linkPath, "") }, 1},
+	} {
+		pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "Data", Data: xlRow(1, xlStr("A1", "Region"), xlStr("B1", "Sales"))})
+		const def = "xl/pivotCache/pivotCacheDefinition1.xml"
+		pkg.Add(def, "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml",
+			`<pivotCacheDefinition xmlns="`+ooxmltest.NSSheet+`" xmlns:r="`+ooxmltest.NSRel+`">`+c.source+
+				`<cacheFields count="1"><cacheField name="Region"><sharedItems/></cacheField></cacheFields></pivotCacheDefinition>`)
+		if c.rels != nil {
+			c.rels(pkg, def)
+		}
+		id := pkg.Rel("xl/workbook.xml", relBase+"pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml")
+		pkg.Rel("xl/workbook.xml", relBase+"connections", "connections.xml")
+		pkg.Add("xl/connections.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml",
+			`<connections xmlns="`+ooxmltest.NSSheet+`" xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main">`+connections+`</connections>`)
+		pkg.Add("xl/workbook.xml", ooxmltest.CTWorkbook, `<workbook xmlns="`+ooxmltest.NSSheet+`" xmlns:r="`+ooxmltest.NSRel+`"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>`+
+			`<pivotCaches><pivotCache cacheId="1" r:id="`+id+`"/></pivotCaches></workbook>`)
+		if got := externalCount(t, excel(t, pkg, nil)); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+}
