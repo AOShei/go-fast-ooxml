@@ -28,6 +28,19 @@ minor version may change the API.
     that shows one linked picture twice. Nothing else in the output
     changes.
 
+- **Word: the picture of a shape comes before its text.** A shape that
+  shows a picture and holds text (a VML shape with `v:imagedata` and a
+  `v:textbox`, a DrawingML shape filled with a picture with a text box)
+  gives the picture first, then the text, as go-fast-odf gives a
+  frame's; before, the text came first. The picture stands where its
+  shape begins, so in a group of shapes it keeps its place among them,
+  where before it came after the text of the whole group. Excel's
+  shapes and Visio's already gave the picture first; PowerPoint gives
+  no picture for a shape's fill.
+  - **In the corpus:** 4 of 6,744 files change order, all Word: 2
+    text boxes filled with a picture, 2 drawings whose picture is
+    beside text boxes in a group or canvas. Nothing else changes.
+
 - **`input.external_reference` counts each element that names a
   reference outside the file**, where it is read, in the places that
   were still counted once per relationship: an object on a sheet

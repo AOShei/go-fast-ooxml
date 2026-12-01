@@ -377,6 +377,24 @@ func TestVisioPicture(t *testing.T) {
 	}
 }
 
+// A picture shape with text gives the picture first, then the text, as
+// go-fast-odf gives a frame's.
+func TestVisioPictureBeforeText(t *testing.T) {
+	v := ooxmltest.Visio{Pages: []ooxmltest.VisioPage{{Name: "P", Shapes: `<Shape ID="1" Type="Foreign"><Cell N="PinX" V="2"/><Cell N="PinY" V="2"/><Cell N="Width" V="2"/><Cell N="Height" V="2"/>` +
+		`<ForeignData ForeignType="Bitmap"><Rel r:id="pic1"/></ForeignData><Text>Under the picture.</Text></Shape>`}}}
+	pkg := v.Package()
+	pkg.RelID("visio/pages/page1.xml", "pic1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", "../media/image1.png")
+	pkg.AddBytes("visio/media/image1.png", "image/png", pngBytes(t, 3, 2))
+	doc, err := extract(t, pkg.Bytes(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := doc.Parts[0]
+	if len(p.Blocks) != 2 || p.Blocks[0].Kind != gofastcore.KindImage || p.Blocks[1].Text != "Under the picture." {
+		t.Fatalf("blocks %+v", p.Blocks)
+	}
+}
+
 // A drawing with no pages, as a stencil may be, has one part that says
 // so.
 func TestVisioNoPages(t *testing.T) {

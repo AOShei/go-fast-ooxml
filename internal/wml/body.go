@@ -1524,6 +1524,13 @@ func (p *parser) drawing(deleted bool) {
 			}
 		}
 	}
+	// The picture stands where the shape that shows it began, before
+	// the text the shape holds (picture). shapes holds the depths of the
+	// shapes that are open, and where their blocks begin.
+	picAt := boxes
+	type open struct{ depth, at int }
+	var opened [4]open
+	shapes := opened[:0]
 	depth := s.Depth()
 	for {
 		k := s.Next()
@@ -1533,6 +1540,9 @@ func (p *parser) drawing(deleted bool) {
 		if k == xmlscan.End {
 			for n := len(hid); n > 0 && s.Depth() < hid[n-1]; n-- {
 				hid = hid[:n-1]
+			}
+			for n := len(shapes); n > 0 && s.Depth() < shapes[n-1].depth; n-- {
+				shapes = shapes[:n-1]
 			}
 			continue
 		}
@@ -1544,6 +1554,9 @@ func (p *parser) drawing(deleted bool) {
 		} else if skip {
 			s.Skip()
 			continue
+		}
+		if isShape(s) {
+			shapes = append(shapes, open{depth: s.Depth(), at: len(p.after)})
 		}
 		switch {
 		case s.Is(ns.WordDraw, "docPr"):
@@ -1578,6 +1591,10 @@ func (p *parser) drawing(deleted bool) {
 			}
 			if rel, found := p.rels[string(id)]; ok && found {
 				target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
+				picAt = boxes
+				if n := len(shapes); n > 0 {
+					picAt = shapes[n-1].at
+				}
 			}
 		case s.Is(ns.VML, "imagedata"):
 			id, _ := s.Attr(ns.Rel, "id")
@@ -1588,6 +1605,10 @@ func (p *parser) drawing(deleted bool) {
 			if id, ok := s.Attr(ns.Rel, "id"); ok {
 				if rel, found := p.rels[string(id)]; found {
 					target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
+					picAt = boxes
+					if n := len(shapes); n > 0 {
+						picAt = shapes[n-1].at
+					}
 				}
 			}
 			if v, ok := s.Attr(ns.Office, "title"); ok && alt == "" {
@@ -1678,14 +1699,45 @@ func (p *parser) drawing(deleted bool) {
 		if picUnseen {
 			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
-		p.after = append(p.after, b)
+		p.picture(picAt, b)
 		return
 	}
 	b := p.r.imageBlock(target, alt)
 	if picUnseen {
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
-	p.after = append(p.after, b)
+	p.picture(picAt, b)
+}
+
+// picture puts the picture of a drawing where the blocks of the shape
+// that shows it begin (at), before the text the shape holds: a shape
+// with a picture and text, such as a VML shape with v:imagedata and a
+// v:textbox, or a DrawingML shape filled with a picture with a text
+// box, gives the picture first, then the text, as go-fast-odf gives a
+// frame's. Shapes beside it in a group keep their order.
+func (p *parser) picture(at int, b gofastcore.Block) {
+	p.after = append(p.after, gofastcore.Block{})
+	copy(p.after[at+1:], p.after[at:])
+	p.after[at] = b
+}
+
+// isShape reports whether the current element is a shape of a drawing,
+// one that may show a picture and hold text: a VML shape (v:shape,
+// v:rect, v:roundrect, v:oval, v:image and their like) or a DrawingML
+// shape or picture (wps:wsp, pic:pic).
+func isShape(s *xmlscan.Scanner) bool {
+	switch s.Space() {
+	case ns.VML:
+		switch string(s.Local()) {
+		case "shape", "rect", "roundrect", "oval", "image", "line", "polyline", "arc", "curve":
+			return true
+		}
+	case ns.WordShape:
+		return string(s.Local()) == "wsp"
+	case ns.Picture:
+		return string(s.Local()) == "pic"
+	}
+	return false
 }
 
 // horizontalLine records Word's Horizontal Line as a thematic break: after

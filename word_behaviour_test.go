@@ -952,3 +952,33 @@ func TestWordNotesInHeaders(t *testing.T) {
 	)
 	ooxmltest.CheckDocument(t, doc)
 }
+
+// A shape that shows a picture and holds text gives the picture first,
+// then the text, as go-fast-odf gives a frame's: a VML shape with
+// v:imagedata and a text box, a DrawingML shape filled with a picture
+// with a text box. Shapes side by side in a group keep their order.
+func TestWordPictureBeforeText(t *testing.T) {
+	vml := run(`<w:pict><v:shape style="width:200pt;height:100pt"><v:imagedata r:id="rId9" o:title=""/>` +
+		`<v:textbox><w:txbxContent>` + ooxmltest.Para("Caption in the shape.") + `</w:txbxContent></v:textbox></v:shape></w:pict>`)
+	dml := run(`<w:drawing><wp:anchor><wp:extent cx="2540000" cy="914400"/><wp:docPr id="1" name="Shape"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:cNvPr id="2" name="Box"/><wps:spPr><a:blipFill><a:blip r:link="rId9"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></wps:spPr>` +
+		`<wps:txbx><w:txbxContent>` + ooxmltest.Para("Text on the picture.") + `</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`)
+	group := run(`<w:drawing><wp:anchor><wp:extent cx="2540000" cy="914400"/><wp:docPr id="3" name="Group"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp><wpg:grpSpPr/>` +
+		`<wps:wsp><wps:cNvPr id="4" name="Box"/><wps:txbx><w:txbxContent>` + ooxmltest.Para("A box before the picture.") + `</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>` +
+		`<pic:pic><pic:nvPicPr><pic:cNvPr id="5" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:link="rId9"/></pic:blipFill></pic:pic>` +
+		`</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>`)
+	pkg := ooxmltest.Docx(para(run(text("One."))+vml) + para(run(text("Two."))+dml) + para(run(text("Three."))+group))
+	for pkg.ExternalRel("word/document.xml", ooxmltest.RelImage, "https://example.org/p.png") != "rId9" {
+	}
+	expectBlocks(t, word(t, pkg, nil),
+		`paragraph "One."`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
+		`paragraph "Caption in the shape."`,
+		`paragraph "Two."`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
+		`paragraph "Text on the picture."`,
+		`paragraph "Three."`,
+		`paragraph "A box before the picture."`,
+		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
+	)
+}
