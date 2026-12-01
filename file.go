@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"os"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -277,11 +279,8 @@ func (f *File) open(first bool) (*session, error) {
 		if pkg.Untyped() {
 			warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, "the package has no table of content types ([Content_Types].xml); its parts were found by the relationships that lead to them")
 		}
-		if pkg.HasContentType(vbaContentType) {
-			warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "a VBA project (macros); its code is read as text into the stored part, and none of it is run")
-		}
 		if errors.Is(err, opc.ErrBudget) {
-			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading document properties")
+			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document properties are cut off there"))
 		}
 	}
 	sess := &session{pkg: pkg}
@@ -635,8 +634,17 @@ func (f *File) embedded(ctx context.Context, sess *session, tallies []*unit.Tall
 		limited = limited || t.Limited
 		// With a limit met, or no text left to take, the embedded files
 		// are listed and not read.
-		children, bad, err := media.Embedded(ctx, sess.pkg, &f.opts, t.Rels, seen, !limited && !gofastcore.TextBudgetFrom(ctx).Spent())
+		children, bad, equations, err := media.Embedded(ctx, sess.pkg, &f.opts, t.Rels, seen, !limited && !gofastcore.TextBudgetFrom(ctx).Spent())
 		out = append(out, children...)
+		if equations > 0 {
+			// Set, not added: the files are handed on again each time
+			// they are asked for (Children). No reader counts equations
+			// of its own in a part whose files are handed on here.
+			unread := make(map[string]int, len(t.Unread)+1)
+			maps.Copy(unread, t.Unread)
+			unread[warn.UnreadEquation] = equations
+			t.Unread = unread
+		}
 		if len(bad) > 0 {
 			t.Damaged = append(t.Damaged[:len(t.Damaged):len(t.Damaged)], bad...)
 		}
@@ -656,9 +664,9 @@ func (f *File) Document(ctx context.Context) (*gofastcore.Document, error) {
 	}
 	doc := gofastcore.New(f.source.Format)
 	doc.Source, doc.Metadata = f.source, f.meta
-	warnAll(doc, f.opened)
+	ws := append([]gofastcore.Warning(nil), f.opened...)
 	if asked > len(selected) {
-		warnAll(doc, []gofastcore.Warning{f.capped(asked, len(selected))})
+		ws = append(ws, f.capped(asked, len(selected)))
 	}
 	pictures := once{}
 	var tallies []*unit.Tally
@@ -674,8 +682,8 @@ func (f *File) Document(ctx context.Context) (*gofastcore.Document, error) {
 		return nil, err
 	}
 	doc.Children = f.embedded(ctx, sess, tallies)
-	warnAll(doc, sess.src.Summary(tallies))
-	warnAll(doc, f.replacedWarnings())
+	ws = append(ws, sess.src.Summary(tallies)...)
+	warnAll(doc, oneEach(append(ws, f.replacedWarnings()...)))
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -830,13 +838,13 @@ func (f *File) Rows(ctx context.Context, number, band int) iter.Seq2[gofastcore.
 // outside the file). It is complete once every part has been read.
 func (f *File) Warnings() []gofastcore.Warning {
 	var doc gofastcore.Document
-	warnAll(&doc, f.opened)
+	ws := append([]gofastcore.Warning(nil), f.opened...)
 	if selected, asked, err := f.selection(); err == nil && asked > len(selected) {
-		warnAll(&doc, []gofastcore.Warning{f.capped(asked, len(selected))})
+		ws = append(ws, f.capped(asked, len(selected)))
 	}
 	sess, _, tallies := f.known()
-	warnAll(&doc, sess.src.Summary(tallies))
-	warnAll(&doc, f.replacedWarnings())
+	ws = append(ws, sess.src.Summary(tallies)...)
+	warnAll(&doc, oneEach(append(ws, f.replacedWarnings()...)))
 	return doc.Warnings
 }
 
@@ -852,7 +860,56 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 	if n.InvalidUTF8 > 0 {
 		w = append(w, gofastcore.Warning{Code: gofastcore.WarnTextUnmappedGlyphs, Severity: gofastcore.SeverityWarning, Message: warn.InvalidUTF8(n.InvalidUTF8)})
 	}
+	// What the scanners' own bounds left out: attributes past the most
+	// kept of one tag, values cut, elements nested too deep.
+	if msg := n.Cuts.CutMessage(); msg != "" {
+		w = append(w, gofastcore.Warning{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: msg})
+	}
 	return w
+}
+
+// oneEach gives each shared code once, as core's rule asks of a document's
+// warnings, but limit.exceeded, which is given once for each bound
+// reached: two warnings of one code (control characters removed in the
+// document properties and in the shared strings of a workbook; a package
+// repaired in two ways) become one, at the place of the first, with the
+// higher severity. Messages that each begin with a number become their
+// sum, with each in brackets ("15 (12 in document properties, 3 in
+// shared strings)"); others are joined with "; ".
+func oneEach(ws []gofastcore.Warning) []gofastcore.Warning {
+	seen := map[string][]int{}
+	for i, w := range ws {
+		if w.Code != gofastcore.WarnLimitExceeded {
+			seen[w.Code] = append(seen[w.Code], i)
+		}
+	}
+	out := ws[:0:0]
+	for i, w := range ws {
+		at := seen[w.Code]
+		if len(at) < 2 {
+			out = append(out, w)
+			continue
+		}
+		if at[0] != i {
+			continue // merged into the first
+		}
+		sum, numbered := 0, true
+		msgs := make([]string, len(at))
+		for k, j := range at {
+			msgs[k] = ws[j].Message
+			n, err := strconv.Atoi(strings.Fields(ws[j].Message + " x")[0])
+			numbered = numbered && err == nil
+			sum += n
+			w.Severity = max(w.Severity, ws[j].Severity)
+		}
+		if numbered {
+			w.Message = strconv.Itoa(sum) + " (" + strings.Join(msgs, ", ") + ")"
+		} else {
+			w.Message = strings.Join(msgs, "; ")
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // warnAll adds ws to doc through Document.Warn, which bounds how many a
@@ -886,11 +943,16 @@ func (f *File) Children(ctx context.Context) ([]*gofastcore.Document, error) {
 	sess.src.Begin()
 	out := f.embedded(ctx, sess, tallies)
 	// An embedded file that could not be read is a damaged part of the
-	// document, which Warnings reports.
+	// document, which Warnings reports; so is an equation object, as
+	// content that is not read.
 	f.mu.Lock()
 	for i, index := range indexes {
 		if t := f.tallies[index]; t != nil && len(tallies[i].Damaged) > len(t.Damaged) {
 			t.Damaged = tallies[i].Damaged
+		}
+		// And an equation object, which Warnings counts as not read.
+		if t := f.tallies[index]; t != nil && tallies[i].Unread[warn.UnreadEquation] > 0 {
+			t.Unread = tallies[i].Unread
 		}
 	}
 	f.mu.Unlock()

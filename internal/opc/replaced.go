@@ -7,7 +7,8 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 )
 
-// Counts is what a scanner read as U+FFFD in a part.
+// Counts is what a scanner read as U+FFFD in a part, and what its bounds
+// cut.
 type Counts struct {
 	// CharRefs: character references to no character XML allows (&#0;,
 	// a surrogate, a number past U+10FFFF), xmlscan's
@@ -17,11 +18,35 @@ type Counts struct {
 	// that are not part of a UTF-8 character, xmlscan's
 	// Stats.InvalidUTF8.
 	InvalidUTF8 int
+	// Cuts holds the counts of what the scanner's bounds cut (Stats.Cuts):
+	// attributes past the most kept of one tag, values, names, namespace
+	// declarations and entities cut, elements nested too deep.
+	Cuts xmlscan.Stats
 }
 
-// CountsOf returns what s has read as U+FFFD so far.
+// CountsOf returns what s has read as U+FFFD, and cut, so far.
 func CountsOf(s *xmlscan.Scanner) Counts {
-	return Counts{CharRefs: s.Stats.CharRefsReplaced, InvalidUTF8: s.Stats.InvalidUTF8}
+	st := &s.Stats
+	return Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: xmlscan.Stats{
+		AttrsCut: st.AttrsCut, ValuesCut: st.ValuesCut, NamesCut: st.NamesCut,
+		BindingsCut: st.BindingsCut, EntitiesCut: st.EntitiesCut, Flattened: st.Flattened,
+	}}
+}
+
+// most returns, for each count, the larger of a and b.
+func most(a, b xmlscan.Stats) xmlscan.Stats {
+	return xmlscan.Stats{
+		AttrsCut: max(a.AttrsCut, b.AttrsCut), ValuesCut: max(a.ValuesCut, b.ValuesCut), NamesCut: max(a.NamesCut, b.NamesCut),
+		BindingsCut: max(a.BindingsCut, b.BindingsCut), EntitiesCut: max(a.EntitiesCut, b.EntitiesCut), Flattened: max(a.Flattened, b.Flattened),
+	}
+}
+
+// SumCuts returns, for each count of what a scanner cut, a and b added.
+func SumCuts(a, b xmlscan.Stats) xmlscan.Stats {
+	return xmlscan.Stats{
+		AttrsCut: a.AttrsCut + b.AttrsCut, ValuesCut: a.ValuesCut + b.ValuesCut, NamesCut: a.NamesCut + b.NamesCut,
+		BindingsCut: a.BindingsCut + b.BindingsCut, EntitiesCut: a.EntitiesCut + b.EntitiesCut, Flattened: a.Flattened + b.Flattened,
+	}
 }
 
 // Replaced counts what the parts' scanners read as U+FFFD. A part counts
@@ -34,7 +59,7 @@ type Replaced struct {
 
 // Add counts c in the part or section called name.
 func (r *Replaced) Add(name string, c Counts) {
-	if r == nil || c.CharRefs <= 0 && c.InvalidUTF8 <= 0 {
+	if r == nil || c.CharRefs <= 0 && c.InvalidUTF8 <= 0 && c.Cuts.Cuts() <= 0 {
 		return
 	}
 	r.mu.Lock()
@@ -43,7 +68,7 @@ func (r *Replaced) Add(name string, c Counts) {
 		r.n = map[string]Counts{}
 	}
 	was := r.n[name]
-	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8)}
+	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: most(was.Cuts, c.Cuts)}
 }
 
 // Total returns what was counted in all parts.
@@ -57,6 +82,7 @@ func (r *Replaced) Total() Counts {
 	for _, c := range r.n {
 		total.CharRefs += c.CharRefs
 		total.InvalidUTF8 += c.InvalidUTF8
+		total.Cuts = SumCuts(total.Cuts, c.Cuts)
 	}
 	return total
 }

@@ -68,7 +68,7 @@ func documentCost(doc *gofastcore.Document) (n int) {
 func cutForText(doc *gofastcore.Document) bool {
 	for _, p := range doc.Parts {
 		for _, w := range p.Warnings {
-			if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, "amount of text") {
+			if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, "limit on text") {
 				return true
 			}
 		}

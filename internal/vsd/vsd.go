@@ -551,6 +551,7 @@ func (dr *Drawing) Read(ctx context.Context, index int) *unit.Result {
 	if index == dr.Stored() {
 		p := stored.NewPart(ctx, index+1)
 		d.recordsets(ctx, p)
+		dr.extra.Properties(p)
 		dr.extra.Macros(ctx, d.pkg, p)
 		dr.extra.XML(ctx, d.pkg, p)
 		dr.extra.AfterEnd(d.pkg, p)
@@ -606,6 +607,9 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	out = append(out, d.lost.Warnings()...)
 	out = append(out, warn.Package(d.pkg)...)
+	if w, ok := warn.Active(d.pkg.HasContentType(warn.VBAContentType)); ok {
+		out = append(out, w)
+	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
 			gofastcore.ExternalReferenceMessage(external, ""))
@@ -622,7 +626,7 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, msg)
 	}
 	if d.exceeded.Load() && len(tallies) == 0 {
-		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached before any page was read")
+		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("no page was read"))
 	}
 	return out
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/AOShei/go-fast-core/charset"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/fieldcode"
-	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
@@ -1002,10 +1001,10 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	switch {
 	case kind == roleTitle:
 		b.Kind, b.Level = gofastcore.KindHeading, 1
-		b.Attrs = map[string]string{"style": "title"}
+		b.Attrs = map[string]string{gofastcore.AttrStyle: gofastcore.StyleTitle}
 	case kind == roleSubtitle:
 		b.Kind, b.Level = gofastcore.KindHeading, 2
-		b.Attrs = map[string]string{"style": "subtitle"}
+		b.Attrs = map[string]string{gofastcore.AttrStyle: gofastcore.StyleSubtitle}
 	case outline >= 0 && outline < 9:
 		b.Kind, b.Level = gofastcore.KindHeading, uint8(outline)+1
 		if b.Level > 6 {
@@ -1952,30 +1951,28 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 	}
 	if cols > maxColumns || len(rows)*cols > 16*cells+4096 {
 		p.r.flattened++
+		// Each row is a line: its cells with a tab between, kept as they
+		// are (Keep), a cell the file declares not shown in a span with
+		// its reasons, which the builder places as it ends the line.
+		var bt blocktext.Builder
 		for r, row := range rows {
-			var line []byte
-			var spans []gofastcore.Span
+			bt.Reset()
 			for i, c := range row {
 				if i > 0 {
-					line = append(line, '\t')
+					bt.AppendString("\t", blocktext.Keep)
 				}
-				at := len(line)
-				line = append(line, strings.ReplaceAll(c.text, "\n", " ")...)
+				text := strings.ReplaceAll(c.text, "\n", " ")
 				if c.hidden != 0 {
-					spans = append(spans, gofastcore.Span{Start: at, End: len(line), Display: c.hidden})
+					h := bt.Open(gofastcore.Span{Display: c.hidden})
+					bt.AppendString(text, blocktext.Keep)
+					bt.Close(h)
+				} else {
+					bt.AppendString(text, blocktext.Keep)
 				}
 			}
-			from, to := 0, len(line)
-			for from < to && (line[from] == ' ' || line[from] == '\t') {
-				from++
-			}
-			for to > from && (line[to-1] == ' ' || line[to-1] == '\t') {
-				to--
-			}
-			if from < to {
+			if text, spans, display := bt.Finish(); text != "" {
 				p.produced++
-				b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: string(line[from:to])}
-				b.Spans, b.Display = hidden.Settle(spans, from, to, line)
+				b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text, Spans: spans, Display: display}
 				if _, rowHidden := slices.BinarySearch(hiddenRows, r); rowHidden {
 					b.SetDisplayWhole(gofastcore.DisplayHidden)
 				}

@@ -121,7 +121,7 @@ func (sh *sheet) choices() []placed {
 		}
 		if !sh.room.Take(gofastcore.BlockCost + len(text) + where.Len()) {
 			if sh.cut == "" {
-				sh.cut = "the limit on the amount of text was reached"
+				sh.cut = gofastcore.TextLimitMessage("")
 			}
 			break
 		}

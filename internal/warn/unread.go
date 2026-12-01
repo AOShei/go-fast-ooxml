@@ -16,15 +16,15 @@ const (
 	UnreadNotesMedia   = "audio or video clip in speaker notes"
 	UnreadMedia        = "audio or video clip"
 	UnreadTags         = "programmable tag list"
-	// Word.
-	UnreadGlossary    = "building block of the glossary document"
-	UnreadPlaceholder = "placeholder of a content control"
 	// Excel.
 	UnreadFormula     = "binary formula not read back"
 	UnreadDialogSheet = "dialog sheet"
 	// Charts, in all three.
 	UnreadChartTextBox = "text box drawn on a chart"
 	UnreadChartLabel   = "chart data label with its own text"
+	// An OLE object of Equation Editor or MathType, in all three: as
+	// go-fast-rtf names an equation it does not read.
+	UnreadEquation = "equation"
 )
 
 // unreadMany names each kind for any number but one.
@@ -36,12 +36,11 @@ var unreadMany = map[string]string{
 	UnreadNotesMedia:   "audio or video clips in speaker notes",
 	UnreadMedia:        "audio or video clips",
 	UnreadTags:         "programmable tag lists",
-	UnreadGlossary:     "building blocks of the glossary document",
-	UnreadPlaceholder:  "placeholders of content controls",
 	UnreadFormula:      "binary formulas not read back",
 	UnreadDialogSheet:  "dialog sheets",
 	UnreadChartTextBox: "text boxes drawn on a chart",
 	UnreadChartLabel:   "chart data labels with their own text",
+	UnreadEquation:     "equations",
 }
 
 // Unread returns the message of input.unread_content for the counts of
@@ -56,4 +55,53 @@ func Unread(counts map[string]int) string {
 		items = append(items, gofastcore.Unread{N: n, One: one, Many: unreadMany[one]})
 	}
 	return gofastcore.UnreadContentMessage(items)
+}
+
+// VBAContentType is the content type of a package's VBA project.
+const VBAContentType = "application/vnd.ms-office.vbaProject"
+
+// The kinds of active content counted in input.active_content, worded
+// as go-fast-msbin words them for .doc, .xls and .ppt files.
+var (
+	// ActiveVBA is a VBA project (macros), whose code is read as text
+	// into the stored part.
+	ActiveVBA = gofastcore.Active{One: "VBA project (macros)", Many: "VBA projects (macros)", Stored: true}
+	// ActiveDDE is a Word DDE or DDEAUTO field.
+	ActiveDDE = gofastcore.Active{One: "DDE field, which asks another program for data", Many: "DDE fields, which ask another program for data"}
+	// ActiveAction is a PowerPoint action that starts a program, opens a
+	// file or runs a macro.
+	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro"}
+	// ActiveMacroSheet is an Excel 4.0 macro sheet, whose formulas are
+	// read as text into the stored part (what its cells show is read).
+	ActiveMacroSheet = gofastcore.Active{One: "macro sheet (Excel 4.0 macros)", Many: "macro sheets (Excel 4.0 macros)", Stored: true}
+)
+
+// Active returns the one input.active_content warning of a document
+// (severity info), whose package has a VBA project if vba is set, and
+// which holds n of each of the kinds given, as pairs of a kind and its
+// number; ok is false when there is nothing to say.
+func Active(vba bool, counts ...ActiveCount) (w gofastcore.Warning, ok bool) {
+	var items []gofastcore.Active
+	if vba {
+		k := ActiveVBA
+		k.N = 1
+		items = append(items, k)
+	}
+	for _, c := range counts {
+		k := c.Kind
+		k.N = c.N
+		items = append(items, k)
+	}
+	msg := gofastcore.ActiveContentMessage(items)
+	if msg == "" {
+		return gofastcore.Warning{}, false
+	}
+	return gofastcore.Warning{Code: gofastcore.WarnInputActiveContent, Severity: gofastcore.SeverityInfo, Message: msg}, true
+}
+
+// ActiveCount is a kind of active content and how many of it a document
+// holds.
+type ActiveCount struct {
+	Kind gofastcore.Active
+	N    int
 }

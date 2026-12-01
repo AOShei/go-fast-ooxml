@@ -193,8 +193,6 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	return f.Document(ctx)
 }
 
-const vbaContentType = "application/vnd.ms-office.vbaProject"
-
 // wrap turns a container error into one that wraps the matching shared
 // error.
 func wrap(err error) error {

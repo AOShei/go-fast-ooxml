@@ -19,13 +19,7 @@ const (
 
 // ErrText is what a reader ends a scan with when the document has taken
 // all the text it may hold (gofastcore.Limits.MaxTextBytes).
-var ErrText = errors.New("the limit on the amount of text was reached")
-
-// TextCut is the message of the limit.exceeded warning on a part cut off
-// for that reason; what stands for "part" is the kind of part.
-func TextCut(noun string) string {
-	return "the limit on the amount of text was reached; the " + noun + " is cut off there"
-}
+var ErrText = errors.New(gofastcore.TextLimitMessage(""))
 
 // Unmapped is the message of gofastcore.WarnTextUnmappedGlyphs: n codes of
 // a symbol font that have no character in Unicode.

@@ -29,6 +29,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/props"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -41,9 +42,10 @@ const (
 
 // Source names the parts a package keeps for the file as a whole.
 type Source struct {
-	vba      []string // VBA projects
-	xml      []string // custom XML data
-	afterEnd bool     // data follows the end of the archive
+	custom   props.Result // custom properties (props.Custom), and what was cut of them
+	vba      []string     // VBA projects
+	xml      []string     // custom XML data
+	afterEnd bool         // data follows the end of the archive
 	// The VBA projects found by their content type, and the custom XML
 	// parts, past the bounds on each: they are not read.
 	moreVBA, moreXML int
@@ -95,6 +97,7 @@ func Find(pkg *opc.Package, rels []opc.Rel) Source {
 	}
 	_, n := pkg.Trailing()
 	src.afterEnd = n > 0
+	src.custom, _ = props.Custom(pkg) // the decompression budget is the readers' to say
 	return src
 }
 
@@ -115,7 +118,34 @@ func hasText(pkg *opc.Package, name string) bool {
 }
 
 // Empty reports whether there is nothing to read.
-func (s Source) Empty() bool { return len(s.vba) == 0 && len(s.xml) == 0 && !s.afterEnd }
+func (s Source) Empty() bool {
+	return len(s.vba) == 0 && len(s.xml) == 0 && !s.afterEnd && len(s.custom.Custom) == 0
+}
+
+// Properties reads the custom properties into the part (go-fast-core's
+// stored kind custom_property), a block for each, "name: value", with
+// its name in Attrs["name"], in the order of the file; and says what the
+// bounds cut of them.
+func (s Source) Properties(p *Part) {
+	c := &s.custom
+	for _, prop := range c.Custom {
+		text := prop.Name + ": " + prop.Value
+		if prop.Value == "" {
+			text = prop.Name
+		}
+		if !p.Add(gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text,
+			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredCustomProperty, gofastcore.AttrName: prop.Name}}) {
+			return
+		}
+	}
+	p.Lost.AddCut(warn.CapPropertyValue, c.ValuesCut, c.ValueBytes)
+	p.Lost.AddCut(warn.CapPropertyName, c.NamesCut, c.NameBytes)
+	p.Lost.Add(warn.CapCustomProps, c.CustomPast)
+	p.Damaged = append(p.Damaged, c.Damaged...)
+	if c.Removed > 0 {
+		p.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, strconv.Itoa(c.Removed)+" in custom properties")
+	}
+}
 
 // Macros reads the modules of the VBA projects into the part.
 func (s Source) Macros(ctx context.Context, pkg *opc.Package, p *Part) {
@@ -308,10 +338,10 @@ func (p *Part) note(name string, err error) {
 // Part.Finish). It reports whether a limit cut the reading short.
 func (p *Part) Finish() (limited bool) {
 	if p.budget {
-		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; what the file stores is cut off there")
+		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("what the file stores is cut off there"))
 	}
 	if p.cut {
-		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the limit on the amount of text was reached; what the file stores is cut off there")
+		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("what the file stores is cut off there"))
 	}
 	if p.undecoded > 0 {
 		pages := make([]string, len(p.codePages))

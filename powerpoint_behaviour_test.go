@@ -785,7 +785,7 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 		codes = append(codes, w.Code+": "+w.Message)
 	}
 	want := []string{
-		"input.active_content: 1 action that starts a program, opens a file or runs a macro; none was run",
+		"input.active_content: 1 action that starts a program, opens a file or runs a macro; none of it is run",
 		"input.external_reference: 1 reference to a file or address outside the document; nothing was fetched",
 		"input.unread_content: 1 audio or video clip",
 	}
@@ -1165,9 +1165,9 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 		}
 		pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/plan.xlsx") // rId3
 		msgs, _ := warningsOf(powerpoint(t, pkg, nil), gofastcore.WarnInputActiveContent)
-		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none was run"
+		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none of it is run"
 		if c.want == 1 {
-			want = "1 action that starts a program, opens a file or runs a macro; none was run"
+			want = "1 action that starts a program, opens a file or runs a macro; none of it is run"
 		}
 		if len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%s: input.active_content %q, want %q", c.name, msgs, want)
@@ -1187,7 +1187,7 @@ func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
 	pkg.Master("", testMaster()+link, "", testTxStyles)
 	for _, workers := range []int{1, 4} {
 		msgs, _ := warningsOf(powerpoint(t, pkg, &gofastcore.Options{Workers: workers}), gofastcore.WarnInputActiveContent)
-		if want := "2 actions that start a program, open a file or run a macro; none was run"; len(msgs) != 1 || msgs[0] != want {
+		if want := "2 actions that start a program, open a file or run a macro; none of it is run"; len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%d workers: input.active_content %q, want %q", workers, msgs, want)
 		}
 	}
@@ -1219,7 +1219,7 @@ func TestPowerPointLinkToAnotherPresentation(t *testing.T) {
 	for _, w := range doc.Warnings {
 		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
 	}
-	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none was run (info)"
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none of it is run (info)"
 	if strings.Join(codes, "\n") != want {
 		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
 	}
@@ -1247,7 +1247,7 @@ func TestPowerPointActionThatOpensAFile(t *testing.T) {
 	for _, w := range doc.Warnings {
 		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
 	}
-	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none was run (info)"
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none of it is run (info)"
 	if strings.Join(codes, "\n") != want {
 		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
 	}

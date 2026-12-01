@@ -3,7 +3,6 @@
 package wml
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strconv"
@@ -71,6 +70,7 @@ type reader struct {
 	// named by a relationship the part does not have: each said once,
 	// however often it is met.
 	damaged, missing warn.Names
+	damagedList      []string // the damaged parts, each once, in order
 
 	styles    *styles
 	numbering *numbering
@@ -111,24 +111,15 @@ type reader struct {
 	unread            map[string]int         // content of kinds that are not read
 }
 
-// unreadGlossary is a building block of the glossary document (AutoText,
-// a cover page), as it is named in input.unread_content.
-const unreadGlossary = warn.UnreadGlossary
-
-// unreadPlaceholder is a building block of the glossary document that is
-// the placeholder of a content control (its gallery is placeholder): the
-// text the control shows while it is empty, which is in the body while
-// the control shows it.
-const unreadPlaceholder = warn.UnreadPlaceholder
-
 // Extract reads the Word document whose main part is named main into doc:
 // it appends one body part, and puts the warnings about the document and
 // the files it embeds on doc. It returns what the document holds of
-// kinds that are not read, by kind, for input.unread_content.
+// kinds that are not read, by kind, for input.unread_content, and its
+// DDE fields, for input.active_content.
 //
 // It does not return an error for a damaged or over-budget document: what
 // could be read is in the part, and warnings say what could not.
-func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int) {
+func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active int, damaged []string) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
 		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
 		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1},
@@ -141,7 +132,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	rels, err := pkg.Rels(main)
 	r.noteErr(opc.RelsName(main), err)
 	byID := make(map[string]opc.Rel, len(rels))
-	stylesPart, glossary := "", ""
+	stylesPart := ""
 	// The theme first: styles name its colours.
 	for _, rel := range rels {
 		if !rel.External && ns.IsRel(rel.Type, ns.RelTheme) {
@@ -155,8 +146,6 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 			// Counted with the places of the body (outside.Places).
 		case ns.IsRel(rel.Type, ns.RelStyles):
 			stylesPart = rel.Target
-		case ns.IsRel(rel.Type, ns.RelGlossary) && glossary == "":
-			glossary = rel.Target
 		case ns.IsRel(rel.Type, ns.RelNumbering):
 			r.load(rel.Target, func(s *xmlscan.Scanner) {
 				r.numbering = readNumbering(s)
@@ -261,11 +250,8 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	}
 	// The workbooks the charts embed are files the document embeds.
 	r.embedded(append(rels[:len(rels):len(rels)], r.charts...))
-	// The glossary document is not read: its building blocks are
-	// counted, last, so that what is read comes first under the limits.
-	r.load(glossary, r.glossary)
 	r.finish()
-	return r.unread
+	return r.unread, r.active, r.damagedList
 }
 
 // count notes n pieces of content of a kind that is not read.
@@ -277,56 +263,6 @@ func (r *reader) count(kind string, n int) {
 		r.unread = map[string]int{}
 	}
 	r.unread[kind] += n
-}
-
-// glossary counts the building blocks of the glossary document
-// (w:glossaryDocument) that hold text: those with a w:t that is not all
-// spaces. The placeholders of content controls, whose gallery
-// (w:docPartPr/w:category/w:gallery) is placeholder, are counted apart
-// from the others. Only what the count needs is read: once a building
-// block is known to hold text, the rest of its body is skipped, element
-// by element (Skip).
-func (r *reader) glossary(s *xmlscan.Scanner) {
-	var buf []byte
-	blocks, placeholders := 0, 0
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || !s.Is(ns.Word, "docPart") {
-			continue
-		}
-		own, placeholder := false, false
-		depth := s.Depth()
-		props := 0 // the depth of the docPart's w:docPartPr, while it is open
-		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if s.Kind() != xmlscan.Start {
-				if props > 0 && s.Depth() < props {
-					props = 0
-				}
-				continue
-			}
-			switch {
-			case s.Depth() == depth+1 && s.Is(ns.Word, "docPartPr"):
-				props = s.Depth()
-			case props > 0 && s.Depth() == props+2 && s.Is(ns.Word, "gallery"):
-				v, _ := s.Attr(ns.Word, "val")
-				placeholder = placeholder || string(v) == "placeholder"
-			case props > 0:
-			case own:
-				s.Skip() // the text is known: the rest is not needed
-			case s.Is(ns.Word, "t"):
-				buf = s.AppendText(buf[:0])
-				own = len(bytes.TrimSpace(buf)) > 0
-			}
-		}
-		switch {
-		case !own:
-		case placeholder:
-			placeholders++
-		default:
-			blocks++
-		}
-	}
-	r.count(unreadGlossary, blocks)
-	r.count(unreadPlaceholder, placeholders)
 }
 
 // load reads a supporting part. Damage to it is reported and what was read
@@ -355,7 +291,17 @@ func (r *reader) noteErr(name string, err error) {
 	case errors.Is(err, warn.ErrText):
 		r.textCut = true
 	default:
-		r.damaged.AddOnce(clean.Label(name))
+		r.damage(name)
+	}
+}
+
+// damage notes a part that could not be read to its end, once.
+func (r *reader) damage(name string) {
+	name = clean.Label(name)
+	before := r.damaged.Len()
+	r.damaged.AddOnce(name)
+	if r.damaged.Len() > before {
+		r.damagedList = append(r.damagedList, name)
 	}
 }
 
@@ -607,10 +553,11 @@ func (r *reader) imageBlock(name, alt string) gofastcore.Block {
 // extractor: other Office files, and objects inserted from other programs.
 func (r *reader) embedded(rels []opc.Rel) {
 	// With no text left to take, the embedded files are listed, not read.
-	children, damaged, err := media.Embedded(r.ctx, r.pkg, r.opts, rels, r.children, !r.budget && !r.text.Spent())
+	children, damaged, equations, err := media.Embedded(r.ctx, r.pkg, r.opts, rels, r.children, !r.budget && !r.text.Spent())
 	r.doc.Children = append(r.doc.Children, children...)
+	r.count(warn.UnreadEquation, equations)
 	for _, name := range damaged {
-		r.damaged.AddOnce(clean.Label(name))
+		r.damage(name)
 	}
 	r.noteErr("", err)
 }
@@ -629,15 +576,14 @@ func (r *reader) finish() {
 		}
 	}
 	if r.budget {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; the document is cut off there")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document is cut off there"))
 	}
 	if r.textCut {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, warn.TextCut("document"))
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the document is cut off there"))
 	}
 	r.lost.Say(part)
-	if msg := r.damaged.Message(warn.DamagedOne, warn.DamagedMany); msg != "" {
-		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, msg)
-	}
+	// The parts that could not be read to their end are said with those
+	// of the stored part, in one warning (Body.Summary).
 	if msg := r.missing.Message("drawing names a chart or diagram the document does not have", "drawings name a chart or diagram the document does not have"); msg != "" {
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, msg)
 	}
@@ -671,15 +617,6 @@ func (r *reader) finish() {
 	if r.external > 0 {
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(r.external, ""))
 	}
-	if r.active > 0 {
-		// In the words of go-fast-msbin, which counts the same fields of
-		// a Word 97 document.
-		msg := strconv.Itoa(r.active) + " DDE fields, which ask another program for data; none was run"
-		if r.active == 1 {
-			msg = "1 DDE field, which asks another program for data; none was run"
-		}
-		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
-	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)
 }
@@ -694,13 +631,14 @@ type Body struct {
 
 	settings string        // the settings part, if it has document variables
 	extra    stored.Source // the VBA project and custom XML data
+	glossary string        // the glossary document, if a building block has text
 }
 
 // Open prepares the Word document whose main part is named main. Only
 // what says whether the document has a stored part is read until Read.
 func Open(pkg *opc.Package, main string, opts *gofastcore.Options) *Body {
 	b := &Body{pkg: pkg, main: main, opts: opts}
-	b.settings, b.extra = findStored(pkg, main)
+	b.settings, b.extra, b.glossary = findStored(pkg, main)
 	b.after = pkg.Budget()
 	return b
 }
@@ -717,7 +655,7 @@ func (b *Body) Len() int {
 // Stored returns the index of the stored part, which is 1, or -1 if the
 // document has nothing for one.
 func (b *Body) Stored() int {
-	if b.settings == "" && b.extra.Empty() {
+	if b.settings == "" && b.glossary == "" && b.extra.Empty() {
 		return -1
 	}
 	return 1
@@ -740,9 +678,9 @@ func (b *Body) Read(ctx context.Context, index int) *unit.Result {
 		return b.readStored(ctx)
 	}
 	doc := &gofastcore.Document{}
-	unread := Extract(ctx, b.pkg, b.main, b.opts, doc)
+	unread, active, damaged := Extract(ctx, b.pkg, b.main, b.opts, doc)
 	res := &unit.Result{Part: doc.Parts[0]}
-	res.Unread = unread
+	res.Unread, res.Programs, res.Damaged = unread, active, damaged
 	res.Warnings, res.Children = doc.Warnings, doc.Children
 	res.Limited = res.Part.Has(gofastcore.WarnLimitExceeded)
 	return res
@@ -754,6 +692,7 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	var out []gofastcore.Warning
 	var damaged warn.Names
 	unread := map[string]int{}
+	active := 0
 	for _, t := range tallies {
 		out = append(out, t.Warnings...)
 		for _, name := range t.Damaged {
@@ -762,6 +701,10 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		for kind, n := range t.Unread {
 			unread[kind] += n
 		}
+		active += t.Programs
+	}
+	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveDDE, N: active}); ok {
+		out = append(out, w)
 	}
 	if msg := warn.Unread(unread); msg != "" {
 		out = append(out, gofastcore.Warning{Code: gofastcore.WarnInputUnreadContent, Severity: gofastcore.SeverityWarning, Message: msg})

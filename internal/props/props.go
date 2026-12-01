@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -19,13 +18,11 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
-// Bounds on what a file can put into Metadata.Extra through its custom
-// properties.
+// Bounds on the custom properties read.
 const (
 	maxCustom     = warn.MaxCustomProps
 	maxValueBytes = warn.MaxPropertyValue
 	maxCustomName = warn.MaxPropertyName
-	customPrefix  = "custom."
 
 	conventionCore = "docprops/core.xml"
 	conventionApp  = "docprops/app.xml"
@@ -46,7 +43,15 @@ type Result struct {
 	ValuesCut, ValueBytes int64
 	NamesCut, NameBytes   int64
 	CustomPast            int64
+	// Custom holds the custom properties (Custom), in the order of the
+	// file: a property the author or a program defined, which
+	// go-fast-core gives as stored data (custom_property).
+	Custom []Prop
 }
+
+// Prop is a custom property: its name as the file writes it, and its
+// value as text.
+type Prop struct{ Name, Value string }
 
 // Warnings returns what the bounds left out as limit.exceeded warnings,
 // one per bound.
@@ -60,16 +65,16 @@ func (r *Result) Warnings() []gofastcore.Warning {
 
 var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
 
-// Read fills a Metadata from the package's core, extended and custom
-// property parts. The parts are found through the package's relationships,
-// then in their conventional places. A package with no properties gives an
-// empty Metadata.
+// Read fills a Metadata from the package's core and extended property
+// parts. The parts are found through the package's relationships, then
+// in their conventional places. A package with no properties gives an
+// empty Metadata. The custom properties are stored data, read by Custom.
 //
 // The only error returned is opc.ErrBudget: a damaged properties part costs
 // that part's values, not the document.
 func Read(p *opc.Package) (Result, error) {
 	var res Result
-	core, app, custom := conventionCore, conventionApp, conventionCust
+	core, app := conventionCore, conventionApp
 	rels, err := p.Rels("")
 	if errors.Is(err, opc.ErrBudget) {
 		return res, err
@@ -81,14 +86,49 @@ func Read(p *opc.Package) (Result, error) {
 			core = r.Target
 		case ns.IsRel(r.Type, ns.RelExtProps, ns.RelExtPropsStrict):
 			app = r.Target
-		case ns.IsRel(r.Type, ns.RelCustomProps, ns.RelCustomStrict):
+		}
+	}
+	return read(p, res, partReader{core, readCore}, partReader{app, readApp})
+}
+
+// Custom reads the package's custom properties into Result.Custom: the
+// part the package's relationships name, else the one in its
+// conventional place, else, in a document of 2003's XML formats,
+// o:CustomDocumentProperties. Its counts of what was cut and removed
+// are the custom properties'.
+func Custom(p *opc.Package) (Result, error) {
+	var res Result
+	custom := conventionCust
+	rels, err := p.Rels("")
+	if errors.Is(err, opc.ErrBudget) {
+		return res, err
+	}
+	for _, r := range rels {
+		if !r.External && ns.IsRel(r.Type, ns.RelCustomProps, ns.RelCustomStrict) {
 			custom = r.Target
 		}
 	}
-	for _, part := range []struct {
-		name string
-		read func(*xmlscan.Scanner, *Result)
-	}{{core, readCore}, {app, readApp}, {custom, readCustom}} {
+	if !p.Has(custom) && p.Has(custom2003) {
+		return read(p, res, partReader{custom2003, readCustom2003})
+	}
+	return read(p, res, partReader{custom, readCustom})
+}
+
+// custom2003 is the part WordprocessingML and SpreadsheetML 2003 keep
+// their o:CustomDocumentProperties in (wordml.Custom, sml.SSCustom).
+const custom2003 = "customdocumentproperties"
+
+// partReader is a part and what reads it.
+type partReader struct {
+	name string
+	read func(*xmlscan.Scanner, *Result)
+}
+
+// read reads each part that is there into res. A part that cannot be
+// read to its end is named in res.Damaged, what was read before kept;
+// the only error is opc.ErrBudget.
+func read(p *opc.Package, res Result, parts ...partReader) (Result, error) {
+	for _, part := range parts {
 		if !p.Has(part.name) {
 			continue
 		}
@@ -203,7 +243,6 @@ func readApp(s *xmlscan.Scanner, res *Result) {
 }
 
 func readCustom(s *xmlscan.Scanner, res *Result) {
-	m := &res.Metadata
 	n := 0
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start || s.Depth() != 2 || !s.Is(ns.CustomProps, "property") {
@@ -227,7 +266,7 @@ func readCustom(s *xmlscan.Scanner, res *Result) {
 			continue
 		}
 		n++
-		extra(m, customPrefix+strings.ToLower(name), v)
+		res.Custom = append(res.Custom, Prop{Name: name, Value: v})
 	}
 }
 
@@ -252,35 +291,12 @@ func parseTime(v string) time.Time {
 }
 
 // Read2003 fills a Metadata from the properties of a document of Office
-// 2003's XML formats (WordprocessingML and SpreadsheetML 2003): the parts
-// props and custom hold their o:DocumentProperties and
-// o:CustomDocumentProperties elements. Either may be missing. The keys are
-// those of the .docx and .xlsx properties they correspond to.
-func Read2003(p *opc.Package, props, custom string) (Result, error) {
-	var res Result
-	for _, part := range []struct {
-		name string
-		read func(*xmlscan.Scanner, *Result)
-	}{{props, read2003}, {custom, readCustom2003}} {
-		if !p.Has(part.name) {
-			continue
-		}
-		var s xmlscan.Scanner
-		c, err := p.Scan(part.name, &s, scanOptions)
-		if err != nil {
-			res.Damaged = append(res.Damaged, part.name)
-			continue
-		}
-		part.read(&s, &res)
-		c.Close()
-		if err := s.Err(); err != nil {
-			if errors.Is(err, opc.ErrBudget) {
-				return res, err
-			}
-			res.Damaged = append(res.Damaged, part.name)
-		}
-	}
-	return res, nil
+// 2003's XML formats (WordprocessingML and SpreadsheetML 2003): the part
+// props holds their o:DocumentProperties element; it may be missing. The
+// keys are those of the .docx and .xlsx properties they correspond to.
+// The custom properties are read by Custom.
+func Read2003(p *opc.Package, props string) (Result, error) {
+	return read(p, Result{}, partReader{props, read2003})
 }
 
 func read2003(s *xmlscan.Scanner, res *Result) {
@@ -331,7 +347,6 @@ func read2003(s *xmlscan.Scanner, res *Result) {
 // named after the properties, with spaces and other characters a name
 // cannot hold written as _xHHHH_.
 func readCustom2003(s *xmlscan.Scanner, res *Result) {
-	m := &res.Metadata
 	n := 0
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start || s.Depth() != 2 {
@@ -355,7 +370,7 @@ func readCustom2003(s *xmlscan.Scanner, res *Result) {
 			continue
 		}
 		n++
-		extra(m, customPrefix+strings.ToLower(name), v)
+		res.Custom = append(res.Custom, Prop{Name: name, Value: v})
 	}
 }
 

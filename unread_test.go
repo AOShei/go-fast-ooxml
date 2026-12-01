@@ -145,36 +145,58 @@ func TestUnreadChartContent(t *testing.T) {
 	})
 }
 
-// The building blocks of a Word document's glossary (AutoText, the text
-// a content control shows while it is empty) are not read, and those
-// with text are counted: the placeholders of content controls apart from
-// the others.
-func TestUnreadWordGlossary(t *testing.T) {
+// The building blocks of a Word document's glossary (AutoText, a cover
+// page, the text a content control shows while it is empty) are content:
+// they are read into the stored part, as go-fast-core's stored kind
+// building_block, each block with its building block's name and gallery.
+// A building block with no text gives nothing; there is no
+// input.unread_content for them.
+func TestWordBuildingBlocks(t *testing.T) {
 	block := func(name, gallery, body string) string {
 		return `<w:docPart><w:docPartPr><w:name w:val="` + name + `"/><w:category><w:name w:val="General"/><w:gallery w:val="` + gallery + `"/></w:category></w:docPartPr>` +
 			`<w:docPartBody>` + body + `</w:docPartBody></w:docPart>`
 	}
 	glossary := `<w:glossaryDocument xmlns:w="` + ooxmltest.NSWord + `"><w:docParts>` +
 		block("Signature", "autoTxt", para(run(text("Kind regards, the team")))) +
-		block("CoverPage", "coverPg", para(run(text("Annual report")))) +
+		block("CoverPage", "coverPg", para(run(text("Annual report")))+para(run(text("Second line")))) +
 		block("DefaultPlaceholder", "placeholder", para(run(text("Click or tap here to enter text.")))) +
-		block("DatePlaceholder", "placeholder", para(run(text("Click to enter a date.")))) +
 		block("EmptyPlaceholder", "placeholder", para(run(text("  ")))) +
 		block("Empty", "autoTxt", `<w:p/>`) +
-		block("Spaces", "autoTxt", para(run(text("   ")))) +
-		// A content control in a building block's body names a gallery of
-		// its own (w:docPartGallery): the block is no placeholder.
 		block("Field", "autoTxt", `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="placeholder"/></w:docPartObj></w:sdtPr><w:sdtContent>`+para(run(text("Insert a name")))+`</w:sdtContent></w:sdt>`) +
 		`</w:docParts></w:glossaryDocument>`
 	pkg := ooxmltest.Docx(para(run(text("The body."))))
 	pkg.Rel("word/document.xml", relGlossary, "glossary/document.xml")
 	pkg.Add("word/glossary/document.xml", ctGlossary, glossary)
 	doc := word(t, pkg, nil)
+	if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
+		t.Fatalf("%d parts", len(doc.Parts))
+	}
+	var got []string
+	for _, b := range doc.Parts[1].Blocks {
+		got = append(got, fmt.Sprintf("%s %q %s %s %s", b.Kind, b.Text, b.Attrs[gofastcore.AttrStored], b.Attrs[gofastcore.AttrName], b.Attrs[gofastcore.AttrGallery]))
+	}
+	want := []string{
+		`paragraph "Kind regards, the team" building_block Signature autoTxt`,
+		`paragraph "Annual report" building_block CoverPage coverPg`,
+		`paragraph "Second line" building_block CoverPage coverPg`,
+		`paragraph "Click or tap here to enter text." building_block DefaultPlaceholder placeholder`,
+		`paragraph "Insert a name" building_block Field autoTxt`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("stored part:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+	expectUnread(t, doc)
+	// The body is read as before.
+	doc.Parts = doc.Parts[:1]
 	expectBlocks(t, doc, `paragraph "The body."`)
-	expectUnread(t, doc, "3 building blocks of the glossary document, 2 placeholders of content controls")
 
-	// A document without a glossary has no such warning.
-	expectUnread(t, word(t, ooxmltest.Docx(para(run(text("The body.")))), nil))
+	// A glossary whose building blocks have no text makes no stored part.
+	empty := ooxmltest.Docx(para(run(text("The body."))))
+	empty.Rel("word/document.xml", relGlossary, "glossary/document.xml")
+	empty.Add("word/glossary/document.xml", ctGlossary, `<w:glossaryDocument xmlns:w="`+ooxmltest.NSWord+`"><w:docParts>`+block("Empty", "autoTxt", `<w:p/>`)+`</w:docParts></w:glossaryDocument>`)
+	if doc := word(t, empty, nil); len(doc.Parts) != 1 {
+		t.Errorf("%d parts for a glossary with no text", len(doc.Parts))
+	}
 }
 
 // The lists of programmable tags that add-ins and macros store on a

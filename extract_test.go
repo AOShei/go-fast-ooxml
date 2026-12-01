@@ -118,7 +118,6 @@ func TestExtractProperties(t *testing.T) {
 	want := map[string]string{
 		"last_modified_by": "Mary Somerville", "revision": "7", "description": "Line one\nline two",
 		"app_version": "16.0000", "company": "Analytical Ltd",
-		"custom.project code": "AE-1843", "custom.reviewed": "true",
 	}
 	for k, v := range want {
 		if m.Extra[k] != v {
@@ -127,6 +126,11 @@ func TestExtractProperties(t *testing.T) {
 	}
 	if len(m.Extra) != len(want) {
 		t.Errorf("extra has %d entries, want %d: %v", len(m.Extra), len(want), m.Extra)
+	}
+	// Custom properties are stored data, in the order of the file, with
+	// their names as written.
+	if got := customProps(doc); len(got) != 2 || got["Project Code"] != "AE-1843" || got["Reviewed"] != "true" {
+		t.Errorf("custom properties %q", got)
 	}
 	if err := doc.Validate(); err != nil {
 		t.Error(err)
@@ -145,6 +149,34 @@ func TestExtractProperties(t *testing.T) {
 func isZeroMetadata(m gofastcore.Metadata) bool {
 	return m.Title == "" && m.Authors == nil && m.Subject == "" && m.Keywords == nil && m.Language == "" &&
 		m.Created.IsZero() && m.Modified.IsZero() && m.Application == "" && !m.Encrypted && m.Extra == nil
+}
+
+// Active content is one input.active_content warning for the document,
+// with every kind it holds, in core's words: a VBA project with the DDE
+// fields of a Word document, the macro sheets of a workbook or the
+// actions of a presentation.
+func TestActiveContentOnce(t *testing.T) {
+	pkg := ooxmltest.Docx(para(simpleField(`DDE Excel "book.xlsx" "R1C1"`, run(text("12")))))
+	pkg.AddBytes("word/vbaProject.bin", ooxmltest.CTVBA, []byte{0xD0, 0xCF})
+	doc, err := extract(t, pkg.Bytes(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo,
+		"1 DDE field, which asks another program for data, 1 VBA project (macros) (read as text into the stored part); none of it is run")
+}
+
+// customProps returns a document's custom properties, as go-fast-core
+// gives them: stored blocks (custom_property) "name: value", by name.
+func customProps(doc *gofastcore.Document) map[string]string {
+	out := map[string]string{}
+	for _, b := range doc.AllBlocks() {
+		if b.Attrs[gofastcore.AttrStored] == gofastcore.StoredCustomProperty {
+			name := b.Attrs[gofastcore.AttrName]
+			out[name] = strings.TrimPrefix(strings.TrimPrefix(b.Text, name), ": ")
+		}
+	}
+	return out
 }
 
 func TestExtractReportsFactsAboutTheFile(t *testing.T) {
@@ -233,8 +265,8 @@ func TestExtractSurvivesDamagedProperties(t *testing.T) {
 	if n := len(doc.Metadata.Title); n > 64<<10 || n < 60<<10 || !warned(doc, gofastcore.WarnLimitExceeded) || warned(doc, "ooxml.property_truncated") {
 		t.Errorf("long title: %d bytes, warnings %+v", n, doc.Warnings)
 	}
-	if len(doc.Metadata.Extra) != 256 {
-		t.Errorf("%d custom properties kept, want 256", len(doc.Metadata.Extra))
+	if n := len(customProps(doc)); n != 256 {
+		t.Errorf("%d custom properties kept, want 256", n)
 	}
 	if err := doc.Validate(); err != nil {
 		t.Error(err)

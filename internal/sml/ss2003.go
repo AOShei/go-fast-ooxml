@@ -16,6 +16,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/formula"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 	"github.com/AOShei/go-fast-ooxml/internal/xmlindex"
 )
@@ -138,6 +139,8 @@ func OpenSS(pkg *opc.Package, layout *SSLayout, opts *gofastcore.Options, cfg Co
 	wb := &workbook{pkg: pkg, opts: opts, ss: true, images: map[string]*gofastcore.Image{}}
 	b := &Book{wb: wb, cfg: cfg}
 	b.docLost.Add(warn.CapSheets, layout.past)
+	b.extra = stored.Find(pkg, nil) // its custom properties
+
 	load := func(name string, read func(*xmlscan.Scanner)) {
 		if b.budget || !pkg.Has(name) {
 			return
@@ -379,17 +382,17 @@ type ssMerge struct {
 // ssBelow holds the merged ranges that reach below their rows, in order
 // of first column, at most maxBelow of them: a sheet has a few at a time.
 // Past that, a range is still merged, and a cell with no index under it
-// is placed as if it were not there.
+// is placed as if it were not there: add says so (warn.CapMergesBelow).
 type ssBelow struct {
 	m     []ssMerge
 	minR1 int32 // the last row of the one that ends first
 }
 
-const maxBelow = 1 << 12
+const maxBelow = warn.MaxMergesBelow
 
 // add keeps m, done with the ranges that end above row first if there is
-// no room.
-func (b *ssBelow) add(m ssMerge, row int32) {
+// no room, and reports whether it did.
+func (b *ssBelow) add(m ssMerge, row int32) bool {
 	if len(b.m) >= maxBelow && row > b.minR1 {
 		kept := b.m[:0]
 		b.minR1 = maxRows
@@ -402,12 +405,13 @@ func (b *ssBelow) add(m ssMerge, row int32) {
 		b.m = kept
 	}
 	if len(b.m) >= maxBelow {
-		return
+		return false
 	}
 	if len(b.m) == 0 || m.r1 < b.minR1 {
 		b.minR1 = m.r1
 	}
 	b.m = ssCover(b.m, m)
+	return true
 }
 
 // ssNote is a comment, kept until the sheet's notes are made.
@@ -612,8 +616,8 @@ func (sh *sheet) readSSRow(row int32, rowStyle *cellStyle, styleOf func(int32) *
 					sh.merges = append(sh.merges, at)
 				}
 			}
-			if at.r1 > row {
-				below.add(ssMerge{at.r1, at.c0, at.c1}, row)
+			if at.r1 > row && !below.add(ssMerge{at.r1, at.c0, at.c1}, row) && sh.pass != passRows {
+				sh.lost.Add(warn.CapMergesBelow, 1)
 			}
 		}
 		this := col

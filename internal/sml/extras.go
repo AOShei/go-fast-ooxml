@@ -190,7 +190,7 @@ func (sh *sheet) comments() []placed {
 		}
 		if !sh.room.Take(gofastcore.BlockCost + len(text)) {
 			if sh.cut == "" {
-				sh.cut = "the limit on the amount of text was reached"
+				sh.cut = gofastcore.TextLimitMessage("")
 			}
 			return
 		}

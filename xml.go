@@ -75,7 +75,7 @@ func (f *File) openSpreadsheetML(first bool, lim opc.Limits) (*session, error) {
 	layout := sml.SSIndex(x)
 	pkg := opc.NewSections(x.Src, lim, layout.Sections)
 	pkg.CountReplaced(&f.replaced)
-	meta, err := props.Read2003(pkg, sml.SSProps, sml.SSCustom)
+	meta, err := props.Read2003(pkg, sml.SSProps)
 	if first {
 		f.source = gofastcore.Source{Format: formatSpreadsheetML, MIME: mimeSpreadsheetML, Name: f.opts.Name, Size: f.size}
 		f.meta = meta.Metadata
@@ -107,7 +107,7 @@ func (f *File) note2003(x *xmlindex.Index, meta props.Result, err error) {
 		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, fmt.Sprintf("%d in document properties", meta.Removed))
 	}
 	if errors.Is(err, opc.ErrBudget) {
-		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading document properties")
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document properties are cut off there"))
 	}
 }
 
@@ -140,8 +140,8 @@ func (f *File) openWordML(first bool, lim opc.Limits) (*session, error) {
 	pkg := opc.NewSections(x.Src, lim, tr.Sections)
 	pkg.CountReplaced(&f.replaced)
 	// What was translated counts as one section, in no part's name.
-	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8})
-	meta, err := props.Read2003(pkg, wordml.Props, wordml.Custom)
+	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8, Cuts: tr.Cuts})
+	meta, err := props.Read2003(pkg, wordml.Props)
 	if first {
 		f.source = gofastcore.Source{Format: formatWordML, MIME: mimeWordML, Name: f.opts.Name, Size: f.size}
 		f.meta = meta.Metadata

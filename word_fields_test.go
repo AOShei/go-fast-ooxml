@@ -90,11 +90,11 @@ func TestWordFieldsThatReferOutside(t *testing.T) {
 	// nested INCLUDETEXT); header, footnote, endnote and comment 1 each.
 	expectWarning(t, doc, gofastcore.WarnInputExternalReference, gofastcore.SeverityWarning, "10 references to files or addresses outside the document; nothing was fetched")
 	// Body 2, footer 1.
-	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "3 DDE fields, which ask another program for data; none was run")
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "3 DDE fields, which ask another program for data; none of it is run")
 
 	// One DDE field, and nothing that refers outside.
 	one := word(t, ooxmltest.Docx(para(complexField(res("12"), `DDEAUTO Excel "C:\\book.xlsx" "R1C1"`))), nil)
-	expectWarning(t, one, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "1 DDE field, which asks another program for data; none was run")
+	expectWarning(t, one, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "1 DDE field, which asks another program for data; none of it is run")
 	expectWarning(t, one, gofastcore.WarnInputExternalReference, 0, "")
 
 	// A field's code stays where it was, as a note, whatever it counts as.
@@ -202,5 +202,5 @@ func TestWordFieldType(t *testing.T) {
 		}
 	}
 	doc := word(t, ooxmltest.Docx(para(complexField(res("r"), `DDEAUTO"Excel" "C:\\book.xlsx" "R1C1"`))), nil)
-	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "1 DDE field, which asks another program for data; none was run")
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "1 DDE field, which asks another program for data; none of it is run")
 }

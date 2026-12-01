@@ -19,6 +19,11 @@ type CompareOptions struct {
 	// NoHeaderRows leaves the number of header rows of tables out, for a
 	// file written by a program that does not record it.
 	NoHeaderRows bool
+	// NoCustomProperties leaves out the custom properties of the
+	// extracted document (stored custom_property blocks), and its stored
+	// part if they were all it held, for a file another program saved
+	// again with properties of its own (LibreOffice's PresentationFormat).
+	NoCustomProperties bool
 }
 
 // CompareBlocks checks an extracted document against the known content of
@@ -27,6 +32,23 @@ type CompareOptions struct {
 // compared only where the expected content gives one.
 func CompareBlocks(t testing.TB, got, want *gofastcore.Document, opts CompareOptions) {
 	t.Helper()
+	if opts.NoCustomProperties && len(got.Parts) > 0 && got.Parts[len(got.Parts)-1].Kind == gofastcore.PartStored {
+		last := got.Parts[len(got.Parts)-1]
+		var kept []gofastcore.Block
+		for _, b := range last.Blocks {
+			if b.Attrs[gofastcore.AttrStored] != gofastcore.StoredCustomProperty {
+				kept = append(kept, b)
+			}
+		}
+		copied := *got
+		copied.Parts = append([]gofastcore.Part(nil), got.Parts...)
+		if len(kept) == 0 {
+			copied.Parts = copied.Parts[:len(copied.Parts)-1]
+		} else {
+			copied.Parts[len(copied.Parts)-1].Blocks = kept
+		}
+		got = &copied
+	}
 	if len(got.Parts) != len(want.Parts) {
 		t.Errorf("document has %d parts, want %d", len(got.Parts), len(want.Parts))
 		return

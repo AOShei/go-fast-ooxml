@@ -127,6 +127,25 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **Word paragraph styles say what a paragraph is** by go-fast-core's
+  table of style names (`KindOfStyle`), the same for .docx, .doc, .rtf
+  and OpenDocument: Title and Subtitle are headings of level 1 and 2
+  (`Attrs["style"]` `title`, `subtitle`), Heading 1 to 9 headings,
+  Quote, Intense Quote, Quotations and Block Text quotes, Preformatted
+  Text, HTML Preformatted, Plain Text, Source Code, Code and Macro Text
+  code. A style's own outline level says more than its name.
+- **Embedded files are children** (`Options.Child`), each once. An OLE
+  object (an `oleObject*.bin` part, a compound file) is unwrapped by
+  go-fast-core's `oleobject`, as go-fast-msbin, go-fast-odf and
+  go-fast-rtf unwrap theirs: the file the object packager wrapped is
+  handed on with its own name; an Office Open XML file (`Package`) or
+  what a program wrote (`CONTENTS`) with no media type, their bytes
+  saying what they are; a Word, Excel or PowerPoint 97-2003 document as
+  the compound file, named with its extension (`oleObject2.doc`) and
+  media type. An equation of Equation Editor or MathType (`Equation
+  Native`) is no file: it is counted in `input.unread_content`
+  ("equation"). An object is unwrapped even with no `Options.Child`, so
+  that it is listed by the name of the file it holds.
 - **A picture that is a link says where it links to** (`Image.Href`),
   whether or not `Options.Spans` is set: it is a field of the image, not
   a span (as go-fast-rtf gives it). It counts against the text a
@@ -197,7 +216,23 @@ with warnings that say what could not.
   way. What belongs to no part (sheets past the 65,536th, links to other
   workbooks, document properties) is said on the document.
   `limit.exceeded` is the only code for a cut, so its absence means
-  nothing was cut.
+  nothing was cut. What the XML scanner's own bounds cut (attributes past
+  the 1,024th of one tag, values, names and namespace declarations cut,
+  elements nested too deep) is said on the document with go-fast-core's
+  words, each with its number ("bounds of the XML scanner reached: 76
+  attributes past the most kept of one tag not read").
+- **One warning for each shared code on a document**, as go-fast-core
+  asks: `input.active_content` names every kind the file holds in core's
+  words (`ActiveContentMessage`): "12 actions that start a program, open
+  a file or run a macro, 1 VBA project (macros) (read as text into the
+  stored part); none of it is run". The kinds are go-fast-msbin's: VBA
+  project (macros), DDE field, PowerPoint action, macro sheet (Excel 4.0
+  macros). Two warnings of another code on the document become one:
+  their numbers added, each kind with its own in brackets, or their
+  messages joined. Only `limit.exceeded` is given once for each bound
+  reached. The text and decode budgets word it with core's
+  `TextLimitMessage` and `DecodeLimitMessage` ("the limit on text
+  (Limits.MaxTextBytes) was reached; the sheet is cut off there").
 - **`input.unread_content` is worded by core** (`UnreadContentMessage`),
   as in every go-fast library: each kind with its number, named for one
   or for more ("2 text boxes drawn on a chart, 1 equation"), the most
@@ -245,8 +280,7 @@ with warnings that say what could not.
   four, the charts and SmartArt diagrams read. A Word field that brings
   in a file is a place, one with the picture or object of its result
   (see What a file stores and shows nowhere). What is not read is not
-  counted: Excel's legacy VML drawings, the building blocks of Word's
-  glossary (which are counted, not read), the frames of a Word document
+  counted: Excel's legacy VML drawings, the frames of a Word document
   saved as a web page (`webSettings`), the charts of PowerPoint layouts
   and masters. An action that opens a file (`ppaction://hlinkfile`, or
   `ppaction://hlinkpres`, another presentation at one of its slides) is
@@ -439,8 +473,9 @@ The file is indexed once, as Flat OPC is (`internal/xmlindex`): its
 worksheets, styles, names and properties are elements, each read as a
 part, so a worksheet whose XML is malformed fails alone, and a file cut
 short gives the sheets complete before the cut, with an `input.repaired`
-warning. Document properties come from `o:DocumentProperties` and
-`o:CustomDocumentProperties`, under the keys the `.xlsx` properties use.
+warning. Document properties come from `o:DocumentProperties`, under the
+keys the `.xlsx` properties use, and its custom properties from
+`o:CustomDocumentProperties`, into the stored part as `.xlsx`'s are.
 
 Files of this format written by programs other than Office declare many
 encodings. The scanner, go-fast-core's `xmlscan`, reads every encoding of
@@ -856,7 +891,7 @@ slides are read ("2 programmable tag lists"); animations. An action that
 starts a program, opens a file (`ppaction://hlinkfile`; a link to another
 presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
-start a program, open a file or run a macro; none was run", "1 action
+start a program, open a file or run a macro; none of it is run", "1 action
 that starts …" for one) and never
 run; on text, the address of a file it opens is given as a link's. Each
 link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
@@ -1037,7 +1072,9 @@ is not judged.
 |---|---|
 | `macro` | The code of a VBA project, in all four formats: a `code` block for each module, `language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
 | `custom_xml` | Custom XML data with text, in all four formats: a block for each part, a line for each element with text of its own (`Abstract: …`). Attribute values are not read. Data a content control is bound to is also in the body, where the control shows it |
+| `custom_property` | The custom properties of the document (`docProps/custom.xml`, `o:CustomDocumentProperties` in 2003's XML formats), in all four formats: a block for each, `name: value`, with the name as written in `name`, in the order of the file; at most 256, names to 4 KiB and values to 64 KiB, with `limit.exceeded` on the stored part past that. As go-fast-core asks of every library; before v0.8.0 they were in `Metadata.Extra` (`custom.<name>`) |
 | `document_variable` | Word's document variables, `name: value` |
+| `building_block` | The building blocks of a Word document's glossary (`w:glossaryDocument`), which a document or template keeps for its author to insert and does not show in its body: AutoText, cover pages, headers and footers, text boxes, the text a content control shows while it is empty. Each is read as the body is, with the glossary's own styles and numbering, into blocks (paragraphs, lists, tables, pictures, notes) marked `building_block`, with the building block's name in `name` and its gallery in `gallery` (`placeholder`, `coverPg`, `autoTxt`, `hdrs`, `ftrs`, `txtBox`, `docParts` and the others, as Word names them); a block with stored data of its own (a field's code) keeps its kind. A building block with no text gives nothing. Andrew's decision: they are content. What they hold that is counted (pictures outside the file, DDE fields) is counted with the rest of the document |
 | `defined_name` | Excel's defined names |
 | `shape_data` | The data of a Visio shape, as a table after its text in its page (see Visio drawings) |
 | `linked_data` | A Visio data recordset: a copy the drawing keeps of the outside data it links to, as a table in the stored part |
@@ -1070,7 +1107,7 @@ word alone says it. An `INCLUDEPICTURE`,
 `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
 `input.external_reference`, and a `DDE` or `DDEAUTO` field is
 `input.active_content`, severity info ("1 DDE field, which asks another
-program for data; none was run"). Fields are counted in the body,
+program for data; none of it is run"). Fields are counted in the body,
 headers, footers, footnotes, endnotes and comments, a field in another's
 code too. A linked picture that is the result of an `INCLUDEPICTURE`
 field, and a `LINK` field whose object is itself a linked object, are
@@ -1140,13 +1177,7 @@ codes, and what the file stores (see above). Formulas, with
 
 **Not extracted at all:** in Excel, the records of a pivot cache whose
 source is in the workbook (they repeat its cells), and the formulas of a
-pivot table's calculated items; in Word, the building blocks of its
-glossary document (AutoText, cover pages, the text a content control
-shows while it is empty), those with text counted in
-`input.unread_content`: the placeholders of content controls (whose
-gallery is `placeholder`; the body has their text while a control shows
-it) as "2 placeholders of content controls", the others as "3 building
-blocks of the glossary document"; in
+pivot table's calculated items; in
 PowerPoint, the tags that add-ins store on slides and shapes, counted
 there too; attribute values of custom XML data.
 

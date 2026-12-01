@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -17,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/cfb"
 	"github.com/AOShei/go-fast-ooxml"
 	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
 )
@@ -536,6 +538,65 @@ func TestWordEmbeddedFilesAndReferences(t *testing.T) {
 	}
 }
 
+// An OLE object (oleObject*.bin, a compound file) is unwrapped by
+// go-fast-core's oleobject and the file it holds handed on: a packaged
+// file with its own name, a Word 97-2003 document named with its
+// extension and media type. An equation (Equation Native) is no file: it
+// is counted as an equation not read.
+func TestWordOLEObjectsUnwrapped(t *testing.T) {
+	// The object packager's wrapping in an \x01Ole10Native stream
+	// ([MS-OLEDS] 2.3.6): the length of what follows, a label, the path
+	// the file came from, and the file.
+	packaged := func(name string, file []byte) []byte {
+		var b []byte
+		b = append(b, 2, 0)
+		b = append(append(b, name...), 0)
+		b = append(append(b, `C:\`+name...), 0)
+		b = append(b, 0, 0, 3, 0)
+		path := `C:\Temp\` + name
+		b = binary.LittleEndian.AppendUint32(b, uint32(len(path)+1))
+		b = append(append(b, path...), 0)
+		b = binary.LittleEndian.AppendUint32(b, uint32(len(file)))
+		b = append(b, file...)
+		return append(binary.LittleEndian.AppendUint32(nil, uint32(len(b))), b...)
+	}
+	ole := func(children ...*cfb.Node) []byte { return cfb.Write(&cfb.Node{Storage: true, Children: children}) }
+	objects := [][]byte{
+		ole(&cfb.Node{Name: "\x01Ole10Native", Data: packaged("notes.txt", []byte("Notes kept in a text file."))}),
+		ole(&cfb.Node{Name: "WordDocument", Data: []byte{0xEC, 0xA5}}, &cfb.Node{Name: "1Table", Data: []byte{0}}),
+		ole(&cfb.Node{Name: "Equation Native", Data: []byte{0x1C, 0}}),
+	}
+	pkg := ooxmltest.Docx(para(run(text("Objects."))))
+	for i, o := range objects {
+		name := fmt.Sprintf("embeddings/oleObject%d.bin", i+1)
+		pkg.AddBytes("word/"+name, "application/vnd.openxmlformats-officedocument.oleObject", o)
+		pkg.Rel("word/document.xml", ooxmltest.RelOLEObject, name)
+	}
+	type child struct{ name, mime string }
+	var got []child
+	opts := &gofastcore.Options{Child: func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		got = append(got, child{name, mime})
+		d := gofastcore.New("")
+		d.Warn(gofastcore.SeverityWarning, gofastcore.WarnChildUnsupported, "not read by this test")
+		return d, nil
+	}}
+	doc := word(t, pkg, opts)
+	want := []child{{"notes.txt", ""}, {"oleObject2.doc", "application/msword"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("handed on %v, want %v", got, want)
+	}
+	expectWarning(t, doc, gofastcore.WarnInputUnreadContent, gofastcore.SeverityWarning, "1 equation")
+	// With nobody to read them, they are listed by the same names.
+	doc = word(t, pkg, nil)
+	var names []string
+	for _, c := range doc.Children {
+		names = append(names, c.Source.Name)
+	}
+	if strings.Join(names, " ") != "notes.txt oleObject2.doc" {
+		t.Errorf("listed %q", names)
+	}
+}
+
 func TestWordDamageAndLimits(t *testing.T) {
 	// The body is cut off: what came before is kept and the part says so.
 	pkg := ooxmltest.Docx("")
@@ -714,6 +775,38 @@ func TestWordDegenerateTable(t *testing.T) {
 	ok := word(t, ooxmltest.Docx(`<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="6"/></w:tcPr>`+ooxmltest.Para("title")+`</w:tc></w:tr>`+
 		`<w:tr>`+strings.Repeat(`<w:tc>`+ooxmltest.Para("x")+`</w:tc>`, 6)+`</w:tr></w:tbl>`), nil)
 	expectBlocks(t, ok, `table header=0 [["title" "" "" "" "" ""] ["x" "x" "x" "x" "x" "x"]] merges=[{0 0 1 6}]`)
+}
+
+// In a table written as text, a cell the file declares not shown is a
+// span with that reason over the cell's text and the tab that sets it
+// apart, as blocktext places the reasons of a paragraph, so that taking
+// the span out leaves the cells shown; a row of such cells is hidden
+// whole.
+func TestWordDegenerateTableHiddenCells(t *testing.T) {
+	hidden := func(text string) string {
+		return `<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
+	}
+	row := func(a, b string) string {
+		return `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="5000"/></w:tcPr>` + a + `</w:tc><w:tc>` + b + `</w:tc></w:tr>`
+	}
+	doc := word(t, ooxmltest.Docx(`<w:tbl>`+row(hidden("secret"), ooxmltest.Para("shown"))+row(ooxmltest.Para("shown"), hidden("tail"))+
+		row(hidden("both"), hidden("hidden"))+`</w:tbl>`), &gofastcore.Options{Spans: true})
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		line := fmt.Sprintf("%q display=%v", b.Text, b.Display)
+		for _, sp := range b.Spans {
+			line += fmt.Sprintf(" [%d,%d %v]", sp.Start, sp.End, sp.Display)
+		}
+		got = append(got, line)
+	}
+	want := []string{
+		`"secret\tshown" display=hidden [0,7 hidden]`,
+		`"shown\ttail" display=hidden [5,10 hidden]`,
+		`"both\thidden" display=hidden`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
 }
 
 // Control characters are removed and counted wherever text is written: in

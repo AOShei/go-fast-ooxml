@@ -32,7 +32,7 @@ func TestPowerPointFixtures(t *testing.T) {
 			ooxmltest.CheckDocument(t, doc)
 			// LibreOffice does not write which row of a table is its
 			// header, so the file it saved does not say.
-			ooxmltest.CompareBlocks(t, doc, expected(t, f), ooxmltest.CompareOptions{Display: true, NoHeaderRows: f.Variant != ""})
+			ooxmltest.CompareBlocks(t, doc, expected(t, f), ooxmltest.CompareOptions{Display: true, NoHeaderRows: f.Variant != "", NoCustomProperties: f.Variant != ""})
 		})
 	}
 }

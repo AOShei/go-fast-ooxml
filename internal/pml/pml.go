@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -349,6 +348,7 @@ func (d *Deck) Limited() bool { return d.p.exceeded.Load() }
 func (d *Deck) Read(ctx context.Context, index int) *unit.Result {
 	if index == d.Stored() {
 		p := stored.NewPart(ctx, index+1)
+		d.extra.Properties(p)
 		d.extra.Macros(ctx, d.p.pkg, p)
 		d.extra.XML(ctx, d.p.pkg, p)
 		d.extra.AfterEnd(d.p.pkg, p)
@@ -407,12 +407,8 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	out = append(out, d.lost.Warnings()...)
 	out = append(out, d.p.lost.Warnings()...)
 	out = append(out, warn.Package(d.p.pkg)...)
-	if programs > 0 {
-		msg := strconv.Itoa(programs) + " actions that start a program, open a file or run a macro; none was run"
-		if programs == 1 {
-			msg = "1 action that starts a program, opens a file or runs a macro; none was run"
-		}
-		add(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
+	if w, ok := warn.Active(d.p.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveAction, N: programs}); ok {
+		out = append(out, w)
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
@@ -430,7 +426,7 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, msg)
 	}
 	if d.p.exceeded.Load() && len(tallies) == 0 {
-		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached before any slide was read")
+		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("no slide was read"))
 	}
 	return out
 }

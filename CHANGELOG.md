@@ -73,6 +73,126 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Custom properties are stored data** (`custom_property`, go-fast-core
+  v0.2.0), as every go-fast library gives them: a block for each in the
+  stored part, `name: value`, the name as written in `name`, in the
+  order of the file, in all four formats and in 2003's XML formats.
+  Before, they were in `Metadata.Extra` as `custom.<name in lower
+  case>`, which no longer holds them. The bounds on them (256
+  properties, names of 4 KiB, values of 64 KiB) are said on the stored
+  part. A property with an empty value is now given (its name alone).
+  - **In the corpus:** 1,055 of 8,682 files change: 4,935 properties in
+    1,045 files (10 held out); in 3 the stored part, empty before, now
+    holds them (no `part.no_text` there any more).
+
+- **Word: the building blocks of the glossary document are read** into
+  the stored part (Andrew, 2026-12-01: they are content), as
+  go-fast-core v0.2.0's stored kind `building_block`, each block with
+  its building block's name (`name`) and gallery (`gallery`:
+  `placeholder`, `coverPg`, `autoTxt`, `hdrs`, `ftrs` …), read as the
+  body is, with the glossary's own styles and numbering. Before, those
+  with text were counted in `input.unread_content` ("3 building blocks
+  of the glossary document, 2 placeholders of content controls"); both
+  kinds are gone. A document whose glossary has text has a stored part
+  for them.
+  - **In the corpus:** 209 of 8,682 files change (132 .docx, 76 .dotx,
+    1 .dotm): 9,417 blocks, 9,048 of them the placeholders of content
+    controls, 197 cover pages, 104 `docParts`, 53 headers and footers,
+    11 AutoText.
+  - **Cost:** the 92 Word templates of the corpus take 43% more
+    instructions (870 to 1,246 million), the glossaries being read into
+    blocks rather than passed over; the Word batch (1,411 files)
+    +0.2%.
+
+- **Word paragraph styles are read by go-fast-core's table**
+  (`KindOfStyle`), which go-fast-msbin, go-fast-odf and go-fast-rtf read
+  too, in place of this library's own, which it came from. The output is
+  the same: Heading 10 and Horizontal Line, which core's table adds for
+  LibreOffice, stay nothing in a .docx (Word's outline levels end at 9,
+  and its horizontal line is a picture it marks as one). A name
+  LibreOffice escapes (`Preformatted_20_Text`) now reads the same. No
+  file of the corpus changes.
+
+- **Embedded OLE objects are unwrapped** by go-fast-core's
+  `oleobject`, as go-fast-msbin unwraps its: the file an
+  `oleObject*.bin` part holds is handed to `Options.Child` (or listed)
+  with its own name and media type, where the compound file was handed
+  on as `application/vnd.openxmlformats-officedocument.oleObject`, which
+  no extractor reads. A packaged file keeps the name it was given
+  (`Tryhere.jpg`), a Word, Excel or PowerPoint 97-2003 document is named
+  with its extension (`oleObject2.doc`, `application/msword`), and an
+  equation (`Equation Native`) is counted in `input.unread_content`
+  ("equation") and not handed on. Objects are read to be unwrapped even
+  with no `Options.Child`, so one that is damaged is now said
+  (`input.stream_damaged`).
+  - **In the corpus:** 102 of 8,682 files change: 159 objects get the
+    name and media type of what they hold (122 a packaged file, an
+    Office Open XML file or a program's own data, 37 a 97-2003
+    document); 15 files count their equation objects (192 in all, 136
+    in one file) in place of handing them on; one fuzzed file says three
+    objects are damaged.
+
+- **SpreadsheetML 2003: merged ranges past 4,096 open at once are
+  said** with `limit.exceeded` (O13). Past that bound a range reaching
+  below its row is not followed, and a cell with no index under it is
+  placed as if the range were not there; before, nothing said so. No
+  file of the corpus reaches it.
+
+- **What the XML scanner's bounds cut is said** with `limit.exceeded`
+  on the document, as go-fast-core v0.2.0 asks (`Stats.CutMessage`):
+  attributes past the 1,024th of one tag, attribute values, element
+  names and namespace declarations cut, entities kept as written,
+  elements nested too deep, each with its number, counted once for each
+  part however often it is read, in WordprocessingML 2003 too. Before,
+  only the characters read as U+FFFD were counted, and these cuts were
+  silent. No file of the corpus reaches them.
+
+- **Warnings in go-fast-core v0.2.0's words and by its rules.**
+  - `input.active_content` is one warning for the document, worded by
+    `ActiveContentMessage`, with every kind the file holds: "12 actions
+    that start a program, open a file or run a macro, 1 VBA project
+    (macros) (read as text into the stored part); none of it is run".
+    Before, a VBA project had a warning of its own beside the slides'
+    actions, a Word document's DDE fields or a workbook's macro sheets,
+    which now say how many sheets ("2 macro sheets (Excel 4.0 macros)
+    (read as text into the stored part)"). The kinds are worded as
+    go-fast-msbin words them.
+  - The text and decode budgets are worded by `TextLimitMessage` and
+    `DecodeLimitMessage`: "the limit on text (Limits.MaxTextBytes) was
+    reached; the sheet is cut off there", "the limit on decoded bytes
+    (Limits.MaxDecodedBytes) was reached; no slide was read". Before,
+    "the limit on the amount of text was reached", "the decompressed
+    size limit was reached".
+  - A shared code is given once on a document: two warnings of one code
+    become one, their numbers added with each in brackets ("2 (1
+    character reference names no character …, 1 byte sequence is not
+    valid UTF-8 …)"), or their messages joined ("the document
+    properties … could not be read to their end …; 3 parts could not be
+    read to their end …"). Only `limit.exceeded` is given once for each
+    bound reached.
+  - **In the corpus:** 72 of 8,682 files change, in these warnings
+    only: 68 in `input.active_content` (a VBA project's warning merged
+    with the others, the new wording), 3 with two `input.stream_damaged`
+    warnings made one, 1 in the wording of the text budget.
+
+- **go-fast-core v0.2.0 is required; documents say schema 0.3.** On
+  its own the new version changes nothing else in the output of the
+  corpus and the benchmark batches (8,682 files, byte for byte but the
+  schema version). Its scanner skips an element without decoding what
+  is in it, and its reading order sorts without allocating: in
+  user-space instructions, Word templates −1.7%, the Word batch −1.4%,
+  the Excel batch −3.5%, the PowerPoint batch −0.8%, the three large
+  generated files −2.5%.
+
+- **Word: a table written as text** (a grid declared far larger than its
+  cells, `ooxml.table_flattened`) builds each row with go-fast-core's
+  `blocktext`, as every paragraph is built, in place of the `hidden`
+  package v0.2.0 removes. A cell the file declares not shown is a span
+  that now takes in the tab that sets it apart, as a hidden run of a
+  paragraph takes in the space beside it: taking the span out leaves the
+  cells shown, with no tab at an end. No file of the corpus has such a
+  table.
+
 - go-fast-core v0.1.34 is required. Its other changes reach this library
   only through an XML part, a Flat OPC document or an Office 2003 XML
   file whose declaration names an encoding, which core's scanner
