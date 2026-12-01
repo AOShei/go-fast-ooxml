@@ -9,6 +9,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -33,6 +34,15 @@ const maxCalculated = warn.MaxCalculated
 type pivotCache struct {
 	target string // its definition part
 	gone   string // why its source is not in the workbook; empty if it is
+}
+
+// cacheOutside is what a cache's definition refers to outside the file:
+// the connection its source is drawn from, if it is to be judged, and
+// the places counted without it.
+type cacheOutside struct {
+	conn   string // the connection (its id); empty if none is to be judged
+	bin    bool   // of a binary workbook, whose connections are not read
+	places int
 }
 
 const (
@@ -68,13 +78,23 @@ type cacheSource struct {
 	sheet, name   string // a range of a sheet, or a defined name or table
 	external      bool   // in another workbook
 	consolidation []string
+	ids           []string // the relationships that name the other workbook
+	conn          string   // of an external source: the connection it is drawn from
+	hasConn       bool
 }
 
 // judgeCaches decides, for each cache, whether its source is in the
 // workbook. A source named by a table or a defined name is in it if the
 // workbook has a table or name of that name. It also reads the formulas
 // of the caches' calculated fields.
-func (b *Book) judgeCaches() {
+//
+// It counts, as places that refer outside the file
+// (input.external_reference), each cache whose source is outside it,
+// once, as a reference of the workbook as a whole: another workbook, or
+// a connection to a source outside the file. A relationship outside the
+// file that the definition has and nothing in it names counts once too,
+// as in every part read.
+func (b *Book) judgeCaches(rels []opc.Rel) {
 	sheets := map[string]bool{}
 	for _, r := range b.refs {
 		sheets[strings.ToLower(r.name)] = true
@@ -84,6 +104,7 @@ func (b *Book) judgeCaches() {
 		names[strings.ToLower(n.name)] = true
 	}
 	var tables map[string]bool // read when first needed
+	var outs []cacheOutside
 	for i := range b.caches {
 		c := &b.caches[i]
 		if !b.wb.pkg.Has(c.target) {
@@ -91,7 +112,8 @@ func (b *Book) judgeCaches() {
 		}
 		var src cacheSource
 		var ok bool
-		if binary(b.wb.pkg, c.target) {
+		bin := binary(b.wb.pkg, c.target)
+		if bin {
 			src, ok = b.binarySource(c.target)
 		} else {
 			src, ok = b.xmlSource(c.target)
@@ -99,6 +121,7 @@ func (b *Book) judgeCaches() {
 		if !ok {
 			continue
 		}
+		outs = append(outs, b.cacheOutside(c.target, &src, bin))
 		switch {
 		case src.typ == "external":
 			c.gone = "a connection to a source outside the workbook"
@@ -127,6 +150,149 @@ func (b *Book) judgeCaches() {
 			}
 		}
 	}
+
+	// The connections the caches are drawn from: those to a source
+	// outside the file count.
+	var conns map[string]bool
+	listed := false // the workbook has a part of connections
+	for _, o := range outs {
+		if o.conn == "" {
+			continue
+		}
+		if conns == nil {
+			conns, listed = b.connections(rels, outs)
+		}
+		out, known := conns[o.conn]
+		switch {
+		case o.bin && listed:
+			// A binary workbook's connections are records, not read: its
+			// connection is not judged.
+		case out || !known:
+			b.external++
+		}
+	}
+	for _, o := range outs {
+		b.external += o.places
+	}
+}
+
+// cacheOutside works out what a cache's definition refers to outside the
+// file. Its source counts once if it is another workbook, named by a
+// relationship (r:id of worksheetSource or of a rangeSet, which may name
+// several); a source drawn from a connection is judged by the
+// connection; in a binary workbook, whose connections are not read, only
+// one the workbook does not list (it has no part of connections) is.
+func (b *Book) cacheOutside(target string, src *cacheSource, bin bool) cacheOutside {
+	var o cacheOutside
+	if src.external {
+		o.places = 1
+	}
+	if src.typ == "external" && src.hasConn {
+		o.conn, o.bin = src.conn, bin
+	}
+	rels, err := b.wb.pkg.Rels(target)
+	if err != nil {
+		b.damaged = append(b.damaged, opc.RelsName(target))
+	}
+	for _, rel := range rels {
+		if !outside.Counts(rel) {
+			continue
+		}
+		named := false
+		for _, id := range src.ids {
+			named = named || id == rel.ID
+		}
+		if !named && !(src.external && len(src.ids) == 0) {
+			o.places++ // named by nothing that is read
+		}
+	}
+	return o
+}
+
+// connections reads the workbook's connections, of those the caches are
+// drawn from: whether each is to a source outside the file. One is not
+// when it is the workbook's own data model, a range of the workbook, or
+// a query the workbook holds (Power Query, whose data source is
+// "$Workbook$"); what that query reads is the query's, which is not read.
+// A connection the workbook does not have is not known (absent). listed
+// says the workbook has a part of connections; one in records (a binary
+// workbook's) is not read.
+func (b *Book) connections(rels []opc.Rel, caches []cacheOutside) (out map[string]bool, listed bool) {
+	out = map[string]bool{}
+	wanted := map[string]bool{}
+	for _, o := range caches {
+		if o.conn != "" {
+			wanted[o.conn] = true
+		}
+	}
+	for _, rel := range rels {
+		if rel.External || !ns.IsRel(rel.Type, ns.RelConnections) || !b.wb.pkg.Has(rel.Target) {
+			continue
+		}
+		listed = true
+		if binary(b.wb.pkg, rel.Target) {
+			break
+		}
+		var s xmlscan.Scanner
+		closer, err := b.wb.pkg.Scan(rel.Target, &s, scanOptions)
+		if err != nil {
+			b.damaged = append(b.damaged, rel.Target)
+			continue
+		}
+		cur, in := "", false // the connection being read, and whether it is wanted
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start {
+				continue
+			}
+			switch {
+			case s.Depth() == 2 && s.Is(ns.Sheet, "connection"):
+				v, _ := s.Attr(xmlscan.NoSpace, "id")
+				cur = string(v)
+				_, seen := out[cur]
+				in = wanted[cur] && !seen // the first of an id is the one
+				if in {
+					out[cur] = true
+				}
+			case !in:
+			case s.Is(ns.Sheet, "dbPr"):
+				v, _ := s.Attr(xmlscan.NoSpace, "connection")
+				if inFile(string(v)) {
+					out[cur] = false
+				}
+			case s.Is(ns.Sheet2010, "connection"):
+				if v, ok := s.Attr(xmlscan.NoSpace, "model"); ok && (string(v) == "1" || string(v) == "true") {
+					out[cur] = false // the data model
+				}
+			case s.Is(ns.Sheet2010, "rangePr"):
+				out[cur] = false // a range of the workbook
+			}
+		}
+		closer.Close()
+		if err := s.Err(); err != nil {
+			b.damaged = append(b.damaged, rel.Target)
+		}
+		break
+	}
+	return out, listed
+}
+
+// inFile reports whether a connection string (dbPr's connection) names a
+// source the file itself holds: the workbook's data model, or a query it
+// holds.
+func inFile(conn string) bool {
+	if conn == "Data Model Connection" {
+		return true
+	}
+	for _, part := range strings.Split(conn, ";") {
+		key, value, _ := strings.Cut(part, "=")
+		if strings.EqualFold(strings.TrimSpace(key), "Data Source") {
+			switch strings.TrimSpace(value) {
+			case "$Workbook$", "$Embedded$":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // xmlSource reads the source of a cache whose definition is XML, and the
@@ -147,6 +313,9 @@ func (b *Book) xmlSource(target string) (src cacheSource, ok bool) {
 			if v, ok := s.Attr(xmlscan.NoSpace, "type"); ok {
 				src.typ = string(v)
 			}
+			if v, ok := s.Attr(xmlscan.NoSpace, "connectionId"); ok {
+				src.conn, src.hasConn = string(v), true
+			}
 		case s.Is(ns.Sheet, "worksheetSource"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "sheet"); ok {
 				src.sheet = string(v)
@@ -154,10 +323,16 @@ func (b *Book) xmlSource(target string) (src cacheSource, ok bool) {
 			if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
 				src.name = string(v)
 			}
-			_, src.external = s.Attr(ns.Rel, "id")
-		case s.Is(ns.Sheet, "rangeSet"):
-			if _, ok := s.Attr(ns.Rel, "id"); ok {
+			if id, ok := s.Attr(ns.Rel, "id"); ok {
 				src.external = true
+				src.ids = append(src.ids, string(id))
+			}
+		case s.Is(ns.Sheet, "rangeSet"):
+			if id, ok := s.Attr(ns.Rel, "id"); ok {
+				src.external = true
+				if len(src.ids) < 256 {
+					src.ids = append(src.ids, string(id))
+				}
 			}
 			if v, ok := s.Attr(xmlscan.NoSpace, "sheet"); ok && len(src.consolidation) < 256 {
 				src.consolidation = append(src.consolidation, string(v))

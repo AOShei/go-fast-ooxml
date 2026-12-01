@@ -9,6 +9,31 @@ minor version may change the API.
 
 ### Changed
 
+- **Excel: a pivot cache whose source is outside the file counts in
+  `input.external_reference`**, once per cache, as a reference of the
+  workbook as a whole by core's rule. Before, nothing was counted.
+  - **Counted:** a source in another workbook, named by a relationship
+    of the cache's definition (`worksheetSource`, or the `rangeSet`s of
+    a consolidation, once however many); a source drawn from a
+    connection (`connectionId`) to a database, an OLAP cube, a web page
+    or a file, judged by the workbook's connections (`connections.xml`),
+    one it does not list counting; and, as in every part read, a
+    relationship outside the file that a definition has and nothing in
+    it names.
+  - **Not counted:** a connection to the workbook's own data model, to a
+    range of it, or to a query it holds (Power Query, `$Workbook$`). The
+    connections of a binary workbook are records that are not read: its
+    caches drawn from one count only where it lists no connections.
+  - **In the corpus:** 27 of 6,744 files change, only in this count: 19
+    gain it from connections (OLAP and relational test files of the Open
+    XML SDK, 1 to 6 caches each), 6 from another workbook (among them
+    both copies of `column-style-autofilter.xlsx`, 5 caches each; two
+    ClosedXML files with a cache from a connection too, 2 each; one,
+    with a link to a workbook already counted, goes from 1 to 2), and 2
+    (`64450.xlsx` and a fuzzed copy of it) from an external relationship
+    of the definition that has no address and that nothing names; their
+    caches' source is a sheet of the workbook.
+
 - **PowerPoint: an action that opens a file is active content.** A
   link or a shape whose action is `ppaction://hlinkfile` opens the file
   in the program that opens its kind, which may run what it holds: it

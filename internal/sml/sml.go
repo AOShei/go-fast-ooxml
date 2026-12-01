@@ -179,7 +179,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 	// Pivot caches whose source is not in the workbook hold data that is
 	// shown nowhere: the stored part reads it.
 	if len(b.caches) > 0 && !b.budget {
-		b.judgeCaches()
+		b.judgeCaches(rels)
 	}
 
 	// What the sheets share. If no sheet is asked for there is nothing to

@@ -194,7 +194,8 @@ with warnings that say what could not.
   outside it**, as every go-fast library counts them: each picture,
   object, field or action that does, and each reference of the file
   itself (an attached template, a mail merge's data source, a link to
-  another workbook) once. The same address used in two places counts
+  another workbook, the source of a pivot cache outside the workbook)
+  once. The same address used in two places counts
   twice. Nothing is fetched. A part of an Office file names what is
   outside by relationships (hyperlinks are not counted): each element of
   its content that names one is a place, where it is read. That is a
@@ -212,7 +213,8 @@ with warnings that say what could not.
   once each, however many slides show them (speaker notes are text with
   its formatting, in `.pptx` as in `.ppt`: nothing on a notes page is
   counted, and its relationships are read only for the addresses of
-  links); in Excel the workbook, each sheet and its drawings; in Visio
+  links); in Excel the workbook, each sheet and its drawings, and the
+  definitions of the pivot caches; in Visio
   the pages, and the background pages and masters once each; in all
   four, the charts and SmartArt diagrams read. A Word field that brings
   in a file is a place, one with the picture or object of its result
@@ -693,6 +695,21 @@ the soak set, every pivot table openpyxl finds whose region has cells is
 such a table, and every cache whose source is gone is in the stored part
 with its fields and its number of records (`TestPivotsAsOpenpyxl`,
 `GOFAST_PIVOTS_SOAK=1` for the soak set).
+
+A cache whose source is outside the file counts once in
+`input.external_reference`, as a reference of the workbook as a whole:
+another workbook, named by a relationship of the cache's definition
+(`worksheetSource` or the `rangeSet`s of a consolidation, however many
+they name), or a connection (`connectionId`) to a database, an OLAP
+cube, a web page or a file. A connection to the workbook's own data
+model, to a range of it, or to a query it holds (Power Query, whose data
+source is `$Workbook$`) is in the file and does not count; what such a
+query reads is the query's, which is not read. A connection the workbook
+does not list counts, the cache saying its source is outside. Two caches
+drawn from one connection count twice. The connections of a binary
+workbook (`connections.bin`) are records that are not read: its caches
+drawn from one count only where it lists no connections. A relationship outside the file that a cache's definition has
+and nothing in it names counts once, as in every part read.
 
 **Binary workbooks (`.xlsb`).** Excel's binary format is the package of an
 `.xlsx` file whose workbook, sheets, shared strings, styles, comments and
