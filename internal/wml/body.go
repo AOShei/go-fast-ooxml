@@ -1039,9 +1039,14 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	text, spans, display := p.para.bt.Finish()
 	if text == "" {
 		// An empty paragraph is spacing. A numbered one still counts in
-		// its list, as it does in Word.
+		// its list, as it does in Word. In a table cell its label is the
+		// cell's text, as Word shows it: a column numbered with nothing
+		// else in it is a column of numbers (go-fast-rtf gives it so).
 		if numID > 0 {
-			p.label(pp, numID, ilvl)
+			marker, ordered, listed := p.label(pp, numID, ilvl)
+			if p.cell != nil && listed && marker != "" && p.r.text.Take(len(marker)) {
+				return gofastcore.Block{Kind: gofastcore.KindListItem, Ordered: ordered, Marker: marker, Level: 1}, true
+			}
 		}
 		return gofastcore.Block{}, false
 	}

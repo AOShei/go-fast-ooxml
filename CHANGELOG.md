@@ -73,6 +73,17 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word: a numbered paragraph with no text keeps its label in a table
+  cell**: in a table cell, a numbered paragraph with no text of its own
+  now gives its label as a line of the cell's text. So a numbered column
+  is "1.", "2.", ... as Word shows it, and as go-fast-rtf gives it
+  (Andrew, 2026-12-01). Before, such a cell was empty. In the body,
+  such a paragraph still gives no block and still counts in its list.
+  - **In the corpus:** 45 of 8,682 files change, no held-out file among
+    them. 638 empty cells gain their number, and 19 cells that had text
+    gain a line for an empty numbered paragraph after it (`(1) W` becomes
+    `(1) W` and `(2)`).
+
 - **Equations: no text is lost, whatever surrounds it**: every `m:t`
   in an equation now reaches its linear form in the file's order. The
   only exceptions are deleted text (`w:del`, `w:moveFrom`, `w:delText`)

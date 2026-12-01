@@ -532,6 +532,8 @@ func flatten(blocks []gofastcore.Block) string {
 			// Not reached (see above). Were one passed, it would have no
 			// line.
 			continue
+		case b.Marker != "" && b.Kind != gofastcore.KindFootnote && b.Text == "":
+			text = b.Marker // a numbered paragraph with nothing else
 		case b.Marker != "" && b.Kind != gofastcore.KindFootnote:
 			text = b.Marker + " " + b.Text
 		default:
