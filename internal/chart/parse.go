@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/AOShei/go-fast-core/clean"
@@ -18,10 +19,10 @@ type axis struct {
 	category bool // an axis of categories (the newer kind's catScaling)
 }
 
-// classic reads a c:chartSpace, whose Start token is current.
-func (r *reader) classic(c *Chart) []series {
+// classic reads a c:chartSpace, whose Start token is current. shapes is
+// the relationship of the shapes drawn on the chart, if it has them.
+func (r *reader) classic(c *Chart) (list []series, shapes string) {
 	s := &r.s
-	var list []series
 	var axes []axis
 	hasTitle, autoDeleted := false, false
 	depth := s.Depth()
@@ -73,7 +74,14 @@ func (r *reader) classic(c *Chart) []series {
 				r.lost.Add(warn.CapChartAxes, 1)
 				s.Skip()
 			}
-		case s.Is(ns.Chart, "txPr"), s.Is(ns.Chart, "spPr"), s.Is(ns.Chart, "printSettings"), s.Is(ns.Chart, "userShapes"), s.Is(ns.Chart, "externalData"):
+		case s.Is(ns.Chart, "dLbl"):
+			// A data label of a plot rather than of a series.
+			r.label()
+		case s.Is(ns.Chart, "userShapes"):
+			v, _ := s.Attr(ns.Rel, "id")
+			shapes = string(v)
+			s.Skip()
+		case s.Is(ns.Chart, "txPr"), s.Is(ns.Chart, "spPr"), s.Is(ns.Chart, "printSettings"), s.Is(ns.Chart, "externalData"):
 			s.Skip()
 		}
 	}
@@ -95,7 +103,36 @@ func (r *reader) classic(c *Chart) []series {
 		}
 	}
 	c.axes(axes)
-	return list
+	return list, shapes
+}
+
+// label reads a data label (c:dLbl), whose Start token is current, and
+// counts it if it has text of its own: rich text (c:tx/c:rich) that is
+// not all spaces. A label that takes its text from a cell (c:tx/c:strRef)
+// or shows what the chart labels its point with is not counted.
+func (r *reader) label() {
+	s := &r.s
+	own := false
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start || s.Depth() != depth+1 {
+			continue
+		}
+		if !s.Is(ns.Chart, "tx") {
+			s.Skip()
+			continue
+		}
+		td := s.Depth()
+		for s.Next() != xmlscan.EOF && s.Depth() >= td {
+			if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
+				r.buf = s.AppendText(r.buf[:0])
+				own = own || len(bytes.TrimSpace(r.buf)) > 0
+			}
+		}
+	}
+	if own {
+		r.labels++
+	}
 }
 
 // axes sets the titles of the horizontal and vertical axes: the first of
@@ -241,6 +278,17 @@ func (r *reader) series(hidden bool) series {
 			hasValues = true
 		case s.Is(ns.Chart, "bubbleSize"):
 			out.vals = append(out.vals, r.dim())
+		case s.Is(ns.Chart, "dLbls"):
+			ld := s.Depth()
+			for s.Next() != xmlscan.EOF && s.Depth() >= ld {
+				if s.Kind() == xmlscan.Start && s.Depth() == ld+1 {
+					if s.Is(ns.Chart, "dLbl") {
+						r.label()
+					} else {
+						s.Skip()
+					}
+				}
+			}
 		default:
 			s.Skip()
 		}

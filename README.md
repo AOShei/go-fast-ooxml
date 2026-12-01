@@ -759,8 +759,12 @@ slide past that says so with `limit.exceeded`. What a limit leaves out is
 the same for any number of workers.
 
 **Not read:** sound and video clips, counted in `input.unread_content`;
-animations. An action that starts a program or
-runs a macro is reported as `input.active_content` and never run.
+the lists of programmable tags that add-ins and macros store on the
+presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
+part each), all those the file holds counted there once, whichever
+slides are read ("2 programmable tag list"); animations. An action that
+starts a program or runs a macro is reported as `input.active_content`
+and never run.
 
 ## Visio drawings
 
@@ -885,6 +889,12 @@ one series, as Office shows it.
   drawn: they are read, in a table of their own with the reason `hidden`.
 - A chart holds at most about two million points; a larger one is cut off
   with `limit.exceeded`.
+- **Not read:** text boxes drawn on a chart (`c:userShapes`) and data
+  labels with text of their own (`c:dLbl` with `c:tx/c:rich`). Those
+  whose text is more than spaces are counted in `input.unread_content`
+  ("1 chart data label with its own text, 2 text box drawn on a
+  chart"). A label that shows a value, a category, a series' name or a
+  cell's text is not counted.
 - Across 1,413 series in the corpus and the soak set, the names,
   categories and values agree with python-pptx and openpyxl
   (`TestChartsAsOracles`).
@@ -1014,8 +1024,11 @@ codes, and what the file stores (see above). Formulas, with
 **Not extracted at all:** in Excel, the records of a pivot cache whose
 source is in the workbook (they repeat its cells), and the formulas of a
 pivot table's calculated items; in Word, the building blocks of its
-glossary document; in PowerPoint, the tags that add-ins store on slides
-and shapes; attribute values of custom XML data.
+glossary document (AutoText, cover pages, the text a content control
+shows while it is empty), those with text counted in
+`input.unread_content` ("3 building block of the glossary document"); in
+PowerPoint, the tags that add-ins store on slides and shapes, counted
+there too; attribute values of custom XML data.
 
 ## Layout
 

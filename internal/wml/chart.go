@@ -26,6 +26,10 @@ func (p *parser) chart(name string, nameOver int64) {
 		return
 	}
 	p.r.removed += c.Removed
+	p.r.noteErr(c.Shapes, c.ShapesErr)
+	for kind, n := range c.Unread {
+		p.r.count(kind, n)
+	}
 	p.r.lost.NameOver(nameOver) // the chart takes the drawing's name
 	p.r.charts = append(p.r.charts, c.Rels...)
 	p.r.lost.Merge(&c.Lost)

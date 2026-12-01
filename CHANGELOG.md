@@ -7,6 +7,30 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- **Content that is not read is counted in `input.unread_content`**, in
+  four more kinds. Nothing else in the output changes.
+  - **Charts, in all three formats:** text boxes drawn on a chart
+    (`c:userShapes`), "text box drawn on a chart", and data labels with
+    text of their own (`c:dLbl` with `c:tx/c:rich`), "chart data label
+    with its own text"; each only if its text is more than spaces.
+  - **Word:** the building blocks of the glossary document that hold
+    text (AutoText, cover pages, the text a content control shows while
+    it is empty), "building block of the glossary document". A Word
+    document now has this warning, as the other formats had.
+  - **PowerPoint:** the lists of programmable tags that add-ins and
+    macros store (`p:tagLst`, a part each), "programmable tag list",
+    every one the file holds, once, whichever slides are read.
+  - **To count them, two parts are now opened:** the glossary document
+    and the shapes drawn on a chart. One of either that is damaged is
+    named in `input.stream_damaged`; three fuzzed or damaged Word files
+    of the corpus now say so of their glossary.
+  - **In the corpus:** 247 of 6,742 files gain the warning. By kind:
+    glossary building blocks in 187 files (8,710 blocks, 8,549 of them
+    the text of content controls), tag lists in 30 (132), data labels
+    in 24 (107), text boxes on charts in 10 (29).
+
 ## [0.7.6] - 2026-11-30
 
 ### Fixed

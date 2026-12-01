@@ -62,6 +62,34 @@ type Chart struct {
 	Removed int
 	// Lost counts what the reader's fixed bounds left out.
 	Lost warn.Lost
+	// Unread counts what the chart holds of kinds that are not read, by
+	// kind: UnreadTextBox, UnreadLabel.
+	Unread map[string]int
+	// Shapes is the part of the shapes drawn on the chart, if it has
+	// one, and ShapesErr what stopped it being read to its end.
+	Shapes    string
+	ShapesErr error
+}
+
+// Kinds of content a chart holds that are not read, as they are named in
+// input.unread_content.
+const (
+	// UnreadTextBox is a shape with text drawn on the chart (c:userShapes).
+	UnreadTextBox = "text box drawn on a chart"
+	// UnreadLabel is a data label with text of its own (c:dLbl/c:tx/c:rich),
+	// not the value or category the chart labels a point with.
+	UnreadLabel = "chart data label with its own text"
+)
+
+// count notes content of a kind that is not read.
+func (c *Chart) count(kind string, n int) {
+	if n <= 0 {
+		return
+	}
+	if c.Unread == nil {
+		c.Unread = map[string]int{}
+	}
+	c.Unread[kind] += n
 }
 
 // Table is a table of a chart's data: a header row with the names of the
@@ -122,6 +150,7 @@ type reader struct {
 	total    int  // points held so far
 	cut      bool // points were left out
 	lost     *warn.Lost
+	labels   int // data labels with text of their own
 }
 
 var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
@@ -140,13 +169,14 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	}
 	defer closer.Close()
 	var list []series
+	shapes := ""
 	for r.s.Next() != xmlscan.EOF {
 		if r.s.Kind() != xmlscan.Start {
 			continue
 		}
 		switch {
 		case r.s.Is(ns.Chart, "chartSpace"):
-			list = r.classic(c)
+			list, shapes = r.classic(c)
 		case r.s.Is(ns.ChartEx, "chartSpace"):
 			list = r.newer(c)
 		default:
@@ -154,6 +184,8 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 		}
 	}
 	c.Removed = r.removed
+	c.count(UnreadLabel, r.labels)
+	c.userShapes(pkg, shapes)
 	c.Tables = tables(list, &r.cut)
 	if r.cut {
 		c.Lost.Add(warn.CapChartTotal, 1)
@@ -468,4 +500,51 @@ func (c *Chart) Blocks(budget *gofastcore.TextBudget, name string) (blocks []gof
 		}
 	}
 	return blocks, taken, false
+}
+
+// userShapes counts the shapes with text drawn on the chart, in the part
+// the chart's relationship id names (c:userShapes). A shape counts if
+// any of its text is more than spaces.
+func (c *Chart) userShapes(pkg *opc.Package, id string) {
+	if id == "" {
+		return
+	}
+	name := ""
+	for _, rel := range c.Rels {
+		if rel.ID == id && !rel.External && ns.IsRel(rel.Type, ns.RelChartUser) {
+			name = rel.Target
+			break
+		}
+	}
+	if name == "" || !pkg.Has(name) {
+		return
+	}
+	c.Shapes = name
+	var s xmlscan.Scanner
+	closer, err := pkg.Scan(name, &s, scanOptions)
+	if err != nil {
+		c.ShapesErr = err
+		return
+	}
+	defer closer.Close()
+	var buf []byte
+	n := 0
+	for s.Next() != xmlscan.EOF {
+		if s.Kind() != xmlscan.Start || !s.Is(ns.ChartDraw, "sp") {
+			continue
+		}
+		own := false
+		depth := s.Depth()
+		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+			if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
+				buf = s.AppendText(buf[:0])
+				own = own || len(bytes.TrimSpace(buf)) > 0
+			}
+		}
+		if own {
+			n++
+		}
+	}
+	c.count(UnreadTextBox, n)
+	c.ShapesErr = s.Err()
 }

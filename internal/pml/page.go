@@ -378,11 +378,14 @@ func (pg *page) fail(name string, err error, own bool) {
 }
 
 // count notes content that is present and not read.
-func (pg *page) count(kind string) {
+func (pg *page) count(kind string) { pg.countN(kind, 1) }
+
+// countN notes n pieces of content of a kind that is not read.
+func (pg *page) countN(kind string, n int) {
 	if pg.unread == nil {
 		pg.unread = map[string]int{}
 	}
-	pg.unread[kind]++
+	pg.unread[kind] += n
 }
 
 // read reads the page's part with the colour map m in force, and reports

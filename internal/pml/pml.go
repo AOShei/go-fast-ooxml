@@ -185,6 +185,7 @@ type Deck struct {
 	refs     []slideRef
 	after    int64 // the decompression budget once the presentation part was read
 	external int   // links from the presentation to things outside the file
+	tags     int   // parts of programmable tags (p:tagLst), which are not read
 	pages    sync.Pool
 	extra    stored.Source // the VBA project and custom XML data
 	lost     warn.Lost     // what the fixed bounds left out of the list of slides
@@ -260,9 +261,25 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			}
 		}
 	})
+	// The tags that add-ins and macros store on the presentation, its
+	// slides, layouts, masters and shapes are not read. Each list of them
+	// is a part of its own, counted by its content type: all of them,
+	// whichever slides are read.
+	for _, name := range pkg.Names() {
+		if strings.EqualFold(pkg.ContentType(name), tagsType) {
+			d.tags++
+		}
+	}
 	d.after = pkg.Budget()
 	return d
 }
+
+// tagsType is the content type of a part of programmable tags.
+const tagsType = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml"
+
+// unreadTags is a part of programmable tags, as it is named in
+// input.unread_content.
+const unreadTags = "programmable tag list"
 
 // Len returns the number of parts: one for each slide, and one for a
 // presentation that has none; then the stored part, if there is one.
@@ -329,6 +346,9 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		out = append(out, gofastcore.Warning{Code: code, Severity: severity, Message: message})
 	}
 	unread := map[string]int{}
+	if d.tags > 0 {
+		unread[unreadTags] += d.tags
+	}
 	d.p.mu.Lock()
 	damaged := append([]string(nil), d.p.damaged...)
 	d.p.mu.Unlock()

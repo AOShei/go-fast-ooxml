@@ -18,6 +18,10 @@ func (sh *sheet) chart(name string, out []placed, row, col int32, frame string, 
 		return out, false
 	}
 	sh.removed += c.Removed
+	sh.noteErr(c.Shapes, c.ShapesErr)
+	for kind, n := range c.Unread {
+		sh.unread[kind] += n
+	}
 	sh.charts = append(sh.charts, c.Rels...)
 	sh.lost.Merge(&c.Lost)
 	blocks, _, cut := c.Blocks(sh.room, frame)
