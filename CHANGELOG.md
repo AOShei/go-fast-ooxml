@@ -7,7 +7,60 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **`input.external_reference` counts places, not relationships**, by
+  the rule every go-fast library now follows: the number is how many
+  places in the file refer outside it, each picture, object, field or
+  action that does, and each reference of the file itself (an attached
+  template, a mail merge's data source, a link to another workbook)
+  once. The same address used in two places counts twice, as
+  go-fast-msbin counts a `.doc` whose linked picture is shown twice.
+  - **How:** each element of a part that names a relationship outside
+    the package, hyperlinks apart, is one place: a picture (`a:blip`,
+    `v:imagedata`), an OLE object, a sound or video clip on a slide
+    (its two references, `a:videoFile` and `p14:media`, one), a Visio
+    shape's foreign data. The two forms of alternate content are one
+    place. A relationship that nothing read names counts once. A Word
+    field whose result is a linked picture or object stays one place
+    with it.
+  - **In the corpus:** 1 of 6,742 files changes, from 1 to 2: a slide
+    that shows one linked picture twice. Nothing else in the output
+    changes.
+
+- **`input.external_reference` counts in every part that is read**, as
+  go-fast-msbin counts a linked picture wherever it is. Before, Word
+  counted only the body and the settings, PowerPoint the presentation
+  and the slides, Excel the workbook, Visio the pages that are parts.
+  - **Now also:** Word's headers, footers, footnotes, endnotes and
+    comments; PowerPoint's notes pages, and its layouts, masters, notes
+    master and handout master once each, however many slides show
+    them; each Excel sheet read and its drawings (pictures linked to a
+    file, an object linked to one); Visio's background pages and the
+    masters of a drawing, once each; and in all four the charts and
+    SmartArt diagrams read, among them a chart linked to a workbook
+    outside the file (`c:externalData`).
+  - **Cost:** each notes page's relationships are read, 14 allocations
+    and about 3 microseconds a page: on the generated presentation of
+    1,500 slides, each with notes, 11 percent more time with one worker
+    (40 to 45 ms). Over the corpus's 1,275 presentations the time does
+    not change measurably.
+  - **In the corpus:** 43 of 6,742 files change, only in this count
+    (18 Word, 15 PowerPoint, 10 Excel; no Visio file of the corpus has
+    such a reference); 41 gain the warning. 31 have charts linked to a
+    workbook outside, 8 pictures linked from Excel drawings, 2 a Word
+    header whose linked picture was not counted, 2 Excel sheets with
+    references of their own.
+
 ### Added
+
+- **PowerPoint: a table has the name of its frame** in
+  `Attrs["name"]` (`p:nvGraphicFramePr/p:cNvPr/@name`, "Table 3"), as
+  a chart on a slide has, and as go-fast-odf names a table in a frame.
+  Held to the length of a name, it is not charged to the text budget,
+  as the name of a sheet's table is not. Word and Excel have no table
+  in a drawing (`a:tbl`). In the corpus 522 tables of 151 presentations
+  gain a name.
 
 - **Word: fields that refer outside the document or run something are
   counted**, as go-fast-rtf and go-fast-msbin count them in `.rtf` and

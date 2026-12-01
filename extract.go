@@ -42,14 +42,15 @@ const (
 //	                          Excel 4.0 macros, an action on a slide that
 //	                          starts a program or runs a macro, or a DDE
 //	                          or DDEAUTO field of a Word document
-//	input.external_reference  a remote template, a linked picture, object
-//	                          or media clip, a link to another workbook; in
-//	                          a Word document, an INCLUDEPICTURE,
-//	                          INCLUDETEXT, INCLUDE, LINK or IMPORT field (a
-//	                          linked picture that is the result of an
-//	                          INCLUDEPICTURE field, and a LINK field whose
-//	                          object is itself a linked object, are counted
-//	                          once)
+//	input.external_reference  the places that refer outside the file, each
+//	                          once (the same address in two places is
+//	                          two): a linked picture, object or media
+//	                          clip, a chart linked to a workbook, a
+//	                          remote template, a link to another
+//	                          workbook; in a Word document, an
+//	                          INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK
+//	                          or IMPORT field (one with the linked
+//	                          picture or object of its result)
 //	input.repaired            the archive's directory could not be read (the
 //	                          file is cut short); the members were found
 //	                          by their own headers, as far as they go

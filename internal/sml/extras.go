@@ -7,6 +7,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -311,6 +312,9 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 		}
 		return ""
 	}
+	// The places of the drawing that refer outside the file.
+	var places outside.Places
+	defer func() { sh.external += places.Total(byID) }()
 	sh.load(target, func(s *xmlscan.Scanner) {
 		var row, col int32 // the cell the current anchor starts at
 		var alt, name string
@@ -318,18 +322,28 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 		var unseen bool   // the current shape is marked hidden
 		var ink dml.Color // the colour its style gives its text
 		choice := -1      // blocks there were when the current choice of alternatives began
+		// A fallback read after its choice holds the same pictures:
+		// they are counted once (outside.Places.Again).
+		mark, held, holding := 0, outside.Hold{}, false
 		for s.Next() != xmlscan.EOF {
+			if s.Kind() == xmlscan.End && holding && s.Is(ns.MC, "Fallback") {
+				places.Restore(held)
+				holding = false
+			}
 			if s.Kind() != xmlscan.Start {
 				continue
 			}
 			switch {
 			case s.Is(ns.MC, "Choice"):
-				choice = len(out)
+				choice, mark = len(out), places.Mark()
 			case s.Is(ns.MC, "Fallback"):
 				// The other form of what the choice before it holds: read
 				// only if nothing was read there.
-				if choice >= 0 && len(out) > choice {
+				switch {
+				case choice >= 0 && len(out) > choice:
 					s.Skip()
+				case choice >= 0 && !holding:
+					held, holding = places.Again(mark), true
 				}
 				choice = -1
 			case s.Is(ns.SheetDraw, "from"):
@@ -373,9 +387,12 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 			case s.Is(ns.SheetDraw, "txBody"):
 				out = sh.textBody(s, out, &pal, row, col, ink, unseen, link)
 			case s.Is(ns.Draw, "blip"):
-				id, ok := s.Attr(ns.Rel, "embed")
+				embed, ok := s.Attr(ns.Rel, "embed")
+				link, linked := s.Attr(ns.Rel, "link")
+				places.Use(byID, embed, link)
+				id := embed
 				if !ok {
-					id, ok = s.Attr(ns.Rel, "link")
+					id, ok = link, linked
 				}
 				rel, found := byID[string(id)]
 				if !ok || !found {

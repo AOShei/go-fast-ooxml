@@ -359,8 +359,21 @@ func TestPowerPointTables(t *testing.T) {
 		tableFrame(4, 50, 320, 600, 50, `<a:tblPr/>`, trow(tc("One cell")))}), nil)
 	expectLines(t, renderSlides(doc, true),
 		`slide 1 ""`,
-		`  table display=hidden header=1 [["Region" "Sales" ""] ["North\n(new)" "10" "12"] ["" "7" ""] ["Total\ncovered" "" ""]] merges=[{0 1 1 2} {1 0 2 1} {3 0 1 2}] display(3,0 hidden) @50,100,650,300`,
-		`  table [["One cell"]] @50,320,650,370`,
+		`  table display=hidden name=Table 2 header=1 [["Region" "Sales" ""] ["North\n(new)" "10" "12"] ["" "7" ""] ["Total\ncovered" "" ""]] merges=[{0 1 1 2} {1 0 2 1} {3 0 1 2}] display(3,0 hidden) @50,100,650,300`,
+		`  table name=Table 4 [["One cell"]] @50,320,650,370`,
+	)
+}
+
+// A table takes the name of its frame, as go-fast-odf names a table in a
+// frame; a frame with no name gives none.
+func TestPowerPointTableName(t *testing.T) {
+	named := strings.Replace(tableFrame(2, 50, 100, 600, 50, `<a:tblPr/>`, trow(tc("Named"))), `name="Table 2"`, `name="Sales &amp; costs"`, 1)
+	unnamed := strings.Replace(tableFrame(3, 50, 200, 600, 50, `<a:tblPr/>`, trow(tc("Unnamed"))), ` name="Table 3"`, ``, 1)
+	doc := powerpoint(t, deck(ooxmltest.Slide{Shapes: named + unnamed}), nil)
+	expectLines(t, renderSlides(doc, false),
+		`slide 1 ""`,
+		`  table name=Sales & costs [["Named"]]`,
+		`  table [["Unnamed"]]`,
 	)
 }
 

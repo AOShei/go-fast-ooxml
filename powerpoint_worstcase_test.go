@@ -103,7 +103,7 @@ func TestPowerPointNumbersThatDoNotFit(t *testing.T) {
 		dpara(`<a:pPr lvl="99999"><a:buAutoNum type="arabicPeriod" startAt="99999999999"/></a:pPr>`, drun(` sz="99999999999" baseline="99999999999999"`, "", "sizes that are not sizes")) + `</p:txBody></p:sp>`}), nil)
 	expectLines(t, renderSlides(doc, true),
 		`slide 1 ""`,
-		`  table [["wide" "b"] ["c" "d"]] merges=[{0 0 2 2}] @10,10,110,110`,
+		`  table name=Table 6 [["wide" "b"] ["c" "d"]] merges=[{0 0 2 2}] @10,10,110,110`,
 		`  list_item[9] <1.> "sizes that are not sizes" @36,120,684,480`,
 		`  paragraph "far away"`,
 		`  paragraph "a number too long to be one"`,

@@ -21,6 +21,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
@@ -73,7 +74,10 @@ type shared struct {
 	paper      [2][]gofastcore.Block
 	paperFrom  [2][]int8 // the placeholder of each block: header 0, footer 1, none -1
 	paperBytes [2]int
-	damaged    []string // parts that could not be read in full
+	// paperExternal counts the places of the notes master and the
+	// handout master that refer outside the file.
+	paperExternal [2]int
+	damaged       []string // parts that could not be read in full
 
 	authorOnce sync.Once
 	authors    map[string]string
@@ -207,7 +211,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 		byID[rel.ID] = rel
 		switch {
 		case rel.External:
-			if !ns.IsRel(rel.Type, ns.RelHyperlink) {
+			if outside.Counts(rel) {
 				d.external++
 			}
 		case ns.IsRel(rel.Type, ns.RelCommentAuthors, ns.RelAuthors):
@@ -349,10 +353,16 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	if d.tags > 0 {
 		unread[unreadTags] += d.tags
 	}
+	external, programs := d.external, 0
 	d.p.mu.Lock()
 	damaged := append([]string(nil), d.p.damaged...)
+	// The layouts and masters read, each once, and the notes and
+	// handout masters if they were.
+	for _, l := range d.p.sheets {
+		external += l.external
+	}
 	d.p.mu.Unlock()
-	external, programs := d.external, 0
+	external += d.p.paperExternal[0] + d.p.paperExternal[1]
 	for _, t := range tallies {
 		for kind, n := range t.Unread {
 			unread[kind] += n

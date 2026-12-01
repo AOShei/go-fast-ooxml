@@ -25,6 +25,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -69,6 +70,12 @@ type Chart struct {
 	// one, and ShapesErr what stopped it being read to its end.
 	Shapes    string
 	ShapesErr error
+	// External counts the places of the chart that refer outside the
+	// document, for input.external_reference: each relationship of the
+	// chart part, and of the part of its shapes, that counts
+	// (outside.Counts), once. The workbook of a chart linked to one is
+	// such a place (c:externalData).
+	External int
 }
 
 // Kinds of content a chart holds that are not read, as they are named in
@@ -161,6 +168,7 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	rels, err := pkg.Rels(name)
 	if err == nil {
 		c.Rels = rels
+		c.External = outside.Rels(rels)
 	}
 	r := &reader{formats: map[string]*numfmt.Format{}, lost: &c.Lost}
 	closer, err := pkg.Scan(name, &r.s, scanOptions)
@@ -520,6 +528,9 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 		return
 	}
 	c.Shapes = name
+	if rels, err := pkg.Rels(name); err == nil {
+		c.External += outside.Rels(rels)
+	}
 	var s xmlscan.Scanner
 	closer, err := pkg.Scan(name, &s, scanOptions)
 	if err != nil {

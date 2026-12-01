@@ -20,6 +20,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
@@ -189,7 +190,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 	}
 	for _, rel := range rels {
 		switch {
-		case ns.IsRel(rel.Type, ns.RelExternalLink) || rel.External && !ns.IsRel(rel.Type, ns.RelHyperlink):
+		case ns.IsRel(rel.Type, ns.RelExternalLink) || outside.Counts(rel):
 			b.external++
 		case rel.External || !wanted:
 		case ns.IsRel(rel.Type, ns.RelTheme):
@@ -332,7 +333,8 @@ func (b *Book) Read(ctx context.Context, index int) *unit.Result {
 func (sh *sheet) result() *unit.Result {
 	return &unit.Result{Part: sh.part, Tally: unit.Tally{
 		Unread: sh.unread, Damaged: sh.damaged, Macros: sh.macros, Rels: append(sh.list[:len(sh.list):len(sh.list)], sh.charts...),
-		Limited: sh.budget || sh.capped || sh.cut != "" && sh.cut != "cancelled",
+		External: sh.external,
+		Limited:  sh.budget || sh.capped || sh.cut != "" && sh.cut != "cancelled",
 	}}
 }
 
@@ -354,19 +356,21 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	damaged := append([]string(nil), b.damaged...)
 	macros := false
+	external := b.external
 	for _, t := range tallies {
 		for kind, n := range t.Unread {
 			unread[kind] += n
 		}
 		damaged = append(damaged, t.Damaged...)
 		macros = macros || t.Macros
+		external += t.External
 	}
 	if macros {
 		add(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "macro sheets (Excel 4.0 macros); what their cells show is read, their formulas are read as text into the stored part, and none of them is run")
 	}
-	if b.external > 0 {
+	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
-			fmt.Sprintf("%d links to other workbooks or files; nothing was fetched", b.external))
+			fmt.Sprintf("%d links to other workbooks or files; nothing was fetched", external))
 	}
 	if len(unread) > 0 {
 		kinds := make([]string, 0, len(unread))
@@ -431,6 +435,9 @@ func (wb *workbook) start(ctx context.Context, index int, ref sheetRef, budget b
 		rels, err := wb.pkg.Rels(ref.target)
 		sh.noteErr(opc.RelsName(ref.target), err)
 		sh.list = rels
+		// A sheet's own references outside the file (an object linked
+		// to a file) are counted once each; its drawings count theirs.
+		sh.external = outside.Rels(rels)
 		sh.rels = make(map[string]opc.Rel, len(rels))
 		for _, rel := range rels {
 			sh.rels[rel.ID] = rel

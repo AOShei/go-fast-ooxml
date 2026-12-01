@@ -17,6 +17,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/omml"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -68,6 +69,8 @@ type parser struct {
 	produced int  // text and images emitted so far, for alternate content
 	alts     []alternate
 	polls    int
+
+	places outside.Places // the places of the part that refer outside the document
 }
 
 // field is a field being read: its code (the instruction, such as
@@ -91,8 +94,8 @@ type simpleField struct {
 }
 
 // linkedResult says what the result of a field holds that is counted in
-// input.external_reference as a relationship: a picture linked to a file
-// outside (pic), an object linked to one (obj).
+// input.external_reference as a place of its own (parser.place): a
+// picture linked to a file outside (pic), an object linked to one (obj).
 type linkedResult struct{ pic, obj bool }
 
 // Bounds on the fields kept track of.
@@ -214,10 +217,10 @@ func (p *parser) fieldNote(code []byte) {
 // another program for data (input.active_content). Nothing is fetched or
 // run.
 //
-// Each reference is counted once. An INCLUDEPICTURE field whose result
-// is a picture linked to a file, and a LINK field whose result is an
-// object linked to one, are counted with that picture's or object's
-// relationship (linked), not again.
+// Each place is counted once. An INCLUDEPICTURE field whose result is a
+// picture linked to a file, and a LINK field whose result is an object
+// linked to one, are one place with that picture or object (linked,
+// parser.place), not two.
 func (p *parser) countField(word string, linked linkedResult) {
 	switch word {
 	case "INCLUDEPICTURE":
@@ -274,25 +277,18 @@ func fieldWord(code []byte) string {
 	return strings.ToUpper(string(w))
 }
 
-// linkedIn notes, on the fields whose results are being read, that the
-// picture (obj false) or the object (obj true) of the current element
-// names, in one of the given attributes, a relationship that
-// input.external_reference counts (reader.counted).
-func (p *parser) linkedIn(obj bool, space xmlscan.Space, names ...string) {
-	if len(p.fields)+len(p.simple) == 0 {
+// place counts the current element, a picture (obj false) or an object
+// (obj true) that names the relationships ids, as one place that refers
+// outside the document if any of them counts (outside.Places.Use). Such
+// an element is content, as text is, for alternate content: a later
+// branch, which holds the same picture or object in another form, is
+// not read. The fields whose results are being read have it in their
+// result, and are not counted again (countField).
+func (p *parser) place(obj bool, ids ...[]byte) {
+	if !p.places.Use(p.rels, ids...) {
 		return
 	}
-	linked := false
-	for _, name := range names {
-		if id, ok := p.s.Attr(space, name); ok {
-			if rel, found := p.rels[string(id)]; found && p.r.counted(p.name, rel) {
-				linked = true
-			}
-		}
-	}
-	if !linked {
-		return
-	}
+	p.produced++
 	set := func(l *linkedResult) {
 		if obj {
 			l.obj = true
@@ -1493,6 +1489,7 @@ func (p *parser) drawing(deleted bool) {
 	var alt, target, name string
 	var nameOver int64
 	var external, line bool
+	object := false // an object linked outside has been counted
 	boxes := len(p.after)
 	// The drawing is declared hidden whole by wp:docPr hidden. A part of
 	// it is by the element that holds it: a VML shape or group whose
@@ -1560,17 +1557,22 @@ func (p *parser) drawing(deleted bool) {
 				}
 			}
 		case s.Is(ns.Draw, "blip"):
-			p.linkedIn(false, ns.Rel, "embed", "link")
-			id, ok := s.Attr(ns.Rel, "embed")
+			embed, ok := s.Attr(ns.Rel, "embed")
+			link, linked := s.Attr(ns.Rel, "link")
+			p.place(false, embed, link)
+			id := embed
 			if !ok {
-				id, ok = s.Attr(ns.Rel, "link")
+				id, ok = link, linked
 			}
 			if rel, found := p.rels[string(id)]; ok && found {
 				target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
 			}
 		case s.Is(ns.VML, "imagedata"):
-			p.linkedIn(false, ns.Rel, "id", "href", "pict")
-			p.linkedIn(false, ns.Office, "relid")
+			id, _ := s.Attr(ns.Rel, "id")
+			href, _ := s.Attr(ns.Rel, "href")
+			pict, _ := s.Attr(ns.Rel, "pict")
+			relid, _ := s.Attr(ns.Office, "relid")
+			p.place(false, id, href, pict, relid)
 			if id, ok := s.Attr(ns.Rel, "id"); ok {
 				if rel, found := p.rels[string(id)]; found {
 					target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
@@ -1581,7 +1583,15 @@ func (p *parser) drawing(deleted bool) {
 			}
 		case s.Is(ns.Office, "OLEObject"), s.Is(ns.Word, "objectLink"):
 			// An embedded object, which a LINK field's result may be.
-			p.linkedIn(true, ns.Rel, "id")
+			// It is one place, however many elements name its link.
+			id, _ := s.Attr(ns.Rel, "id")
+			if object {
+				p.places.Named(p.rels, id)
+			} else {
+				before := p.places.N()
+				p.place(true, id)
+				object = p.places.N() > before
+			}
 		case s.Is(ns.VML, "group"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
 				hide(s.Depth())

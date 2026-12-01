@@ -36,6 +36,7 @@ func (pg *page) chart(sh *props, g *group) {
 		return
 	}
 	pg.text.Removed += c.Removed
+	pg.external += c.External
 	pg.fail(c.Shapes, c.ShapesErr, false)
 	for kind, n := range c.Unread {
 		pg.countN(kind, n)
@@ -87,6 +88,7 @@ func (pg *page) diagram(sh *props, g *group) {
 		return
 	}
 	pg.text.Removed += d.Removed
+	pg.external += d.External
 	pg.lost.Merge(&d.Lost)
 	pg.place(sh, g)
 	frame := sh.xfrm.Local().Then(g.m)

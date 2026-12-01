@@ -21,6 +21,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
@@ -76,6 +77,10 @@ type masterRef struct {
 	byID map[int64]*shape   // every shape of it, groups and all, by ID
 	rels map[string]opc.Rel // its relationships: the pictures its shapes show
 	lost warn.Lost          // what the bounds left out of it
+	// external counts its places that refer outside the file, once
+	// however many shapes are instances of it.
+	external int
+	loaded   bool
 }
 
 // drawing is what the pages of a drawing share.
@@ -101,6 +106,8 @@ type drawing struct {
 	lost    warn.Lost
 
 	backs map[int64]*backEntry
+
+	stencil bool // the masters are parts, and counted as parts are
 
 	images map[string]*gofastcore.Image // pictures read, by part
 
@@ -182,6 +189,7 @@ func (d *drawing) master(id int64) *masterRef {
 		}
 		index(m.top)
 		d.lost.Merge(&m.lost)
+		m.external, m.loaded = places(m.top, m.rels), true
 	})
 	return m
 }
@@ -206,6 +214,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 		pkg: pkg, opts: opts, maxCells: cfg.MaxCells,
 		byID: map[int64]int{}, masters: map[int64]*masterRef{}, styles: map[int64]*shape{},
 		backs: map[int64]*backEntry{}, images: map[string]*gofastcore.Image{},
+		stencil: cfg.Stencil,
 	}
 	d.cells.Store(cfg.MaxCells)
 	d.repeated.Store(maxRepeated)
@@ -219,7 +228,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 	for _, rel := range rels {
 		switch {
 		case rel.External:
-			if !ns.IsRel(rel.Type, ns.RelHyperlink) {
+			if outside.Counts(rel) {
 				dr.external++
 			}
 		case ns.IsRel(rel.Type, relPages) && pagesPart == "":
@@ -576,6 +585,20 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	damaged := append([]string(nil), d.damaged...)
 	d.mu.Unlock()
 	external := dr.external
+	// The background pages read behind others, and the masters read
+	// for their instances, each once. A stencil's masters are parts.
+	d.mu.Lock()
+	for _, e := range d.backs {
+		external += e.external
+	}
+	d.mu.Unlock()
+	if !d.stencil {
+		for _, m := range d.masters {
+			if m.loaded {
+				external += m.external
+			}
+		}
+	}
 	for _, t := range tallies {
 		for kind, n := range t.Unread {
 			unread[kind] += n

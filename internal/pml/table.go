@@ -287,5 +287,12 @@ func (pg *page) table(sh *props) {
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: tb, Display: all, Loc: gofastcore.Location{BBox: bbox(sh)}}
 	b.SetDisplayWhole(sh.reasons)
+	if sh.name != "" {
+		// The table takes its frame's name (p:cNvPr name), as a chart
+		// does. Held to the length of a name, it is not charged to the
+		// text budget, as the name of a sheet's table is not.
+		b.Attrs = map[string]string{gofastcore.AttrName: sh.name}
+		pg.lost.NameOver(sh.nameOver)
+	}
 	pg.blocks = append(pg.blocks, b)
 }

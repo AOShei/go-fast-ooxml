@@ -55,6 +55,7 @@ const (
 	ADORowset                                              // rs: its rows
 	ADORow                                                 // z: a row
 	WordGroup                                              // wpg: Word 2010 groups of shapes
+	Pres2010                                               // p14: PowerPoint 2010 extensions
 )
 
 // Spaces is the table handed to every scanner.
@@ -100,6 +101,7 @@ var Spaces = map[string]xmlscan.Space{
 	"http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing":                   SheetDraw,
 	"http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments":   Threaded,
 	"http://schemas.microsoft.com/office/powerpoint/2018/8/main":                Pres2018,
+	"http://schemas.microsoft.com/office/powerpoint/2010/main":                  Pres2010,
 	"http://schemas.microsoft.com/office/drawing/2014/chartex":                  ChartEx,
 	"http://schemas.microsoft.com/office/drawing/2012/chart":                    Chart2012,
 	"http://schemas.openxmlformats.org/drawingml/2006/chartDrawing":             ChartDraw,
