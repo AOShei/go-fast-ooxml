@@ -1080,12 +1080,12 @@ one series, as Office shows it.
   drawn: they are read, in a table of their own with the reason `hidden`.
 - A chart holds at most about two million points; a larger one is cut off
   with `limit.exceeded`.
-- **Not read:** text boxes drawn on a chart (`c:userShapes`) and data
-  labels with text of their own (`c:dLbl` with `c:tx/c:rich`). Those
-  whose text is more than spaces are counted in `input.unread_content`
-  ("2 text boxes drawn on a chart, 1 chart data label with its own
-  text"). A label that shows a value, a category, a series' name or a
-  cell's text is not counted.
+- The data labels with text of their own (`c:dLbl` with `c:tx/c:rich`)
+  and the text boxes drawn on a chart (`c:userShapes`) are paragraphs
+  after the chart's tables, one each, its lines a line break apart; at
+  most 4,096 of a chart, past which `limit.exceeded`. A label that shows
+  a value, a category, a series' name or a cell's text says nothing the
+  tables do not, and is not given.
 - Across 1,413 series in the corpus and the soak set, the names,
   categories and values agree with python-pptx and openpyxl
   (`TestChartsAsOracles`).

@@ -13,8 +13,8 @@ func TestUnread(t *testing.T) {
 		{map[string]int{"picture in speaker notes": 1}, "1 picture in speaker notes"},
 		{map[string]int{"picture in speaker notes": 2, "object in speaker notes": 1, "chart in speaker notes": 1},
 			"2 pictures in speaker notes, 1 chart in speaker notes, 1 object in speaker notes"},
-		{map[string]int{"text box drawn on a chart": 3, "chart data label with its own text": 3},
-			"3 chart data labels with their own text, 3 text boxes drawn on a chart"},
+		{map[string]int{"equation": 3, "dialog sheet": 3},
+			"3 dialog sheets, 3 equations"},
 	} {
 		if got := Unread(c.counts); got != c.want {
 			t.Errorf("Unread(%v) = %q, want %q", c.counts, got, c.want)

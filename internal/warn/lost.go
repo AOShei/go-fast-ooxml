@@ -58,6 +58,7 @@ const (
 	CapChoices
 	CapControls
 	CapSections
+	CapChartTexts
 	CapValidationMessages
 	CapTableParts
 	CapFormula
@@ -144,6 +145,7 @@ var caps = [numCaps]capInfo{
 	CapDrawings:            {"drawing parts of a chart sheet past " + itoa(MaxDrawings) + " charts, pictures and text boxes were not read", "part", "parts"},
 	CapMerges:              {"merged ranges of a sheet past " + itoa(MaxMerges) + " were not read; their cells are given unmerged", "range", "ranges"},
 	CapValidationMessages:  {"validations with messages past " + itoa(MaxChoiceLists) + " on a sheet were not read", "validation", "validations"},
+	CapChartTexts:          {"data labels and text boxes of a chart past " + itoa(MaxChartTexts) + " were not read", "text", "texts"},
 	CapSections:            {"sections of a presentation past " + itoa(MaxSections) + " were not read", "section", "sections"},
 	CapControls:            {"form controls of a sheet past " + itoa(MaxControls) + " were not read", "control", "controls"},
 	CapChoices:             {"drop-down list entries past " + itoa(MaxChoices) + " in one list were not read", "entry", "entries"},
@@ -224,6 +226,7 @@ const (
 	MaxChoices             = 1 << 10
 	MaxControls            = 1 << 12
 	MaxSections            = 1 << 12
+	MaxChartTexts          = 1 << 12
 	MaxRichValues          = 1 << 20
 	MaxTables              = 1 << 12
 	MaxFormula             = 32 << 10

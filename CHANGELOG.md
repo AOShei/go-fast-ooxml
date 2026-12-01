@@ -73,6 +73,16 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Charts: data labels of their own and text boxes are read** (B8):
+  a data label with text of its own (`c:dLbl` with `c:tx/c:rich`) and
+  a text box drawn on the chart (`c:userShapes`) are paragraphs after
+  the chart's tables, in all three formats, one each, its lines a line
+  break apart. Before, they were counted in `input.unread_content`
+  ("text box drawn on a chart", "chart data label with its own text"),
+  whose two kinds are gone.
+  - **In the corpus:** 34 of 8,682 files change: 108 labels and 32
+    text boxes read in place of being counted.
+
 - **PowerPoint: the tables, charts and SmartArt diagrams of layouts and
   masters are read** (O4), when they are the layout's or master's own
   (not in a placeholder), and given on every slide that uses it, as its

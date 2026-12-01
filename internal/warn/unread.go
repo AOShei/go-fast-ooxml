@@ -19,9 +19,6 @@ const (
 	// Excel.
 	UnreadFormula     = "binary formula not read back"
 	UnreadDialogSheet = "dialog sheet"
-	// Charts, in all three.
-	UnreadChartTextBox = "text box drawn on a chart"
-	UnreadChartLabel   = "chart data label with its own text"
 	// An OLE object of Equation Editor or MathType, in all three: as
 	// go-fast-rtf names an equation it does not read.
 	UnreadEquation = "equation"
@@ -38,8 +35,6 @@ var unreadMany = map[string]string{
 	UnreadTags:         "programmable tag lists",
 	UnreadFormula:      "binary formulas not read back",
 	UnreadDialogSheet:  "dialog sheets",
-	UnreadChartTextBox: "text boxes drawn on a chart",
-	UnreadChartLabel:   "chart data labels with their own text",
 	UnreadEquation:     "equations",
 }
 
