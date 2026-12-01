@@ -73,6 +73,14 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word: the text of WordArt is read** (O2; `v:textpath string`, a
+  watermark is one): a paragraph a line after the paragraph the shape is
+  anchored in, a line of the header in a header, as go-fast-msbin and
+  go-fast-rtf give it. Before, it was lost with no warning.
+  - **In the corpus:** 40 of 8,682 files change: 34 header lines (the
+    watermarks) and 70 paragraphs; 9 of them had a part with no text,
+    which now has some.
+
 - **Check boxes and list boxes give their state and entries** (O8), as
   go-fast-odf gives a form control's: a ticked check box is a block
   `checked` (`mixed` for an Excel check box in the third state), with

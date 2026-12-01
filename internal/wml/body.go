@@ -1702,6 +1702,15 @@ func (p *parser) drawing(deleted bool) {
 			p.places.Picture(s, p.rels)
 		case s.Is(ns.Office, "signatureline"):
 			p.signatureLine()
+		case s.Is(ns.VML, "textpath"):
+			// WordArt (a watermark is one): the shape's text, a
+			// paragraph a line, as go-fast-msbin and go-fast-rtf give it;
+			// a line of the header in a header.
+			if v, ok := s.Attr(xmlscan.NoSpace, "string"); ok {
+				from := len(p.after)
+				p.wordArt(v)
+				mark(from)
+			}
 		case s.Is(ns.VML, "group"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
 				hide(s.Depth())
@@ -2357,5 +2366,23 @@ func (p *parser) choice(f *formData, v []byte) {
 		p.r.lost.Add(warn.CapChoices, 1)
 	default:
 		f.choices = append(f.choices, text)
+	}
+}
+
+// wordArt adds the text of a WordArt shape (v:textpath string), a
+// paragraph for each of its lines, to the blocks that follow the
+// paragraph the shape is anchored in.
+func (p *parser) wordArt(v []byte) {
+	for _, line := range bytes.Split(bytes.ReplaceAll(v, []byte("\r\n"), []byte("\n")), []byte("\n")) {
+		text := strings.TrimSpace(p.clean(line, clean.Prose))
+		if text == "" {
+			continue
+		}
+		if !p.r.text.Take(gofastcore.BlockCost + len(text)) {
+			p.s.Abort(warn.ErrText)
+			return
+		}
+		p.produced++
+		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text})
 	}
 }

@@ -143,6 +143,10 @@ with warnings that say what could not.
   a list or combo box gives the entries of its range on the same sheet
   as a `choices` note; their labels are the text of their stand-in
   shapes, as before.
+- **WordArt is text** (`v:textpath string`; a watermark is one): the
+  shape's text, a paragraph a line after the paragraph it is anchored
+  in, a line of the header in a header, as go-fast-msbin and go-fast-rtf
+  give it.
 - **Word paragraph styles say what a paragraph is** by go-fast-core's
   table of style names (`KindOfStyle`), the same for .docx, .doc, .rtf
   and OpenDocument: Title and Subtitle are headings of level 1 and 2

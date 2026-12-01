@@ -103,3 +103,21 @@ func TestWordCheckBoxes(t *testing.T) {
 		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 }
+
+// The text of WordArt (v:textpath string; a watermark is one) is the
+// shape's text, a paragraph a line after the paragraph the shape is
+// anchored in, a line of the header in a header, as go-fast-msbin and
+// go-fast-rtf give it.
+func TestWordWordArt(t *testing.T) {
+	art := func(text string) string {
+		return run(`<w:pict><v:shape id="PowerPlusWaterMarkObject1" type="#_x0000_t136" style="position:absolute;width:400pt;height:100pt">` +
+			`<v:textpath style="font-family:&quot;Calibri&quot;" string="` + text + `"/></v:shape></w:pict>`)
+	}
+	pkg := ooxmltest.Docx(para(run(text("Body.")) + art("Draft&#10;copy")))
+	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr", para(art("CONFIDENTIEL")))
+	got := formBlocks(word(t, pkg, nil))
+	want := []string{`header "CONFIDENTIEL"`, `paragraph "Body."`, `paragraph "Draft"`, `paragraph "copy"`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}
