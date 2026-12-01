@@ -1,6 +1,7 @@
 package dml
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -165,6 +166,10 @@ func short(v []byte, was string) string {
 type link struct {
 	id      []byte // the relationship
 	program bool   // the link starts a program, opens a file or runs a macro
+	// action names what the run's actions that start a program, open a
+	// file or run a macro do: each one's kind, action and relationship.
+	// Runs one after another with the same are one action.
+	action []byte
 }
 
 // readRunProps reads run properties (a:rPr, a:defRPr) and consumes the
@@ -234,10 +239,13 @@ func readRunProps(s *xmlscan.Scanner, rp *RunProps, to *link) {
 			v, _ := s.Attr(xmlscan.NoSpace, "typeface")
 			rp.Sym, rp.SymSaid = symbol.ByName(string(v)), true
 		case to != nil && (s.Is(ns.Draw, "hlinkClick") || s.Is(ns.Draw, "hlinkMouseOver")):
+			id, _ := s.Attr(ns.Rel, "id")
 			if action, ok := s.Attr(xmlscan.NoSpace, "action"); ok && StartsProgram(action) {
 				to.program = true
+				to.action = append(append(append(append(append(to.action, s.Local()...), 0), action...), 0), id...)
+				to.action = append(to.action, 0)
 			}
-			if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 && s.Is(ns.Draw, "hlinkClick") {
+			if len(id) > 0 && s.Is(ns.Draw, "hlinkClick") {
 				to.id = append(to.id[:0], id...)
 			}
 		}
@@ -322,7 +330,12 @@ type Text struct {
 
 	Removed  int // control characters removed, over all bodies
 	Unmapped int // codes of symbol fonts with no character, over all bodies
-	Programs int // links that start a program, open a file or run a macro, over all bodies
+	// Programs counts the actions that start a program, open a file or
+	// run a macro, over all bodies: one for runs one after another in a
+	// body (across paragraphs too) that carry the same, as a link
+	// written in several runs is one link.
+	Programs int
+	acted    []byte // what the last run read did, if it had such actions
 
 	// The paragraph being read: its text, spans and display reasons are
 	// kept by core's builder. A run's text is gathered into piece, as
@@ -348,6 +361,7 @@ func (t *Text) Read(s *xmlscan.Scanner) {
 	t.Paras = t.Paras[:0]
 	t.Scale = 1
 	t.pos = 0
+	t.acted = t.acted[:0]
 	t.own = nil
 	t.have = [maxLevels]bool{}
 	t.scheme = [maxLevels]string{}
@@ -623,7 +637,7 @@ func (t *Text) appendText(b []byte) {
 func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 	t.piece = t.piece[:0]
 	var rp RunProps
-	t.to.id, t.to.program = t.to.id[:0], false
+	t.to.id, t.to.program, t.to.action = t.to.id[:0], false, t.to.action[:0]
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -654,8 +668,12 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 			s.Skip()
 		}
 	}
-	if t.to.program {
+	switch {
+	case !t.to.program:
+		t.acted = t.acted[:0]
+	case !bytes.Equal(t.to.action, t.acted):
 		t.Programs++
+		t.acted = append(t.acted[:0], t.to.action...)
 	}
 	if len(t.piece) == 0 {
 		return 0

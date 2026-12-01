@@ -845,7 +845,12 @@ slides are read ("2 programmable tag list"); animations. An action that
 starts a program, opens a file (`ppaction://hlinkfile`) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
 start a program, open a file or run a macro; none was run") and never
-run; on text, the address of a file it opens is given as a link's.
+run; on text, the address of a file it opens is given as a link's. Each
+link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
+after another in a text body, across paragraphs too, with the same
+action and relationship are one link however many runs it is written
+in, and a shape's actions (on a click, on the mouse passing over it)
+are one.
 
 ## Visio drawings
 

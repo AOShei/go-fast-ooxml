@@ -1132,6 +1132,46 @@ func TestPowerPointNotesMasterSlideNumber(t *testing.T) {
 	}
 }
 
+// An action that starts a program, opens a file or runs a macro counts
+// once for each link, as go-fast-msbin counts the links of a .ppt file
+// and as core counts places: runs one after another in a text body
+// (across paragraphs too) with the same action and relationship are one
+// link, however many runs it is written in; a shape's action is one,
+// on a click and on the mouse passing over it.
+func TestPowerPointActionsCountedPerLink(t *testing.T) {
+	file := func(id, text string) string {
+		return drun("", `<a:hlinkClick r:id="`+id+`" action="ppaction://hlinkfile"/>`, text)
+	}
+	macro := func(name, text string) string {
+		return drun("", `<a:hlinkClick r:id="" action="ppaction://macro?name=`+name+`"/>`, text)
+	}
+	for _, c := range []struct {
+		name   string
+		shapes string
+		want   int
+	}{
+		{"one link in five runs", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "the "), file("rId2", "bud"), file("rId2", "get"), file("rId2", ","), file("rId2", " now"))), 1},
+		{"one link over two paragraphs", box(2, 10, 10, 400, 100, "", dpara("", plain("Open "), file("rId2", "the")), dpara("", file("rId2", "budget"), plain("."))), 1},
+		{"two links, one after the other", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "this"), file("rId3", "that"))), 2},
+		{"one file linked twice", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "here"), plain(" and "), file("rId2", "there"))), 2},
+		{"two macros", box(2, 10, 10, 400, 100, "", dpara("", macro("Run", "run"), macro("Run", " it"), macro("Stop", "stop"))), 2},
+		{"in two shapes", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "here"))) + box(3, 10, 200, 400, 100, "", dpara("", file("rId2", "here"))), 2},
+		{"a shape's click and hover", `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Button"><a:hlinkClick r:id="rId2" action="ppaction://hlinkfile"/>` +
+			`<a:hlinkHover r:id="" action="ppaction://macro?name=Glow"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+			ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr>` + ooxmltest.TextBody(dpara("", file("rId2", "Budget"))) + `</p:sp>`, 2},
+	} {
+		pkg := deck(ooxmltest.Slide{Shapes: c.shapes})
+		for pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/budget.xlsx") != "rId2" {
+		}
+		pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/plan.xlsx") // rId3
+		msgs, _ := warningsOf(powerpoint(t, pkg, nil), gofastcore.WarnInputActiveContent)
+		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none was run"
+		if len(msgs) != 1 || msgs[0] != want {
+			t.Errorf("%s: input.active_content %q, want %q", c.name, msgs, want)
+		}
+	}
+}
+
 // An action that opens a file (ppaction://hlinkfile) is active content,
 // counted with the actions that start a program or run a macro; on text
 // its address is still given as a link's, and it is not a reference

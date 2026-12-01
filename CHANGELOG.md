@@ -13,6 +13,18 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **PowerPoint: an action that starts a program, opens a file or runs a
+  macro counts once for each link**, not for each run of text that
+  carries it, as go-fast-msbin counts the links of a `.ppt` file and as
+  core counts places: runs one after another in a text body, across
+  paragraphs too, with the same action and relationship are one link,
+  however many runs it is written in; a run without it, or with
+  another, ends it. A shape's actions, on a click and on the mouse
+  passing over it, are one (before, two).
+  - **In the corpus:** 1 of 6,702 files changes, only in this count:
+    POI's `PPTWithAttachments.pptm` from 13 to 2, its two links to files
+    being written in 7 and 6 runs.
+
 - **PowerPoint: a slide-number field of the notes master shows each
   slide's number.** The notes master's header, footer and own text are
   given after each slide's notes; a slide-number field in them now shows
@@ -120,12 +132,12 @@ minor version may change the API.
   names it: "3 actions that start a program, open a file or run a
   macro; none was run". On text the file's address is still given as a
   link's. Before, it was read as a plain hyperlink and raised nothing.
-  As for the other actions, each run of text that carries one counts.
+  Each link that carries one counts once (see below).
   - **In the corpus:** 5 of 6,744 files change, only in this warning:
-    3 gain the action that opens a file (one goes from none to 13, its
-    two linked texts being written in 5 and 8 runs; one from none to
-    1; one from 2 to 3), and 2 change only in the wording of the
-    message.
+    3 gain the action that opens a file (one goes from none to 2, its
+    two linked texts, written in 13 runs, counting once each; one from
+    none to 1; one from 2 to 3), and 2 change only in the wording of
+    the message.
 
 - **PowerPoint: speaker notes are the text of every shape of the notes
   page**, as go-fast-msbin reads the notes of a `.ppt` file, by one

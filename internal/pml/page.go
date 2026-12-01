@@ -612,6 +612,9 @@ func (pg *page) yield() int {
 // what placeholder it is.
 func (pg *page) nonVisual(sh *props, alt bool) {
 	s := &pg.s
+	// The shape's actions that start a program, open a file or run a
+	// macro, on a click and on the mouse passing over it, are one.
+	acted := false
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -637,7 +640,10 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 			action, _ := s.Attr(xmlscan.NoSpace, "action")
 			switch {
 			case dml.StartsProgram(action):
-				pg.programs++
+				if !acted {
+					pg.programs++
+					acted = true
+				}
 			case s.Is(ns.Draw, "hlinkClick") && media.Links(pg.p.opts) && sh.href == "":
 				if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 {
 					sh.href = pg.link(id)
