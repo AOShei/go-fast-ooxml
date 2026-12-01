@@ -144,6 +144,7 @@ const (
 	RelOLEObject = "oleObject"
 	RelPackage   = "package"
 	RelAltChunk  = "aFChunk"
+	RelGlossary  = "glossaryDocument"
 	RelChart     = "chart"
 	RelChartEx   = "chartEx"
 	RelChartUser = "chartUserShapes"

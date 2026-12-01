@@ -36,6 +36,10 @@ func (pg *page) chart(sh *props, g *group) {
 		return
 	}
 	pg.text.Removed += c.Removed
+	pg.fail(c.Shapes, c.ShapesErr, false)
+	for kind, n := range c.Unread {
+		pg.countN(kind, n)
+	}
 	pg.charts = append(pg.charts, c.Rels...)
 	pg.place(sh, g)
 	at := len(pg.blocks)
