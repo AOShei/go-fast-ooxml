@@ -73,6 +73,25 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Equations: no text is lost, whatever surrounds it**: every `m:t`
+  in an equation now reaches its linear form in the file's order. The
+  only exceptions are deleted text (`w:del`, `w:moveFrom`, `w:delText`)
+  and properties. Three things changed:
+  - A Word element directly inside a structure (`w:r`, `w:ins`) is
+    read. Before, it was skipped, so `x`, an inserted `y`, `2` gave
+    `x^2`.
+  - An element of another vocabulary, or one Word does not put in an
+    equation, has its runs read. Before, it was skipped with its text.
+    So was an element of a run other than its text.
+  - An argument written before one that comes ahead of it in the linear
+    form is kept with the argument before it. For example, an exponent
+    written before its base gives `^(2 x)`.
+
+  The `FuzzLinear` check now asks for all of it. The CI inputs that
+  showed the gaps are kept as seeds. Equations as Word writes them are
+  unchanged.
+  - **In the corpus:** no file changes.
+
 - **Equations: text outside a structure's own parts keeps its place**:
   in the linear form (UnicodeMath) of an equation, what a structure has
   that is not one of its own parts (a run directly inside a script, a

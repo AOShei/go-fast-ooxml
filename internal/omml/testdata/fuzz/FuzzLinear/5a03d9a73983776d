@@ -1,0 +1,2 @@
+go test fuzz v1
+string("<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><\x87:f><m:nu><m:r><m:t>0</m:t></m:r></m:nu></\x89:f></m:oMath>")

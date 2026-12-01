@@ -11,6 +11,7 @@
 package omml
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"unicode"
@@ -150,8 +151,31 @@ func (w *writer) element() string {
 	case ns.MC:
 		return w.content()
 	}
-	s.Skip()
-	return ""
+	// An element of another vocabulary, or one Word does not put in an
+	// equation: the text of the runs in it, unless it is a property or
+	// deleted text.
+	if skipped(s) {
+		s.Skip()
+		return ""
+	}
+	return w.content()
+}
+
+// skipped reports whether the element whose Start is current holds no
+// text of the equation: properties (m:rPr, w:rPr, m:fPr and the like)
+// and deleted text (w:del, w:moveFrom, w:delText, w:delInstrText).
+func skipped(s *xmlscan.Scanner) bool {
+	if bytes.HasSuffix(s.Local(), []byte("Pr")) {
+		return true
+	}
+	if s.Space() != ns.Word {
+		return false
+	}
+	switch string(s.Local()) {
+	case "del", "moveFrom", "delText", "delInstrText":
+		return true
+	}
+	return false
 }
 
 // content returns the linear form of the children of the current element.
@@ -245,9 +269,10 @@ func (w *writer) run() string {
 		case s.Is(ns.Word, "br"):
 			sb.WriteByte('\n')
 			w.units++
-		default:
+		case skipped(s):
 			s.Skip()
 		}
+		// Any other element: the text in it is read as the run's.
 	}
 	if normal && sb.Len() > 0 {
 		return `"` + sb.String() + `"`
@@ -271,6 +296,7 @@ type structure struct {
 	args  []arg
 	props map[string]string
 	lead  string
+	next  int // the first of the slots an argument may still fill
 }
 
 type arg struct {
@@ -290,9 +316,11 @@ func (w *writer) parts(multi bool, slots ...string) structure {
 }
 
 // args reads the children of the current structure, and returns how
-// many arguments it has. What is not one of its arguments (an element of
-// another name, a second of one it has one of, a run directly inside it)
-// is kept where the file has it: with the argument before it, or before
+// many arguments it has. slots are in the order of the linear form. What
+// is not one of its arguments where it goes (an element of another name,
+// a second of one it has one of, one after an argument that comes after
+// it, a run directly inside it, a w:r or w:ins) is kept where the file
+// has it: with the argument before it, or before
 // the structure when no argument comes before it. Each such piece counts
 // as an argument, for the space that sets it apart.
 func (w *writer) args(multi bool, slots []string) (structure, int) {
@@ -311,7 +339,12 @@ func (w *writer) args(multi bool, slots []string) (structure, int) {
 		name := string(s.Local())
 		switch {
 		case s.Space() != ns.Math:
-			s.Skip()
+			// A run, a tracked change or another element of the document
+			// around the equation, read as content reads it.
+			if text := w.element(); text != "" {
+				n++
+				p.stray(text)
+			}
 		case strings.HasSuffix(name, "Pr"):
 			p.props = w.props(p.props)
 		case name == "mr" && slices.Contains(slots, name):
@@ -319,8 +352,13 @@ func (w *writer) args(multi bool, slots []string) (structure, int) {
 			row, cells := w.args(true, []string{"e"})
 			n += cells
 			p.args = append(p.args, arg{name: "mr", text: row.rest(strings.Join(row.all("e"), "&"))})
-		case slices.Contains(slots, name) && (multi || !p.has(name)):
+		case slices.Index(slots, name) >= p.next && (multi || !p.has(name)):
+			// One of its arguments, where it goes: not before one that
+			// comes after it in the linear form.
 			n++
+			if !multi {
+				p.next = slices.Index(slots, name) + 1
+			}
 			p.args = append(p.args, arg{name: name, text: w.content()})
 		default:
 			n++
@@ -452,6 +490,8 @@ func (w *writer) script(kind string) string {
 		p = w.parts(false, "e", "sup")
 	case "sSub":
 		p = w.parts(false, "e", "sub")
+	case "sPre":
+		p = w.parts(false, "sub", "sup", "e")
 	default:
 		p = w.parts(false, "e", "sub", "sup")
 	}
