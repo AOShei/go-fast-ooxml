@@ -221,8 +221,9 @@ with warnings that say what could not.
   glossary (which are counted, not read), the frames of a Word document
   saved as a web page (`webSettings`), the charts of PowerPoint layouts
   and masters. An action that opens a file (`ppaction://hlinkfile`) is
-  a hyperlink, as go-fast-msbin reads the same action in a `.ppt` file:
-  on text its address is given as a link's, and it is not counted.
+  not counted here: it is counted in `input.active_content`, as an
+  action that starts a program is, and on text its address is given as
+  a link's.
 - **A warning that could repeat is said once.** Parts that could not be
   read to their end, and drawings that name a chart or diagram the file
   does not have, are one `input.stream_damaged` warning each, with how many
@@ -800,8 +801,10 @@ the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever
 slides are read ("2 programmable tag list"); animations. An action that
-starts a program or runs a macro is reported as `input.active_content`
-and never run.
+starts a program, opens a file (`ppaction://hlinkfile`) or runs a macro
+is reported as `input.active_content` (severity info, "3 actions that
+start a program, open a file or run a macro; none was run") and never
+run; on text, the address of a file it opens is given as a link's.
 
 ## Visio drawings
 

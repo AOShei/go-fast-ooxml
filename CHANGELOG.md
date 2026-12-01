@@ -9,6 +9,22 @@ minor version may change the API.
 
 ### Changed
 
+- **PowerPoint: an action that opens a file is active content.** A
+  link or a shape whose action is `ppaction://hlinkfile` opens the file
+  in the program that opens its kind, which may run what it holds: it
+  is counted in `input.active_content` with the actions that start a
+  program or run a macro, as core lists "an action that starts a
+  program or opens a file" there. Severity info, as before; the message
+  names it: "3 actions that start a program, open a file or run a
+  macro; none was run". On text the file's address is still given as a
+  link's. Before, it was read as a plain hyperlink and raised nothing.
+  As for the other actions, each run of text that carries one counts.
+  - **In the corpus:** 5 of 6,744 files change, only in this warning:
+    3 gain the action that opens a file (one goes from none to 13, its
+    two linked texts being written in 5 and 8 runs; one from none to
+    1; one from 2 to 3), and 2 change only in the wording of the
+    message.
+
 - **PowerPoint: speaker notes are the text of every shape of the notes
   page**, as go-fast-msbin reads the notes of a `.ppt` file, by one
   definition: speaker notes are text with its formatting. Before, only
@@ -109,7 +125,7 @@ minor version may change the API.
   part of a chart or a node of a SmartArt diagram. The same address
   used twice counts twice. A relationship nothing read names still
   counts once. An action that opens a file (`ppaction://hlinkfile`)
-  stays a hyperlink, as go-fast-msbin reads it in a `.ppt` file. What
+  is not counted here (it is active content: see below). What
   is not read is not counted, and the README says so: Excel's legacy
   VML drawings, Word's glossary, the frames of `webSettings`, the
   charts of PowerPoint layouts.

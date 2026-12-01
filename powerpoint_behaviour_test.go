@@ -784,7 +784,7 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 		codes = append(codes, w.Code+": "+w.Message)
 	}
 	want := []string{
-		"input.active_content: 1 actions that start a program or run a macro; none was run",
+		"input.active_content: 1 actions that start a program, open a file or run a macro; none was run",
 		"input.external_reference: 1 links to pictures, media or files outside the presentation; nothing was fetched",
 		"input.unread_content: 1 audio or video clip",
 	}
@@ -1066,4 +1066,32 @@ func TestPowerPointNotesAndHandoutMasters(t *testing.T) {
 		}
 	}
 	ooxmltest.CheckDocument(t, doc)
+}
+
+// An action that opens a file (ppaction://hlinkfile) is active content,
+// counted with the actions that start a program or run a macro; on text
+// its address is still given as a link's, and it is not a reference
+// outside the file. A jump to another slide is neither.
+func TestPowerPointActionThatOpensAFile(t *testing.T) {
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 100, "",
+		dpara("", plain("Open "), drun("", `<a:hlinkClick r:id="rId2" action="ppaction://hlinkfile"/>`, "the budget"), plain(", or "),
+			drun("", `<a:hlinkClick r:id="" action="ppaction://hlinkshowjump?jump=nextslide"/>`, "go on"), plain(".")),
+	) + `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Button"><a:hlinkClick r:id="rId2" action="ppaction://hlinkfile"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr>` + ooxmltest.TextBody(dpara("", plain("Budget"))) + `</p:sp>`})
+	for pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/budget.xlsx") != "rId2" {
+	}
+	doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true})
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  paragraph "Open the budget, or go on." ["the budget" ->file:///C:/finance/budget.xlsx]`,
+		`  paragraph "Budget"`,
+	)
+	var codes []string
+	for _, w := range doc.Warnings {
+		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
+	}
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none was run (info)"
+	if strings.Join(codes, "\n") != want {
+		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
+	}
 }

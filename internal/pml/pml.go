@@ -396,7 +396,7 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	out = append(out, warn.Package(d.p.pkg)...)
 	if programs > 0 {
 		add(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent,
-			strconv.Itoa(programs)+" actions that start a program or run a macro; none was run")
+			strconv.Itoa(programs)+" actions that start a program, open a file or run a macro; none was run")
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,

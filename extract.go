@@ -40,8 +40,9 @@ const (
 //
 //	input.active_content      the package contains a VBA project, a sheet of
 //	                          Excel 4.0 macros, an action on a slide that
-//	                          starts a program or runs a macro, or a DDE
-//	                          or DDEAUTO field of a Word document
+//	                          starts a program, opens a file or runs a
+//	                          macro, or a DDE or DDEAUTO field of a Word
+//	                          document
 //	input.external_reference  the places that refer outside the file, each
 //	                          once (the same address in two places is
 //	                          two): a linked picture, object or media
