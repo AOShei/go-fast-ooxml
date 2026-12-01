@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"os"
 	"runtime"
 	"sort"
@@ -633,8 +634,17 @@ func (f *File) embedded(ctx context.Context, sess *session, tallies []*unit.Tall
 		limited = limited || t.Limited
 		// With a limit met, or no text left to take, the embedded files
 		// are listed and not read.
-		children, bad, err := media.Embedded(ctx, sess.pkg, &f.opts, t.Rels, seen, !limited && !gofastcore.TextBudgetFrom(ctx).Spent())
+		children, bad, equations, err := media.Embedded(ctx, sess.pkg, &f.opts, t.Rels, seen, !limited && !gofastcore.TextBudgetFrom(ctx).Spent())
 		out = append(out, children...)
+		if equations > 0 {
+			// Set, not added: the files are handed on again each time
+			// they are asked for (Children). No reader counts equations
+			// of its own in a part whose files are handed on here.
+			unread := make(map[string]int, len(t.Unread)+1)
+			maps.Copy(unread, t.Unread)
+			unread[warn.UnreadEquation] = equations
+			t.Unread = unread
+		}
 		if len(bad) > 0 {
 			t.Damaged = append(t.Damaged[:len(t.Damaged):len(t.Damaged)], bad...)
 		}
@@ -933,11 +943,16 @@ func (f *File) Children(ctx context.Context) ([]*gofastcore.Document, error) {
 	sess.src.Begin()
 	out := f.embedded(ctx, sess, tallies)
 	// An embedded file that could not be read is a damaged part of the
-	// document, which Warnings reports.
+	// document, which Warnings reports; so is an equation object, as
+	// content that is not read.
 	f.mu.Lock()
 	for i, index := range indexes {
 		if t := f.tallies[index]; t != nil && len(tallies[i].Damaged) > len(t.Damaged) {
 			t.Damaged = tallies[i].Damaged
+		}
+		// And an equation object, which Warnings counts as not read.
+		if t := f.tallies[index]; t != nil && tallies[i].Unread[warn.UnreadEquation] > 0 {
+			t.Unread = tallies[i].Unread
 		}
 	}
 	f.mu.Unlock()

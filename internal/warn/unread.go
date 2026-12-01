@@ -25,6 +25,9 @@ const (
 	// Charts, in all three.
 	UnreadChartTextBox = "text box drawn on a chart"
 	UnreadChartLabel   = "chart data label with its own text"
+	// An OLE object of Equation Editor or MathType, in all three: as
+	// go-fast-rtf names an equation it does not read.
+	UnreadEquation = "equation"
 )
 
 // unreadMany names each kind for any number but one.
@@ -42,6 +45,7 @@ var unreadMany = map[string]string{
 	UnreadDialogSheet:  "dialog sheets",
 	UnreadChartTextBox: "text boxes drawn on a chart",
 	UnreadChartLabel:   "chart data labels with their own text",
+	UnreadEquation:     "equations",
 }
 
 // Unread returns the message of input.unread_content for the counts of

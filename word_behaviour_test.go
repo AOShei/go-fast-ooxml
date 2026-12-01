@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -17,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/cfb"
 	"github.com/AOShei/go-fast-ooxml"
 	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
 )
@@ -533,6 +535,65 @@ func TestWordEmbeddedFilesAndReferences(t *testing.T) {
 	}
 	if len(doc.Children) != 1 || doc.Children[0].Source.Format != "xlsx" {
 		t.Errorf("children = %+v", doc.Children)
+	}
+}
+
+// An OLE object (oleObject*.bin, a compound file) is unwrapped by
+// go-fast-core's oleobject and the file it holds handed on: a packaged
+// file with its own name, a Word 97-2003 document named with its
+// extension and media type. An equation (Equation Native) is no file: it
+// is counted as an equation not read.
+func TestWordOLEObjectsUnwrapped(t *testing.T) {
+	// The object packager's wrapping in an \x01Ole10Native stream
+	// ([MS-OLEDS] 2.3.6): the length of what follows, a label, the path
+	// the file came from, and the file.
+	packaged := func(name string, file []byte) []byte {
+		var b []byte
+		b = append(b, 2, 0)
+		b = append(append(b, name...), 0)
+		b = append(append(b, `C:\`+name...), 0)
+		b = append(b, 0, 0, 3, 0)
+		path := `C:\Temp\` + name
+		b = binary.LittleEndian.AppendUint32(b, uint32(len(path)+1))
+		b = append(append(b, path...), 0)
+		b = binary.LittleEndian.AppendUint32(b, uint32(len(file)))
+		b = append(b, file...)
+		return append(binary.LittleEndian.AppendUint32(nil, uint32(len(b))), b...)
+	}
+	ole := func(children ...*cfb.Node) []byte { return cfb.Write(&cfb.Node{Storage: true, Children: children}) }
+	objects := [][]byte{
+		ole(&cfb.Node{Name: "\x01Ole10Native", Data: packaged("notes.txt", []byte("Notes kept in a text file."))}),
+		ole(&cfb.Node{Name: "WordDocument", Data: []byte{0xEC, 0xA5}}, &cfb.Node{Name: "1Table", Data: []byte{0}}),
+		ole(&cfb.Node{Name: "Equation Native", Data: []byte{0x1C, 0}}),
+	}
+	pkg := ooxmltest.Docx(para(run(text("Objects."))))
+	for i, o := range objects {
+		name := fmt.Sprintf("embeddings/oleObject%d.bin", i+1)
+		pkg.AddBytes("word/"+name, "application/vnd.openxmlformats-officedocument.oleObject", o)
+		pkg.Rel("word/document.xml", ooxmltest.RelOLEObject, name)
+	}
+	type child struct{ name, mime string }
+	var got []child
+	opts := &gofastcore.Options{Child: func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		got = append(got, child{name, mime})
+		d := gofastcore.New("")
+		d.Warn(gofastcore.SeverityWarning, gofastcore.WarnChildUnsupported, "not read by this test")
+		return d, nil
+	}}
+	doc := word(t, pkg, opts)
+	want := []child{{"notes.txt", ""}, {"oleObject2.doc", "application/msword"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("handed on %v, want %v", got, want)
+	}
+	expectWarning(t, doc, gofastcore.WarnInputUnreadContent, gofastcore.SeverityWarning, "1 equation")
+	// With nobody to read them, they are listed by the same names.
+	doc = word(t, pkg, nil)
+	var names []string
+	for _, c := range doc.Children {
+		names = append(names, c.Source.Name)
+	}
+	if strings.Join(names, " ") != "notes.txt oleObject2.doc" {
+		t.Errorf("listed %q", names)
 	}
 }
 

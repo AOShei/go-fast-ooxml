@@ -127,6 +127,18 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **Embedded files are children** (`Options.Child`), each once. An OLE
+  object (an `oleObject*.bin` part, a compound file) is unwrapped by
+  go-fast-core's `oleobject`, as go-fast-msbin, go-fast-odf and
+  go-fast-rtf unwrap theirs: the file the object packager wrapped is
+  handed on with its own name; an Office Open XML file (`Package`) or
+  what a program wrote (`CONTENTS`) with no media type, their bytes
+  saying what they are; a Word, Excel or PowerPoint 97-2003 document as
+  the compound file, named with its extension (`oleObject2.doc`) and
+  media type. An equation of Equation Editor or MathType (`Equation
+  Native`) is no file: it is counted in `input.unread_content`
+  ("equation"). An object is unwrapped even with no `Options.Child`, so
+  that it is listed by the name of the file it holds.
 - **A picture that is a link says where it links to** (`Image.Href`),
   whether or not `Options.Spans` is set: it is a field of the image, not
   a span (as go-fast-rtf gives it). It counts against the text a

@@ -608,8 +608,9 @@ func (r *reader) imageBlock(name, alt string) gofastcore.Block {
 // extractor: other Office files, and objects inserted from other programs.
 func (r *reader) embedded(rels []opc.Rel) {
 	// With no text left to take, the embedded files are listed, not read.
-	children, damaged, err := media.Embedded(r.ctx, r.pkg, r.opts, rels, r.children, !r.budget && !r.text.Spent())
+	children, damaged, equations, err := media.Embedded(r.ctx, r.pkg, r.opts, rels, r.children, !r.budget && !r.text.Spent())
 	r.doc.Children = append(r.doc.Children, children...)
+	r.count(warn.UnreadEquation, equations)
 	for _, name := range damaged {
 		r.damaged.AddOnce(clean.Label(name))
 	}

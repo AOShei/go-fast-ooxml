@@ -73,6 +73,25 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Embedded OLE objects are unwrapped** by go-fast-core's
+  `oleobject`, as go-fast-msbin unwraps its: the file an
+  `oleObject*.bin` part holds is handed to `Options.Child` (or listed)
+  with its own name and media type, where the compound file was handed
+  on as `application/vnd.openxmlformats-officedocument.oleObject`, which
+  no extractor reads. A packaged file keeps the name it was given
+  (`Tryhere.jpg`), a Word, Excel or PowerPoint 97-2003 document is named
+  with its extension (`oleObject2.doc`, `application/msword`), and an
+  equation (`Equation Native`) is counted in `input.unread_content`
+  ("equation") and not handed on. Objects are read to be unwrapped even
+  with no `Options.Child`, so one that is damaged is now said
+  (`input.stream_damaged`).
+  - **In the corpus:** 102 of 8,682 files change: 159 objects get the
+    name and media type of what they hold (122 a packaged file, an
+    Office Open XML file or a program's own data, 37 a 97-2003
+    document); 15 files count their equation objects (192 in all, 136
+    in one file) in place of handing them on; one fuzzed file says three
+    objects are damaged.
+
 - **SpreadsheetML 2003: merged ranges past 4,096 open at once are
   said** with `limit.exceeded` (O13). Past that bound a range reaching
   below its row is not followed, and a cell with no index under it is
