@@ -537,3 +537,24 @@ func TestSpreadsheetMLDoctype(t *testing.T) {
 		t.Errorf("an internal subset: %v", err)
 	}
 }
+
+// Past 4,096 merged ranges reaching below their rows at once, a range is
+// not followed: a cell with no index under it is placed as if it were
+// not there, and limit.exceeded says how many ranges were not followed.
+func TestSpreadsheetMLMergesBelowBound(t *testing.T) {
+	var row strings.Builder
+	for range 4098 {
+		row.WriteString(`<Cell ss:MergeDown="1"><Data ss:Type="String">m</Data></Cell>`)
+	}
+	data := ssBook(`<Worksheet ss:Name="S"><Table><Row>` + row.String() + `</Row><Row><Cell><Data ss:Type="String">under</Data></Cell></Row></Table></Worksheet>`)
+	doc, _ := readSS(t, data, nil)
+	var found bool
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, "merged ranges of a SpreadsheetML 2003 sheet that reach below their rows past 4096") && strings.Contains(w.Message, "(2 ranges)") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("warnings: %+v", doc.Parts[0].Warnings)
+	}
+}

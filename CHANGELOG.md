@@ -73,6 +73,12 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **SpreadsheetML 2003: merged ranges past 4,096 open at once are
+  said** with `limit.exceeded` (O13). Past that bound a range reaching
+  below its row is not followed, and a cell with no index under it is
+  placed as if the range were not there; before, nothing said so. No
+  file of the corpus reaches it.
+
 - **What the XML scanner's bounds cut is said** with `limit.exceeded`
   on the document, as go-fast-core v0.2.0 asks (`Stats.CutMessage`):
   attributes past the 1,024th of one tag, attribute values, element
