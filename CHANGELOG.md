@@ -13,6 +13,17 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **A relationship outside the file with no target is not counted** in
+  `input.external_reference`, in any format: one whose `Target` is
+  empty or missing refers to nothing. Before, it counted as a place
+  like any other.
+  - **In the corpus:** 2 of 6,702 files change, only in this count, from
+    1 to none: POI's `64450.xlsx` and a fuzzed copy of it, whose pivot
+    cache definition has an `externalLinkPath` relationship with no
+    `Id` and no `Target`; their caches' source is a sheet of the
+    workbook. (They had gained the count with the pivot caches, above,
+    which is not released.)
+
 - **A picture that is a link says where it links to** (`Image.Href`,
   new in go-fast-core v0.1.33), whether or not `Options.Spans` is set:
   it is a field of the image, not a span, as go-fast-rtf gives it. The
@@ -67,16 +78,14 @@ minor version may change the API.
   - **Not counted:** a connection to the workbook's own data model, to a
     range of it, or to a query it holds (Power Query, `$Workbook$`). The
     connections of a binary workbook are records that are not read: its
-    caches drawn from one count only where it lists no connections.
-  - **In the corpus:** 27 of 6,744 files change, only in this count: 19
+    caches drawn from one count only where it lists no connections. Nor
+    does a relationship with no target (see below).
+  - **In the corpus:** 25 of 6,744 files change, only in this count: 19
     gain it from connections (OLAP and relational test files of the Open
     XML SDK, 1 to 6 caches each), 6 from another workbook (among them
     both copies of `column-style-autofilter.xlsx`, 5 caches each; two
     ClosedXML files with a cache from a connection too, 2 each; one,
-    with a link to a workbook already counted, goes from 1 to 2), and 2
-    (`64450.xlsx` and a fuzzed copy of it) from an external relationship
-    of the definition that has no address and that nothing names; their
-    caches' source is a sheet of the workbook.
+    with a link to a workbook already counted, goes from 1 to 2).
 
 - **PowerPoint: an action that opens a file is active content.** A
   link or a shape whose action is `ppaction://hlinkfile` opens the file

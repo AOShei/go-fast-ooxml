@@ -278,7 +278,10 @@ func TestPivotCachesFromOutside(t *testing.T) {
 		{"a connection the workbook does not have", `<cacheSource type="external" connectionId="9"/>`, nil, 1},
 		{"scenarios", `<cacheSource type="scenario"/>`, nil, 0},
 		{"a relationship nothing names", `<cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="Data"/></cacheSource>`,
-			func(pkg *ooxmltest.Package, def string) { pkg.ExternalRel(def, linkPath, "") }, 1},
+			func(pkg *ooxmltest.Package, def string) { pkg.ExternalRel(def, linkPath, "file:///C:/books/old.xlsx") }, 1},
+		// One with no target refers to nothing (64450.xlsx).
+		{"a relationship with no target", `<cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="Data"/></cacheSource>`,
+			func(pkg *ooxmltest.Package, def string) { pkg.ExternalRel(def, linkPath, "") }, 0},
 	} {
 		pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "Data", Data: xlRow(1, xlStr("A1", "Region"), xlStr("B1", "Sales"))})
 		const def = "xl/pivotCache/pivotCacheDefinition1.xml"

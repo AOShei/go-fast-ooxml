@@ -287,6 +287,37 @@ func TestVisioExternalPlaces(t *testing.T) {
 	}
 }
 
+// A relationship outside the file with no target, empty or missing (as
+// the pivot cache definitions of POI's 64450.xlsx have), refers to
+// nothing: it is not counted, named by a picture or by nothing.
+func TestExternalWithoutTarget(t *testing.T) {
+	const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="" TargetMode="External"/>` +
+		`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" TargetMode="External"/>` +
+		`<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" TargetMode="External"/>` +
+		`</Relationships>`
+	pkg := ooxmltest.Docx(para(linkedDrawing("rId1")))
+	pkg.Add("word/_rels/document.xml.rels", "", rels)
+	if got := externalCount(t, word(t, pkg, nil)); got != 0 {
+		t.Errorf("Word: %d, want 0", got)
+	}
+
+	slides := deck(ooxmltest.Slide{Shapes: strings.Replace(picture(2, "rId2", "", 10, 10, 50, 50, ""), "r:embed", "r:link", 1)})
+	slides.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelImage, "") // rId2, after the layout
+	slides.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelOLEObject, "")
+	if got := externalCount(t, powerpoint(t, slides, nil)); got != 0 {
+		t.Errorf("PowerPoint: %d, want 0", got)
+	}
+
+	sheet := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell"))})
+	sheet.ExternalRel(firstSheet, ooxmltest.RelOLEObject, "")
+	sheet.ExternalRel("xl/workbook.xml", relBase+"externalLinkPath", "")
+	if got := externalCount(t, excel(t, sheet, nil)); got != 0 {
+		t.Errorf("Excel: %d, want 0", got)
+	}
+}
+
 // Each element that names a relationship outside the file is a place,
 // where it is read: an object of a sheet, a picture that fills a shape,
 // a group, a table cell or a background, a subdocument, the workbook of

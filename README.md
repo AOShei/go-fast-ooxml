@@ -217,7 +217,8 @@ with warnings that say what could not.
   every go-fast library: "3 references to files or addresses outside
   the document; nothing was fetched". It names no kinds: what is
   counted is not told apart by kind. A part of an Office file names what is
-  outside by relationships (hyperlinks are not counted): each element of
+  outside by relationships (hyperlinks are not counted, nor one with no
+  target, empty or missing, which refers to nothing): each element of
   its content that names one is a place, where it is read. That is a
   picture (`a:blip`, `v:imagedata`) and a picture that fills a shape, a
   group, a table cell, a background, a part of a chart or a node of a
