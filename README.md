@@ -197,21 +197,31 @@ with warnings that say what could not.
   another workbook) once. The same address used in two places counts
   twice. Nothing is fetched. A part of an Office file names what is
   outside by relationships (hyperlinks are not counted): each element of
-  its content that names one is a place (a picture's `a:blip` or
-  `v:imagedata`, an OLE object, a sound or video clip, a Visio shape's
-  foreign data), the two forms of alternate content (`mc:AlternateContent`)
-  are one, and a relationship that nothing read names is one place. A
-  part is counted where it is read: in Word the body, headers, footers,
-  footnotes, endnotes, comments and settings; in PowerPoint the
-  presentation and the slides, and the layouts, masters, notes master
-  and handout master once each, however many slides show them (speaker
-  notes are text with its formatting, in `.pptx` as in `.ppt`: nothing
-  on a notes page is counted); in Excel the workbook, each sheet and its drawings;
-  in Visio the pages, and the background pages and masters once each;
-  in all four, the charts and SmartArt diagrams (a chart linked to a
-  workbook outside). A Word field that brings in a file is a place, one
-  with the picture or object of its result (see What a file stores and
-  shows nowhere).
+  its content that names one is a place, where it is read. That is a
+  picture (`a:blip`, `v:imagedata`) and a picture that fills a shape, a
+  group, a table cell, a background, a part of a chart or a node of a
+  SmartArt diagram (`a:blip` in a fill, `v:fill`); an OLE object, on a
+  slide, in Word or on a sheet (`oleObject`); a sound or video clip; a
+  Word subdocument (`w:subDoc`); the workbook of a chart linked to one
+  (`c:externalData`); a Visio shape's foreign data. The two forms of
+  alternate content (`mc:AlternateContent`) are one place, and a
+  relationship that nothing read names is one place. A part is counted
+  where it is read: in Word the body, headers, footers, footnotes,
+  endnotes, comments and settings; in PowerPoint the presentation and
+  the slides, and the layouts, masters, notes master and handout master
+  once each, however many slides show them (speaker notes are text with
+  its formatting, in `.pptx` as in `.ppt`: nothing on a notes page is
+  counted); in Excel the workbook, each sheet and its drawings; in Visio
+  the pages, and the background pages and masters once each; in all
+  four, the charts and SmartArt diagrams read. A Word field that brings
+  in a file is a place, one with the picture or object of its result
+  (see What a file stores and shows nowhere). What is not read is not
+  counted: Excel's legacy VML drawings, the building blocks of Word's
+  glossary (which are counted, not read), the frames of a Word document
+  saved as a web page (`webSettings`), the charts of PowerPoint layouts
+  and masters. An action that opens a file (`ppaction://hlinkfile`) is
+  a hyperlink, as go-fast-msbin reads the same action in a `.ppt` file:
+  on text its address is given as a link's, and it is not counted.
 - **A warning that could repeat is said once.** Parts that could not be
   read to their end, and drawings that name a chart or diagram the file
   does not have, are one `input.stream_damaged` warning each, with how many

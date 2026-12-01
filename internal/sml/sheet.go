@@ -14,6 +14,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 	"github.com/AOShei/go-fast-ooxml/internal/xlsb"
 )
@@ -60,10 +61,11 @@ type sheet struct {
 	hiddenRows []int32
 	hiddenCols []span
 	merges     []rect
-	tables     []string  // parts of the tables the sheet declares
-	charts     []opc.Rel // what the charts read embed: their workbooks
-	external   int       // places of the sheet and what is drawn on it that refer outside the file
-	chartSheet bool      // a sheet that is one chart
+	tables     []string       // parts of the tables the sheet declares
+	charts     []opc.Rel      // what the charts read embed: their workbooks
+	external   int            // places of what is drawn on the sheet that refer outside the file
+	places     outside.Places // places of the sheet's own part that do
+	chartSheet bool           // a sheet that is one chart
 	lists      []choiceList
 	listRanges int // the ranges of all of them
 	drawings   []string
@@ -251,9 +253,62 @@ func (sh *sheet) read() {
 		case "drawing":
 			sh.addDrawing(sh.target(ns.RelDrawing))
 			s.Skip()
+		case "oleObjects":
+			sh.objects()
+		case "picture":
+			// The sheet's background: a picture linked to a file is a
+			// place.
+			id, _ := s.Attr(ns.Rel, "id")
+			sh.places.Use(sh.rels, id)
+			s.Skip()
 		default:
 			s.Skip()
 		}
+	}
+}
+
+// objects reads oleObjects: each object, embedded or linked to a file
+// outside (r:id), is one place if it is linked, however many of its
+// elements name the link. The fallback of alternate content holds the
+// same objects again, and does not count them again.
+func (sh *sheet) objects() {
+	s := &sh.s
+	mark, held, holding := 0, outside.Hold{}, false
+	object := 0 // the depth of the object being read, if one is
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() == xmlscan.End {
+			switch {
+			case s.Is(ns.Sheet, "oleObject"):
+				object = 0
+			case holding && s.Is(ns.MC, "Fallback"):
+				sh.places.Restore(held)
+				holding = false
+			}
+			continue
+		}
+		if s.Kind() != xmlscan.Start {
+			continue
+		}
+		switch {
+		case s.Is(ns.MC, "Choice"):
+			mark = sh.places.Mark()
+		case s.Is(ns.MC, "Fallback"):
+			if !holding {
+				held, holding = sh.places.Again(mark), true
+			}
+		case s.Is(ns.Sheet, "oleObject"):
+			id, _ := s.Attr(ns.Rel, "id")
+			sh.places.Use(sh.rels, id)
+			object = s.Depth()
+		case object > 0 && s.Depth() > object:
+			// The object's picture (objectPr r:id): the same place.
+			id, _ := s.Attr(ns.Rel, "id")
+			sh.places.Named(sh.rels, id)
+		}
+	}
+	if holding {
+		sh.places.Restore(held)
 	}
 }
 

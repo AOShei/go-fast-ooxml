@@ -51,7 +51,7 @@ func (r *reader) classic(c *Chart) (list []series, shapes string) {
 				list = append(list, r.series(false))
 			} else {
 				r.lost.Add(warn.CapChartSeries, 1)
-				s.Skip()
+				r.skip()
 			}
 		case s.Space() == ns.Chart2012 && strings.HasPrefix(string(s.Local()), "filtered") && strings.HasSuffix(string(s.Local()), "Series"):
 			// Series the chart's filter leaves out, kept in an
@@ -63,7 +63,7 @@ func (r *reader) classic(c *Chart) (list []series, shapes string) {
 						list = append(list, r.series(true))
 					} else {
 						r.lost.Add(warn.CapChartSeries, 1)
-						s.Skip()
+						r.skip()
 					}
 				}
 			}
@@ -72,7 +72,7 @@ func (r *reader) classic(c *Chart) (list []series, shapes string) {
 				axes = append(axes, r.axis())
 			} else {
 				r.lost.Add(warn.CapChartAxes, 1)
-				s.Skip()
+				r.skip()
 			}
 		case s.Is(ns.Chart, "dLbl"):
 			// A data label of a plot rather than of a series.
@@ -80,9 +80,11 @@ func (r *reader) classic(c *Chart) (list []series, shapes string) {
 		case s.Is(ns.Chart, "userShapes"):
 			v, _ := s.Attr(ns.Rel, "id")
 			shapes = string(v)
-			s.Skip()
-		case s.Is(ns.Chart, "txPr"), s.Is(ns.Chart, "spPr"), s.Is(ns.Chart, "printSettings"), s.Is(ns.Chart, "externalData"):
-			s.Skip()
+			r.skip()
+		case s.Is(ns.Chart, "externalData"), s.Is(ns.ChartEx, "externalData"):
+			r.external()
+		case s.Is(ns.Chart, "txPr"), s.Is(ns.Chart, "spPr"), s.Is(ns.Chart, "printSettings"):
+			r.skip()
 		}
 	}
 	if !hasTitle || c.Title == "" && autoDeleted {
@@ -119,7 +121,7 @@ func (r *reader) label() {
 			continue
 		}
 		if !s.Is(ns.Chart, "tx") {
-			s.Skip()
+			r.skip()
 			continue
 		}
 		td := s.Depth()
@@ -207,7 +209,7 @@ func (r *reader) title(space xmlscan.Space) string {
 			r.buf = s.AppendText(r.buf[:0])
 			cut = r.titlePiece(&b, r.buf) || cut
 		case s.Is(space, "txPr"), s.Is(space, "spPr"), s.Is(space, "f"):
-			s.Skip()
+			r.skip()
 		}
 	}
 	t, n := clean.String([]byte(b.String()), clean.Prose)
@@ -249,7 +251,7 @@ func (r *reader) axis() axis {
 			a.known = true
 			a.across = string(v) == "b" || string(v) == "t"
 		default:
-			s.Skip()
+			r.skip()
 		}
 	}
 	return a
@@ -285,12 +287,12 @@ func (r *reader) series(hidden bool) series {
 					if s.Is(ns.Chart, "dLbl") {
 						r.label()
 					} else {
-						s.Skip()
+						r.skip()
 					}
 				}
 			}
 		default:
-			s.Skip()
+			r.skip()
 		}
 	}
 	if !hasValues {
@@ -326,12 +328,12 @@ func (r *reader) dim() dim {
 						d.levels = append(d.levels, r.points(ns.Chart, false, ""))
 					} else {
 						r.lost.Add(warn.CapChartLevels, 1)
-						s.Skip()
+						r.skip()
 					}
 				}
 			}
 		case s.Is(ns.Chart, "f"), s.Is(ns.Chart, "extLst"):
-			s.Skip()
+			r.skip()
 		}
 	}
 	return d
@@ -378,7 +380,7 @@ func (r *reader) newer(c *Chart) []series {
 							levels = append(levels, r.points(ns.ChartEx, numeric, ""))
 						} else {
 							r.lost.Add(warn.CapChartLevels, 1)
-							s.Skip()
+							r.skip()
 						}
 					}
 				}
@@ -400,7 +402,7 @@ func (r *reader) newer(c *Chart) []series {
 		case s.Is(ns.ChartEx, "series"):
 			if len(list) >= maxSeries {
 				r.lost.Add(warn.CapChartSeries, 1)
-				s.Skip()
+				r.skip()
 				continue
 			}
 			if v, ok := s.Attr(xmlscan.NoSpace, "layoutId"); ok {
@@ -422,9 +424,9 @@ func (r *reader) newer(c *Chart) []series {
 				case s.Is(ns.ChartEx, "dataId"):
 					v, _ := s.Attr(xmlscan.NoSpace, "val")
 					id = "\x00" + string(v) // set, even if empty
-					s.Skip()
+					r.skip()
 				default:
-					s.Skip()
+					r.skip()
 				}
 			}
 			if id == "" {
@@ -447,11 +449,11 @@ func (r *reader) newer(c *Chart) []series {
 				switch {
 				case s.Is(ns.ChartEx, "catScaling"):
 					a.category, a.across = true, true
-					s.Skip()
+					r.skip()
 				case s.Is(ns.ChartEx, "title"):
 					a.title = r.title(ns.ChartEx)
 				default:
-					s.Skip()
+					r.skip()
 				}
 			}
 			if len(axes) < maxAxes {
@@ -459,8 +461,10 @@ func (r *reader) newer(c *Chart) []series {
 			} else {
 				r.lost.Add(warn.CapChartAxes, 1)
 			}
-		case s.Is(ns.ChartEx, "txPr"), s.Is(ns.ChartEx, "spPr"), s.Is(ns.ChartEx, "externalData"):
-			s.Skip()
+		case s.Is(ns.ChartEx, "externalData"):
+			r.external()
+		case s.Is(ns.ChartEx, "txPr"), s.Is(ns.ChartEx, "spPr"):
+			r.skip()
 		}
 	}
 	for i := range list {

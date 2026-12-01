@@ -281,3 +281,101 @@ func TestVisioExternalPlaces(t *testing.T) {
 		t.Errorf("a master's object, two instances: %d, want 1", got)
 	}
 }
+
+// Each element that names a relationship outside the file is a place,
+// where it is read: an object of a sheet, a picture that fills a shape,
+// a group, a table cell or a background, a subdocument, the workbook of
+// a chart and a picture that fills a part of it, a picture that fills a
+// node of a SmartArt diagram. The same address used twice counts twice.
+func TestExternalPlacesByElement(t *testing.T) {
+	// Word.
+	withLogo := func(pkg *ooxmltest.Package, typ, target string) *ooxmltest.Package {
+		pkg.ExternalRel("word/document.xml", typ, target) // rId1
+		return pkg
+	}
+	const relSubDocument = relBase + "subDocument"
+	subDoc := para(`<w:subDoc r:id="rId1"/>`)
+	vmlFill := run(`<w:pict><v:rect style="width:100pt;height:50pt"><v:fill r:id="rId1" type="frame"/></v:rect></w:pict>`)
+	background := ooxmltest.NewPackage()
+	background.Rel("", ooxmltest.RelOfficeDoc, "word/document.xml")
+	background.Add("word/document.xml", ooxmltest.CTDocument, `<w:document`+ooxmltest.WordNS+`><w:background w:color="FFFFFF">`+
+		`<v:background id="_x0000_s1025" o:bwmode="white"><v:fill r:id="rId1" type="frame"/></v:background></w:background>`+
+		`<w:body>`+para(linkedDrawing("rId1"))+`<w:sectPr/></w:body></w:document>`)
+	words := []struct {
+		name string
+		pkg  *ooxmltest.Package
+		want int
+	}{
+		{"a subdocument named twice", withLogo(ooxmltest.Docx(subDoc+subDoc), relSubDocument, "file:///C:/books/part1.docx"), 2},
+		{"a VML fill used twice", withLogo(ooxmltest.Docx(para(vmlFill)+para(vmlFill)), ooxmltest.RelImage, logoAddress), 2},
+		{"the background and a picture", withLogo(background, ooxmltest.RelImage, logoAddress), 2},
+	}
+	for _, c := range words {
+		if got := externalCount(t, word(t, c.pkg, nil)); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	// A chart whose two series are filled with one linked picture, and
+	// whose data is in a workbook outside.
+	fill := `<c:spPr><a:blipFill><a:blip r:link="rId2"/><a:stretch><a:fillRect/></a:stretch></a:blipFill></c:spPr></c:ser>`
+	drawing := `<w:drawing><wp:inline><wp:extent cx="5486400" cy="3200400"/><wp:docPr id="1" name="Chart 7"/>` +
+		`<a:graphic><a:graphicData uri="` + chartURI + `"><c:chart` + chartNS + ` r:id="rId1"/></a:graphicData></a:graphic></wp:inline></w:drawing>`
+	filledChart := ooxmltest.Docx(para(run(drawing)))
+	filledChart.Rel("word/document.xml", relChart, "charts/chart1.xml")
+	filledChart.Add("word/charts/chart1.xml", ctChart, strings.ReplaceAll(quarterly, `</c:ser>`, fill))
+	filledChart.ExternalRel("word/charts/chart1.xml", ooxmltest.RelOLEObject, bookAddress) // rId1
+	filledChart.ExternalRel("word/charts/chart1.xml", ooxmltest.RelImage, logoAddress)     // rId2
+	if got := externalCount(t, word(t, filledChart, nil)); got != 3 {
+		t.Errorf("a chart filled twice, linked to a workbook: %d, want 3", got)
+	}
+
+	// PowerPoint: two shapes, a group, a table cell and the background
+	// filled with one linked picture.
+	blipFill := `<a:blipFill><a:blip r:link="rId2"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>`
+	group := `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="7" name="Group 6"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>` + blipFill + `</p:grpSpPr>` +
+		box(8, 10, 200, 100, 40, "", dpara("", plain("In a group."))) + `</p:grpSp>`
+	table := frame(9, 10, 300, 200, 40, "http://schemas.openxmlformats.org/drawingml/2006/table",
+		`<a:tbl><a:tblGrid><a:gridCol w="2540000"/></a:tblGrid><a:tr h="370840"><a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>Cell</a:t></a:r></a:p></a:txBody><a:tcPr>`+blipFill+`</a:tcPr></a:tc></a:tr></a:tbl>`)
+	slide := ooxmltest.Slide{
+		Shapes:     filled(2, 10, 10, 100, 50, "rect", blipFill) + filled(3, 200, 10, 100, 50, "rect", blipFill) + group + table,
+		Background: `<p:bg><p:bgPr>` + blipFill + `<a:effectLst/></p:bgPr></p:bg>`,
+	}
+	pres := deck(slide)
+	pres.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelImage, logoAddress) // rId2, after the layout
+	if got := externalCount(t, powerpoint(t, pres, nil)); got != 5 {
+		t.Errorf("a slide with five fills: %d, want 5", got)
+	}
+
+	// A SmartArt diagram whose two nodes are filled with one linked
+	// picture.
+	model, drawn := smartArt("rId3")
+	model = strings.Replace(model, `<dgm:spPr/>`, `<dgm:spPr>`+strings.ReplaceAll(blipFill, "rId2", "rId1")+`</dgm:spPr>`, 2)
+	diagram := deck(ooxmltest.Slide{Shapes: frame(3, 100, 50, 300, 200, diagramURI, `<dgm:relIds`+dgmNS+` r:dm="rId2" r:lo="rId9" r:qs="rId9" r:cs="rId9"/>`)})
+	diagram.Rel("ppt/slides/slide1.xml", relDiagramData, "../diagrams/data1.xml")
+	diagram.Rel("ppt/slides/slide1.xml", relDiagramDrawing, "../diagrams/drawing1.xml")
+	diagram.Add("ppt/diagrams/data1.xml", ctDiagramData, model)
+	diagram.Add("ppt/diagrams/drawing1.xml", ctDiagramDrawing, drawn)
+	diagram.ExternalRel("ppt/diagrams/data1.xml", ooxmltest.RelImage, logoAddress)
+	if got := externalCount(t, powerpoint(t, diagram, nil)); got != 2 {
+		t.Errorf("a diagram with two filled nodes: %d, want 2", got)
+	}
+
+	// Excel: an object linked to a workbook, named by two objects, then
+	// in two forms (one place), and the sheet's background.
+	const mcNS = ` xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"`
+	object := func(shape int) string {
+		return `<oleObject progId="Excel.Sheet.12" dvAspect="DVASPECT_CONTENT" link="[1]!''''" oleUpdate="OLEUPDATE_ALWAYS" shapeId="` + strconv.Itoa(shape) + `" r:id="rId1"/>`
+	}
+	objects := `<picture r:id="rId2"/><oleObjects>` + object(1025) + object(1026) +
+		`<mc:AlternateContent` + mcNS + `><mc:Choice Requires="x14"><oleObject progId="Excel.Sheet.12" shapeId="1027" r:id="rId1">` +
+		`<objectPr defaultSize="0" r:id="rId3"><anchor moveWithCells="1"><from><xdr:col xmlns:xdr="` + nsSheetDraw + `">0</xdr:col></from></anchor></objectPr></oleObject></mc:Choice>` +
+		`<mc:Fallback>` + object(1027) + `</mc:Fallback></mc:AlternateContent></oleObjects>`
+	book := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: objects})
+	book.ExternalRel(firstSheet, ooxmltest.RelOLEObject, bookAddress) // rId1
+	book.ExternalRel(firstSheet, ooxmltest.RelImage, logoAddress)     // rId2
+	book.Rel(firstSheet, ooxmltest.RelImage, "../media/image1.png")   // rId3
+	if got := externalCount(t, excel(t, book, nil)); got != 4 {
+		t.Errorf("a sheet with three objects and a background: %d, want 4", got)
+	}
+}

@@ -392,6 +392,12 @@ func (p *parser) document(out *[]gofastcore.Block) {
 			p.flush(func(b gofastcore.Block) { p.emitBody(out, b) })
 			continue
 		}
+		if s.Depth() == 2 && s.Is(ns.Word, "background") {
+			// The page's background: a picture that fills it is a
+			// place.
+			p.places.Skip(s, p.rels)
+			continue
+		}
 		if s.Depth() >= 2 {
 			s.Skip()
 		}
@@ -721,6 +727,12 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 				p.deletion()
 			case "moveFrom":
 				// The text was moved, not removed: it is read where it went.
+				s.Skip()
+			case "subDoc":
+				// A subdocument of a master document, a file of its own:
+				// a place, and not read.
+				id, _ := s.Attr(ns.Rel, "id")
+				p.places.Use(p.rels, id)
 				s.Skip()
 			default:
 				s.Skip()
@@ -1592,6 +1604,9 @@ func (p *parser) drawing(deleted bool) {
 				p.place(true, id)
 				object = p.places.N() > before
 			}
+		case s.Is(ns.VML, "fill"):
+			// A VML shape's fill: a picture that fills it is a place.
+			p.places.Picture(s, p.rels)
 		case s.Is(ns.VML, "group"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
 				hide(s.Depth())

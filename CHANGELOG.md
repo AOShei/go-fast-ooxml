@@ -28,6 +28,24 @@ minor version may change the API.
     that shows one linked picture twice. Nothing else in the output
     changes.
 
+- **`input.external_reference` counts each element that names a
+  reference outside the file**, where it is read, in the places that
+  were still counted once per relationship: an object on a sheet
+  (`oleObject`, its two forms of alternate content one place), the
+  sheet's background picture, a picture that fills a PowerPoint shape,
+  group, table cell or background, a Word subdocument (`w:subDoc`), a
+  VML fill (`v:fill`, in a shape or the page's background), the
+  workbook of a chart (`c:externalData`) and a picture that fills a
+  part of a chart or a node of a SmartArt diagram. The same address
+  used twice counts twice. A relationship nothing read names still
+  counts once. An action that opens a file (`ppaction://hlinkfile`)
+  stays a hyperlink, as go-fast-msbin reads it in a `.ppt` file. What
+  is not read is not counted, and the README says so: Excel's legacy
+  VML drawings, Word's glossary, the frames of `webSettings`, the
+  charts of PowerPoint layouts.
+  - **In the corpus:** no file changes; none uses one such address in
+    two places.
+
 - **`input.external_reference` counts in every part that is read**, as
   go-fast-msbin counts a linked picture wherever it is. Before, Word
   counted only the body and the settings, PowerPoint the presentation

@@ -464,6 +464,9 @@ func (pg *page) part() {
 				pg.styles[styleBody] = dml.ReadListStyle(s)
 			case pg.role == roleMaster && s.Is(ns.Pres, "otherStyle"):
 				pg.styles[styleOther] = dml.ReadListStyle(s)
+			case s.Is(ns.Pres, "bg"):
+				// The background: a picture that fills it is a place.
+				pg.places.Skip(s, pg.rels)
 			default:
 				s.Skip()
 			}
@@ -519,7 +522,7 @@ func (pg *page) items(g *group) {
 					}
 					continue
 				}
-				s.Skip()
+				pg.places.Skip(s, pg.rels) // a picture that fills the group is a place
 			}
 		case s.Is(ns.MC, "AlternateContent"):
 			pg.alternate(g)
@@ -635,7 +638,8 @@ func (pg *page) clip(sh *props) {
 	sh.clipOut = pg.places.Use(pg.rels, embed, link)
 }
 
-// shapeProps reads p:spPr: where the shape is.
+// shapeProps reads p:spPr: where the shape is, and the picture that
+// fills it, if one does, as a place (outside.Places.Skip).
 func (pg *page) shapeProps(sh *props) {
 	s := &pg.s
 	depth := s.Depth()
@@ -647,7 +651,8 @@ func (pg *page) shapeProps(sh *props) {
 			sh.xfrm = dml.ReadXfrm(s)
 			continue
 		}
-		s.Skip()
+		// How it looks: a picture that fills it is a place.
+		pg.places.Skip(s, pg.rels)
 	}
 }
 

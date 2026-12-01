@@ -333,7 +333,10 @@ func (b *Book) Read(ctx context.Context, index int) *unit.Result {
 func (sh *sheet) result() *unit.Result {
 	return &unit.Result{Part: sh.part, Tally: unit.Tally{
 		Unread: sh.unread, Damaged: sh.damaged, Macros: sh.macros, Rels: append(sh.list[:len(sh.list):len(sh.list)], sh.charts...),
-		External: sh.external,
+		// The places of the sheet's part (an object linked to a file),
+		// and each of its relationships that counts and that nothing
+		// read names, once; and those of its drawings.
+		External: sh.external + sh.places.Total(sh.rels),
 		Limited:  sh.budget || sh.capped || sh.cut != "" && sh.cut != "cancelled",
 	}}
 }
@@ -435,9 +438,6 @@ func (wb *workbook) start(ctx context.Context, index int, ref sheetRef, budget b
 		rels, err := wb.pkg.Rels(ref.target)
 		sh.noteErr(opc.RelsName(ref.target), err)
 		sh.list = rels
-		// A sheet's own references outside the file (an object linked
-		// to a file) are counted once each; its drawings count theirs.
-		sh.external = outside.Rels(rels)
 		sh.rels = make(map[string]opc.Rel, len(rels))
 		for _, rel := range rels {
 			sh.rels[rel.ID] = rel
