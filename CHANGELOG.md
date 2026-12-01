@@ -9,6 +9,32 @@ minor version may change the API.
 
 ### Added
 
+- **Word: fields that refer outside the document or run something are
+  counted**, as go-fast-rtf and go-fast-msbin count them in `.rtf` and
+  `.doc` files, so that one document raises the same warnings in the
+  three formats.
+  - **`input.external_reference`:** the fields that bring in a file,
+    `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` and `IMPORT`.
+    Before, only relationships to files outside were counted. A linked
+    picture that is the result of an `INCLUDEPICTURE` field, and a
+    `LINK` field whose object is itself a linked object, are counted
+    once. The message is as before.
+  - **`input.active_content`:** a `DDE` or `DDEAUTO` field, severity
+    info, in go-fast-msbin's words: "1 DDE field, which asks another
+    program for data; none was run". A VBA project keeps its own
+    warning of that code.
+  - **Where:** by the first word of a field's code, whatever its case,
+    in fields written in pieces (`w:fldChar`, `w:instrText`) or in one
+    (`w:fldSimple`), in the body, headers, footers, footnotes, endnotes
+    and comments, a field in another's code too. Nothing is fetched or
+    run.
+  - **In the corpus:** 3 of 6,744 files change, only in
+    `input.external_reference`: two gain it (2 and 4 fields), and one
+    goes from 2 to 3. That one has two linked pictures and two
+    `INCLUDEPICTURE` fields: one field has a linked picture as its
+    result and is counted once with it; the other has no result and is
+    counted on its own. No file of the corpus has a `DDE` field.
+
 - **Content that is not read is counted in `input.unread_content`**, in
   four more kinds. Nothing else in the output changes.
   - **Charts, in all three formats:** text boxes drawn on a chart
@@ -16,9 +42,12 @@ minor version may change the API.
     text of their own (`c:dLbl` with `c:tx/c:rich`), "chart data label
     with its own text"; each only if its text is more than spaces.
   - **Word:** the building blocks of the glossary document that hold
-    text (AutoText, cover pages, the text a content control shows while
-    it is empty), "building block of the glossary document". A Word
-    document now has this warning, as the other formats had.
+    text. The placeholders of content controls (gallery `placeholder`:
+    the text a control shows while it is empty, which the body has while
+    the control shows it) are "placeholder of a content control"; the
+    others (AutoText, cover pages, headers and footers) are "building
+    block of the glossary document". A Word document now has this
+    warning, as the other formats had.
   - **PowerPoint:** the lists of programmable tags that add-ins and
     macros store (`p:tagLst`, a part each), "programmable tag list",
     every one the file holds, once, whichever slides are read.
@@ -27,9 +56,10 @@ minor version may change the API.
     named in `input.stream_damaged`; three fuzzed or damaged Word files
     of the corpus now say so of their glossary.
   - **In the corpus:** 247 of 6,742 files gain the warning. By kind:
-    glossary building blocks in 187 files (8,710 blocks, 8,549 of them
-    the text of content controls), tag lists in 30 (132), data labels
-    in 24 (107), text boxes on charts in 10 (29).
+    glossary building blocks in 187 files (8,710 blocks: 8,577
+    placeholders of content controls in 184 files, 133 others in 18),
+    tag lists in 30 (132), data labels in 24 (107), text boxes on charts
+    in 10 (29).
 
 ## [0.7.6] - 2026-11-30
 

@@ -959,6 +959,18 @@ in braces, as Word shows it (`IF { MERGEFIELD Title } = "Dr" …`), and its
 result, which nothing shows, is not text. An equation field (`EQ`) and a
 macro button (`MACROBUTTON`) show their codes' text.
 
+A field that refers outside the document or runs something is counted
+by the first word of its code, whatever its case, as go-fast-rtf and
+go-fast-msbin count it in `.rtf` and `.doc` files: an `INCLUDEPICTURE`,
+`INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
+`input.external_reference`, and a `DDE` or `DDEAUTO` field is
+`input.active_content`, severity info ("1 DDE field, which asks another
+program for data; none was run"). Fields are counted in the body,
+headers, footers, footnotes, endnotes and comments, a field in another's
+code too. A linked picture that is the result of an `INCLUDEPICTURE`
+field, and a `LINK` field whose object is itself a linked object, are
+counted once. Nothing is fetched or run.
+
 ## Equations
 
 Equations in Word and PowerPoint are written in UnicodeMath, the linear
@@ -1026,7 +1038,10 @@ source is in the workbook (they repeat its cells), and the formulas of a
 pivot table's calculated items; in Word, the building blocks of its
 glossary document (AutoText, cover pages, the text a content control
 shows while it is empty), those with text counted in
-`input.unread_content` ("3 building block of the glossary document"); in
+`input.unread_content`: the placeholders of content controls (whose
+gallery is `placeholder`; the body has their text while a control shows
+it) as "2 placeholder of a content control", the others as "3 building
+block of the glossary document"; in
 PowerPoint, the tags that add-ins store on slides and shapes, counted
 there too; attribute values of custom XML data.
 

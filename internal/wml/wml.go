@@ -63,6 +63,7 @@ type furnitureRef struct {
 type reader struct {
 	ctx  context.Context
 	pkg  *opc.Package
+	main string // the main part
 	opts *gofastcore.Options
 	doc  *gofastcore.Document
 	part *gofastcore.Part
@@ -103,6 +104,7 @@ type reader struct {
 	clamped           int  // headings deeper than six levels
 	sawImage          bool // the body has a picture, whether or not pictures are extracted
 	external          int
+	active            int                    // DDE fields, which ask another program for data
 	budget            bool                   // the decompression budget ran out
 	text              *gofastcore.TextBudget // what the document may still hold of text
 	charts            []opc.Rel              // what the charts read embed: their workbooks
@@ -111,9 +113,14 @@ type reader struct {
 }
 
 // unreadGlossary is a building block of the glossary document (AutoText,
-// a cover page, the text a content control shows while it is empty),
-// as it is named in input.unread_content.
+// a cover page), as it is named in input.unread_content.
 const unreadGlossary = "building block of the glossary document"
+
+// unreadPlaceholder is a building block of the glossary document that is
+// the placeholder of a content control (its gallery is placeholder): the
+// text the control shows while it is empty, which is in the body while
+// the control shows it.
+const unreadPlaceholder = "placeholder of a content control"
 
 // Extract reads the Word document whose main part is named main into doc:
 // it appends one body part, and puts the warnings about the document and
@@ -124,7 +131,7 @@ const unreadGlossary = "building block of the glossary document"
 // could be read is in the part, and warnings say what could not.
 func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
-		ctx: ctx, pkg: pkg, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
+		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
 		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1},
 		seenFurniture: map[string]bool{},
 		usedNotes:     map[string]bool{},
@@ -146,7 +153,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 		byID[rel.ID] = rel
 		switch {
 		case rel.External:
-			if !ns.IsRel(rel.Type, ns.RelHyperlink) {
+			if r.counted(main, rel) {
 				r.external++
 			}
 		case ns.IsRel(rel.Type, ns.RelStyles):
@@ -265,6 +272,15 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	return r.unread
 }
 
+// counted reports whether the relationship rel of the part named part is
+// counted in input.external_reference as it is read: an external one of
+// the main part, other than a hyperlink. A field that brings in the file
+// such a relationship names is counted with it, not again
+// (parser.countField).
+func (r *reader) counted(part string, rel opc.Rel) bool {
+	return part == r.main && rel.External && !ns.IsRel(rel.Type, ns.RelHyperlink)
+}
+
 // count notes n pieces of content of a kind that is not read.
 func (r *reader) count(kind string, n int) {
 	if n <= 0 {
@@ -278,27 +294,47 @@ func (r *reader) count(kind string, n int) {
 
 // glossary counts the building blocks of the glossary document
 // (w:glossaryDocument) that hold text: those with a w:t that is not all
-// spaces.
+// spaces. The placeholders of content controls, whose gallery
+// (w:docPartPr/w:category/w:gallery) is placeholder, are counted apart
+// from the others.
 func (r *reader) glossary(s *xmlscan.Scanner) {
 	var buf []byte
-	n := 0
+	blocks, placeholders := 0, 0
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start || !s.Is(ns.Word, "docPart") {
 			continue
 		}
-		own := false
+		own, placeholder := false, false
 		depth := s.Depth()
+		props := 0 // the depth of the docPart's w:docPartPr, while it is open
 		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if !own && s.Kind() == xmlscan.Start && s.Is(ns.Word, "t") {
+			if s.Kind() != xmlscan.Start {
+				if props > 0 && s.Depth() < props {
+					props = 0
+				}
+				continue
+			}
+			switch {
+			case s.Depth() == depth+1 && s.Is(ns.Word, "docPartPr"):
+				props = s.Depth()
+			case props > 0 && s.Depth() == props+2 && s.Is(ns.Word, "gallery"):
+				v, _ := s.Attr(ns.Word, "val")
+				placeholder = placeholder || string(v) == "placeholder"
+			case !own && s.Is(ns.Word, "t"):
 				buf = s.AppendText(buf[:0])
 				own = len(bytes.TrimSpace(buf)) > 0
 			}
 		}
-		if own {
-			n++
+		switch {
+		case !own:
+		case placeholder:
+			placeholders++
+		default:
+			blocks++
 		}
 	}
-	r.count(unreadGlossary, n)
+	r.count(unreadGlossary, blocks)
+	r.count(unreadPlaceholder, placeholders)
 }
 
 // load reads a supporting part. Damage to it is reported and what was read
@@ -640,6 +676,15 @@ func (r *reader) finish() {
 	}
 	if r.external > 0 {
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, fmt.Sprintf("%d, not counting hyperlinks; nothing was fetched", r.external))
+	}
+	if r.active > 0 {
+		// In the words of go-fast-msbin, which counts the same fields of
+		// a Word 97 document.
+		msg := strconv.Itoa(r.active) + " DDE fields, which ask another program for data; none was run"
+		if r.active == 1 {
+			msg = "1 DDE field, which asks another program for data; none was run"
+		}
+		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)
