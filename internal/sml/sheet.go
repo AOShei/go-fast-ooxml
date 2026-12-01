@@ -72,9 +72,11 @@ type sheet struct {
 	lists      []choiceList
 	messages   []validationMessage // the text the validations show
 	pageTexts  []pageText          // its page headers and footers
-	listRanges int                 // the ranges of all of them
-	drawings   []string
-	controls   []control // the form controls the sheet names
+	// cellPictures are the pictures placed in its cells.
+	cellPictures []cellPicture
+	listRanges   int // the ranges of all of them
+	drawings     []string
+	controls     []control // the form controls the sheet names
 	// controlSeen holds the shape ids of the controls read: a control
 	// given in two forms is read once.
 	controlSeen map[string]bool
@@ -513,6 +515,16 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 				typ = 'e'
 			case "d":
 				typ = 'd'
+			}
+		}
+		if sh.wb.cellImages != nil && sh.pass == passWhole {
+			// A picture placed in the cell (vm).
+			if v, ok := s.Attr(xmlscan.NoSpace, "vm"); ok {
+				if n, ok := atoi(v); ok && n <= maxRichValues {
+					if img, ok := sh.wb.cellImages[int32(n)]; ok && col < maxCols {
+						sh.cellPictures = append(sh.cellPictures, cellPicture{row: row, col: col, img: img})
+					}
+				}
 			}
 		}
 		style := &plainStyle

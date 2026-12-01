@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Excel: pictures placed in cells are read** (O7): a cell whose value
+  is a picture (Excel 365's rich values: the cell's `vm`,
+  `xl/metadata.xml`, `xl/richData`) gives an `image` block at the cell,
+  with the alternative text the rich value has, beside the value the
+  cell keeps for older programs (`#VALUE!`). Before, only `#VALUE!` was
+  given and the picture was lost with no warning.
+  - **In the corpus:** 2 of 8,682 files change: 15 pictures (3 in
+    PhpSpreadsheet's `drawing_in_cell.xlsx`, 12 in a bench workbook).
+
 - **Excel: page headers and footers are read** (O5): `headerFooter`
   (odd, even and first page) gives `header` and `footer` blocks in the
   sheet's part, the headers before its cells and the footers after

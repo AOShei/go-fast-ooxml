@@ -740,6 +740,11 @@ in a row, from left to right:
 At one cell, a table comes first, then notes, then what floats over the
 sheet.
 
+A picture placed in a cell (Excel 365's rich values: the cell's `vm`,
+`xl/metadata.xml`, `xl/richData`) is an `image` block at that cell, with
+the alternative text the rich value has; the cell keeps the value it
+holds for older programs (`#VALUE!`).
+
 A sheet's page headers and footers (`headerFooter`: odd, even and first
 page) are `header` and `footer` blocks of its part, the headers before
 its cells and the footers after them, which the renderers leave out

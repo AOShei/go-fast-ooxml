@@ -224,6 +224,7 @@ const (
 	MaxChoices             = 1 << 10
 	MaxControls            = 1 << 12
 	MaxSections            = 1 << 12
+	MaxRichValues          = 1 << 20
 	MaxTables              = 1 << 12
 	MaxFormula             = 32 << 10
 	MaxNames               = 1 << 14

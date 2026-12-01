@@ -107,3 +107,42 @@ func TestExcelHeadersAndFooters(t *testing.T) {
 		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 }
+
+// A picture placed in a cell (Excel 365's rich values: the cell's vm,
+// xl/metadata.xml, xl/richData) is an image block at the cell, beside the
+// value the cell keeps for older programs (#VALUE!).
+func TestExcelPicturesInCells(t *testing.T) {
+	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "Logo")) +
+		`<row r="2"><c r="B2" t="e" vm="1"><v>#VALUE!</v></c><c r="C2" t="e" vm="2"><v>#VALUE!</v></c></row>`})
+	const rd = "http://schemas.microsoft.com/office/2017/06/relationships/"
+	pkg.Rel("xl/workbook.xml", relBase+"sheetMetadata", "metadata.xml")
+	pkg.Rel("xl/workbook.xml", rd+"rdRichValue", "richData/rdrichvalue.xml")
+	pkg.Rel("xl/workbook.xml", rd+"rdRichValueStructure", "richData/rdrichvaluestructure.xml")
+	pkg.Rel("xl/workbook.xml", "http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "richData/richValueRel.xml")
+	pkg.Add("xl/metadata.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml",
+		`<metadata xmlns="`+ooxmltest.NSSheet+`" xmlns:xlrd="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"><metadataTypes count="1"><metadataType name="XLRICHVALUE"/></metadataTypes>`+
+			`<futureMetadata name="XLRICHVALUE" count="2"><bk><extLst><ext uri="{x}"><xlrd:rvb i="0"/></ext></extLst></bk><bk><extLst><ext uri="{x}"><xlrd:rvb i="1"/></ext></extLst></bk></futureMetadata>`+
+			`<valueMetadata count="2"><bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk></valueMetadata></metadata>`)
+	pkg.Add("xl/richData/rdrichvaluestructure.xml", "application/vnd.ms-excel.rdrichvaluestructure+xml",
+		`<rvStructures xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" count="2"><s t="_localImage"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/></s>`+
+			`<s t="_localImage"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/><k n="Text" t="s"/></s></rvStructures>`)
+	pkg.Add("xl/richData/rdrichvalue.xml", "application/vnd.ms-excel.rdrichvalue+xml",
+		`<rvData xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" count="2"><rv s="0"><v>0</v><v>5</v></rv><rv s="1"><v>0</v><v>5</v><v>A red square</v></rv></rvData>`)
+	pkg.Add("xl/richData/richValueRel.xml", "application/vnd.ms-excel.richvaluerel+xml",
+		`<richValueRels xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel" xmlns:r="`+ooxmltest.NSRel+`"><rel r:id="rId1"/></richValueRels>`)
+	pkg.Rel("xl/richData/richValueRel.xml", ooxmltest.RelImage, "../media/image1.png")
+	pkg.AddBytes("xl/media/image1.png", "image/png", pngBytes(t, 3, 2))
+	doc := excel(t, pkg, nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		line := fmt.Sprintf("%s %s %q", b.Kind, b.Loc.Range, b.Text)
+		if b.Image != nil {
+			line += " " + b.Image.ID
+		}
+		got = append(got, line)
+	}
+	want := []string{`table A1:C2 ""`, `image B2 "" xl/media/image1.png`, `image C2 "A red square" xl/media/image1.png`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}
