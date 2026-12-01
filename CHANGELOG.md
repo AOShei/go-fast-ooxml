@@ -7,7 +7,32 @@ minor version may change the API.
 
 ## [Unreleased]
 
+Built on the round-5 changes below (PR #113), which merge first.
+
 ### Changed
+
+- **A table is one block however large: go-fast is not a chunker**
+  (Andrew, 2026-12-01; go-fast-core README, Series conventions). An
+  Excel region of more than about a million cells (2^20) was written as
+  several tables, each a run of its rows, the later ones `Continued`;
+  it is now one table, with its header rows, name and role once. What
+  bounds it are the bounds that were there: `Extractor.MaxCells` (20
+  million by default), `Limits.MaxTextBytes` and the rows and columns of
+  a sheet, which cut it off with `limit.exceeded`, keeping the rows that
+  fit as one block; nothing continues it. Reading a sheet in bands
+  (`File.Rows`) is unchanged: a table cut at the end of a band the
+  caller chose continues in the next band, marked `Continued`, the only
+  pieces of a table there are. Sparse regions given as tables of one
+  row (`table.region_split`) are unchanged.
+  - **Cost:** the same table cells are held as before, in one block
+    instead of several. On the three corpus workbooks this changes, the
+    time and peak memory of a whole extraction (one worker, five runs)
+    are the same within noise: 0.79 s and 347 MB, 0.52 s and about 200
+    MB, 0.94 s and 1,060 MB, before and after.
+  - **In the corpus:** 3 of 6,702 files change, each from 3 tables to 1
+    and no block `Continued` (two GOV.UK workbooks and Tika's
+    `testRecordSizeExceeded.xlsx`); no other file has a region that
+    large, and no file now has a `Continued` block.
 
 - go-fast-core v0.1.33 is required, for `Image.Href` and
   `ExternalReferenceMessage`. On its own the new version changes no

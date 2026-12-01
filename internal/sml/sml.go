@@ -574,8 +574,7 @@ func (sh *sheet) tablesOf(declared []declaredTable) []placed {
 // the table spans (core's rules 8 and 9). The notes of a table follow it
 // in the order of their cells; at one cell, comments come before
 // drop-down lists. A note on a cell outside every table stays at its
-// cell. A table split by rows has a piece for each run of rows: a note
-// follows the piece that holds its cell.
+// cell.
 func follow(tables, notes []placed) {
 	if len(tables) == 0 || len(notes) == 0 {
 		return
@@ -655,12 +654,6 @@ func (sh *sheet) arrange(blocks []placed) []gofastcore.Block {
 	out := make([]gofastcore.Block, len(blocks))
 	for i := range blocks {
 		out[i] = blocks[i].block
-		// A later piece of a table split by rows continues the piece
-		// before it, and says so if that is still the block before it:
-		// another block may lie beside the table and come between.
-		if blocks[i].piece && i > 0 && blocks[i-1].seq == blocks[i].seq-1 {
-			out[i].Continued = true
-		}
 	}
 	return out
 }
