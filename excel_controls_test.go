@@ -55,3 +55,37 @@ func TestExcelFormControls(t *testing.T) {
 		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 }
+
+// The messages of a data validation (its input message, promptTitle and
+// prompt, and its error message, errorTitle and error) are attribute
+// notes at the cells it is for, a note for each text with the attribute's
+// name in Attrs["attribute"], of any kind of validation, following the
+// table those cells are in.
+func TestExcelValidationMessages(t *testing.T) {
+	validations := `<dataValidations count="2">` +
+		`<dataValidation type="whole" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Âge" prompt="Entrez votre âge en années" errorTitle="Erreur" error="Un nombre entier, s'il vous plaît" sqref="B2:B3"><formula1>0</formula1><formula2>130</formula2></dataValidation>` +
+		`<dataValidation type="list" allowBlank="1" showInputMessage="1" prompt="Choose one" sqref="C2"><formula1>"a,b"</formula1></dataValidation>` +
+		`</dataValidations>`
+	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "Name"), xlStr("B1", "Age"), xlStr("C1", "Pick")) + xlRow(2, xlStr("A2", "Ada"), xlStr("B2", "36"), xlStr("C2", "a")), Extra: validations})
+	doc := excel(t, pkg, nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Table != nil {
+			got = append(got, "table "+b.Loc.Range)
+			continue
+		}
+		got = append(got, fmt.Sprintf("%s %s %q %s %s", b.Kind, b.Loc.Range, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"]))
+	}
+	want := []string{
+		`table A1:C2`,
+		`note B2:B3 "Âge" attribute promptTitle`,
+		`note B2:B3 "Entrez votre âge en années" attribute prompt`,
+		`note B2:B3 "Erreur" attribute errorTitle`,
+		`note B2:B3 "Un nombre entier, s'il vous plaît" attribute error`,
+		`note C2 "a\nb" choices `,
+		`note C2 "Choose one" attribute prompt`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}

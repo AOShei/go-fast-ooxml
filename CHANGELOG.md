@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Excel: the messages of data validations are read** (O6): the title
+  and text of the input message (`promptTitle`, `prompt`) and of the
+  error message (`errorTitle`, `error`) of any kind of validation are
+  `attribute` notes at the cells it is for, the attribute's name in
+  `attribute`, following the table those cells are in. Before, they were
+  lost with no warning.
+  - **In the corpus:** 55 of 8,682 files change: 2,273 notes (738
+    prompts, 257 prompt titles, 671 errors, 607 error titles).
+
 - **PowerPoint: sections are the document's outline** (O11): the
   sections a presentation names (`p14:sectionLst`) are
   `Document.Outline`, each section's name at level 1 with the number of

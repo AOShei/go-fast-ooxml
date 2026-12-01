@@ -70,7 +70,8 @@ type sheet struct {
 	places     outside.Places // places of the sheet's own part that do
 	chartSheet bool           // a sheet that is one chart
 	lists      []choiceList
-	listRanges int // the ranges of all of them
+	messages   []validationMessage // the text the validations show
+	listRanges int                 // the ranges of all of them
 	drawings   []string
 	controls   []control // the form controls the sheet names
 	// controlSeen holds the shape ids of the controls read: a control

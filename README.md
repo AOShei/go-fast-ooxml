@@ -740,7 +740,13 @@ in a row, from left to right:
 At one cell, a table comes first, then notes, then what floats over the
 sheet.
 
-A comment or a drop-down list on a cell of a table follows that table
+The messages of a data validation (any kind, a list or a number range
+or another) are `attribute` notes at the cells it is for: a note for each
+of its input message's title and text and its error message's title and
+text, the attribute's name (`promptTitle`, `prompt`, `errorTitle`,
+`error`) in `attribute`, as go-fast-msbin gives a `.xls` file's.
+
+A comment, a drop-down list or a validation's message on a cell of a table follows that table
 directly instead, as a note in a cell follows its table in go-fast-core's
 rules 8 and 9. The table's notes come in the order of their cells, and at
 one cell comments come before lists.

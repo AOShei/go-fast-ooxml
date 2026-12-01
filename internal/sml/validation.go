@@ -25,15 +25,66 @@ const (
 	maxChoiceRanges = warn.MaxChoiceRanges
 )
 
-// readValidation reads a dataValidations element, or one of the newer
+// validationMessage is the text a validation shows: its input message
+// when a cell it is for is selected (promptTitle, prompt) and its error
+// message when what is typed is refused (errorTitle, error).
+type validationMessage struct {
+	ranges []rect
+	texts  [4]string // in the order of validationAttrs
+}
+
+// validationAttrs are the attributes of a validation that hold text.
+var validationAttrs = [...]string{"promptTitle", "prompt", "errorTitle", "error"}
+
+// readValidation reads a dataValidation element, or one of the newer
 // kind in extLst, whose list and ranges are elements rather than
-// attributes. Only lists are kept: the other kinds of validation offer
-// nothing to choose from.
+// attributes: the text of its messages, of any kind of validation; and
+// a list's values: the other kinds of validation offer nothing to choose
+// from.
 func (sh *sheet) readValidation(s *xmlscan.Scanner) {
+	var msg validationMessage
+	said := false
+	for i, name := range validationAttrs {
+		if v, ok := s.Attr(xmlscan.NoSpace, name); ok && len(v) > 0 {
+			text, removed := cellText(nil, v)
+			sh.removed += removed
+			msg.texts[i] = strings.TrimSpace(string(text))
+			said = said || msg.texts[i] != ""
+		}
+	}
+	if said {
+		if len(sh.messages) >= maxChoiceLists {
+			sh.lost.Add(warn.CapValidationMessages, 1)
+			said = false
+		} else if b, ok := s.Attr(xmlscan.NoSpace, "sqref"); ok {
+			msg.ranges = sh.appendRanges(nil, b)
+		}
+	}
 	typ, _ := s.Attr(xmlscan.NoSpace, "type")
 	if string(typ) != "list" {
-		s.Skip()
+		if said {
+			// The newer kind keeps its ranges in an element.
+			depth := s.Depth()
+			for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+				if s.Kind() == xmlscan.Start && string(s.Local()) == "sqref" {
+					sh.raw = s.AppendText(sh.raw[:0])
+					msg.ranges = sh.appendRanges(msg.ranges, sh.raw)
+				}
+			}
+			if len(msg.ranges) > 0 {
+				sh.messages = append(sh.messages, msg)
+			}
+		} else {
+			s.Skip()
+		}
 		return
+	}
+	if said {
+		defer func() {
+			if len(msg.ranges) > 0 {
+				sh.messages = append(sh.messages, msg)
+			}
+		}()
 	}
 	if len(sh.lists) >= maxChoiceLists {
 		sh.lost.Add(warn.CapChoiceLists, 1)
@@ -66,6 +117,9 @@ func (sh *sheet) readValidation(s *xmlscan.Scanner) {
 		case "sqref":
 			sh.raw = s.AppendText(sh.raw[:0])
 			v.ranges = sh.appendRanges(v.ranges, sh.raw)
+			if said {
+				msg.ranges = sh.appendRanges(msg.ranges, sh.raw)
+			}
 		}
 	}
 	if v.source != "" && len(v.ranges) > 0 {
@@ -139,7 +193,58 @@ func (sh *sheet) choices() []placed {
 		out = append(out, placed{row: first.r0, col: first.c0, block: b})
 	}
 	sh.lists = nil
+	// The messages of validations: an attribute note for each text, at
+	// the cells it is for, its attribute's name in Attrs["attribute"].
+	for _, m := range sh.messages {
+		where := rangesName(m.ranges)
+		first := firstOf(m.ranges)
+		for i, text := range m.texts {
+			if text == "" {
+				continue
+			}
+			if !sh.room.Take(gofastcore.BlockCost + len(text) + len(where)) {
+				if sh.cut == "" {
+					sh.cut = gofastcore.TextLimitMessage("")
+				}
+				sh.messages = nil
+				return out
+			}
+			b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+				Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, "attribute": validationAttrs[i]}}
+			b.Loc.Range = where
+			out = append(out, placed{row: first.r0, col: first.c0, block: b})
+		}
+	}
+	sh.messages = nil
 	return out
+}
+
+// rangesName writes ranges as a sheet does: a cell by its name, a range
+// as two, separated by spaces.
+func rangesName(ranges []rect) string {
+	var where strings.Builder
+	for k, r := range ranges {
+		if k > 0 {
+			where.WriteByte(' ')
+		}
+		if r.r0 == r.r1 && r.c0 == r.c1 {
+			where.WriteString(cellName(r.r0, r.c0))
+		} else {
+			where.WriteString(rangeName(r))
+		}
+	}
+	return where.String()
+}
+
+// firstOf returns the range that begins first, row by row.
+func firstOf(ranges []rect) rect {
+	first := ranges[0]
+	for _, r := range ranges[1:] {
+		if r.r0 < first.r0 || r.r0 == first.r0 && r.c0 < first.c0 {
+			first = r
+		}
+	}
+	return first
 }
 
 // listText writes the values of a list. The file writes a list of values
