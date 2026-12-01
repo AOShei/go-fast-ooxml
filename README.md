@@ -959,6 +959,18 @@ in braces, as Word shows it (`IF { MERGEFIELD Title } = "Dr" …`), and its
 result, which nothing shows, is not text. An equation field (`EQ`) and a
 macro button (`MACROBUTTON`) show their codes' text.
 
+A field that refers outside the document or runs something is counted
+by the first word of its code, whatever its case, as go-fast-rtf and
+go-fast-msbin count it in `.rtf` and `.doc` files: an `INCLUDEPICTURE`,
+`INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
+`input.external_reference`, and a `DDE` or `DDEAUTO` field is
+`input.active_content`, severity info ("1 DDE field, which asks another
+program for data; none was run"). Fields are counted in the body,
+headers, footers, footnotes, endnotes and comments, a field in another's
+code too. A linked picture that is the result of an `INCLUDEPICTURE`
+field, and a `LINK` field whose object is itself a linked object, are
+counted once. Nothing is fetched or run.
+
 ## Equations
 
 Equations in Word and PowerPoint are written in UnicodeMath, the linear

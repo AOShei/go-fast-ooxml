@@ -9,6 +9,32 @@ minor version may change the API.
 
 ### Added
 
+- **Word: fields that refer outside the document or run something are
+  counted**, as go-fast-rtf and go-fast-msbin count them in `.rtf` and
+  `.doc` files, so that one document raises the same warnings in the
+  three formats.
+  - **`input.external_reference`:** the fields that bring in a file,
+    `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` and `IMPORT`.
+    Before, only relationships to files outside were counted. A linked
+    picture that is the result of an `INCLUDEPICTURE` field, and a
+    `LINK` field whose object is itself a linked object, are counted
+    once. The message is as before.
+  - **`input.active_content`:** a `DDE` or `DDEAUTO` field, severity
+    info, in go-fast-msbin's words: "1 DDE field, which asks another
+    program for data; none was run". A VBA project keeps its own
+    warning of that code.
+  - **Where:** by the first word of a field's code, whatever its case,
+    in fields written in pieces (`w:fldChar`, `w:instrText`) or in one
+    (`w:fldSimple`), in the body, headers, footers, footnotes, endnotes
+    and comments, a field in another's code too. Nothing is fetched or
+    run.
+  - **In the corpus:** 3 of 6,744 files change, only in
+    `input.external_reference`: two gain it (2 and 4 fields), and one
+    goes from 2 to 3. That one has two linked pictures and two
+    `INCLUDEPICTURE` fields: one field has a linked picture as its
+    result and is counted once with it; the other has no result and is
+    counted on its own. No file of the corpus has a `DDE` field.
+
 - **Content that is not read is counted in `input.unread_content`**, in
   four more kinds. Nothing else in the output changes.
   - **Charts, in all three formats:** text boxes drawn on a chart

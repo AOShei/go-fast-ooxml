@@ -63,6 +63,7 @@ type furnitureRef struct {
 type reader struct {
 	ctx  context.Context
 	pkg  *opc.Package
+	main string // the main part
 	opts *gofastcore.Options
 	doc  *gofastcore.Document
 	part *gofastcore.Part
@@ -103,6 +104,7 @@ type reader struct {
 	clamped           int  // headings deeper than six levels
 	sawImage          bool // the body has a picture, whether or not pictures are extracted
 	external          int
+	active            int                    // DDE fields, which ask another program for data
 	budget            bool                   // the decompression budget ran out
 	text              *gofastcore.TextBudget // what the document may still hold of text
 	charts            []opc.Rel              // what the charts read embed: their workbooks
@@ -129,7 +131,7 @@ const unreadPlaceholder = "placeholder of a content control"
 // could be read is in the part, and warnings say what could not.
 func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
-		ctx: ctx, pkg: pkg, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
+		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
 		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1},
 		seenFurniture: map[string]bool{},
 		usedNotes:     map[string]bool{},
@@ -151,7 +153,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 		byID[rel.ID] = rel
 		switch {
 		case rel.External:
-			if !ns.IsRel(rel.Type, ns.RelHyperlink) {
+			if r.counted(main, rel) {
 				r.external++
 			}
 		case ns.IsRel(rel.Type, ns.RelStyles):
@@ -268,6 +270,15 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	r.load(glossary, r.glossary)
 	r.finish()
 	return r.unread
+}
+
+// counted reports whether the relationship rel of the part named part is
+// counted in input.external_reference as it is read: an external one of
+// the main part, other than a hyperlink. A field that brings in the file
+// such a relationship names is counted with it, not again
+// (parser.countField).
+func (r *reader) counted(part string, rel opc.Rel) bool {
+	return part == r.main && rel.External && !ns.IsRel(rel.Type, ns.RelHyperlink)
 }
 
 // count notes n pieces of content of a kind that is not read.
@@ -665,6 +676,15 @@ func (r *reader) finish() {
 	}
 	if r.external > 0 {
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, fmt.Sprintf("%d, not counting hyperlinks; nothing was fetched", r.external))
+	}
+	if r.active > 0 {
+		// In the words of go-fast-msbin, which counts the same fields of
+		// a Word 97 document.
+		msg := strconv.Itoa(r.active) + " DDE fields, which ask another program for data; none was run"
+		if r.active == 1 {
+			msg = "1 DDE field, which asks another program for data; none was run"
+		}
+		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)

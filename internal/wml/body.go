@@ -60,6 +60,8 @@ type parser struct {
 	cell      *cellProps // properties of the table cell being read, if any
 	row       *rowProps
 
+	simple []simpleField // the simple fields (w:fldSimple) being read, innermost last
+
 	tables   int  // tables being read; notes wait until the outermost is out
 	boxes    int  // text boxes being read
 	body     bool // the parser reads the main body, where a horizontal line is a thematic break
@@ -76,7 +78,22 @@ type field struct {
 	nested bool   // it began in the code of the field around it
 	href   string // where its result leads, for a HYPERLINK field
 	cut    bool   // its code was longer than maxFieldCode
+	linked linkedResult
 }
+
+// simpleField is a field written in one piece (w:fldSimple), whose
+// result is the runs it holds: the first word of its code, and the depth
+// of its element.
+type simpleField struct {
+	word   string
+	depth  int
+	linked linkedResult
+}
+
+// linkedResult says what the result of a field holds that is counted in
+// input.external_reference as a relationship: a picture linked to a file
+// outside (pic), an object linked to one (obj).
+type linkedResult struct{ pic, obj bool }
 
 // Bounds on the fields kept track of.
 const (
@@ -136,6 +153,7 @@ func (p *parser) fieldChar() {
 		f := p.fields[n-1]
 		p.fields = p.fields[:n-1]
 		code := bytes.TrimSpace(f.code)
+		p.countField(fieldWord(code), f.linked)
 		switch {
 		case len(code) == 0:
 			if f.cut {
@@ -186,6 +204,120 @@ func (p *parser) fieldNote(code []byte) {
 	}
 	p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
 		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteField, gofastcore.AttrStored: gofastcore.StoredFieldCode}})
+}
+
+// countField counts a field that has ended if it refers to a file
+// outside the document or runs something, by the first word of its code
+// (fieldWord), as go-fast-rtf and go-fast-msbin count the same fields of
+// Word's field language: INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK and
+// IMPORT bring in a file (input.external_reference); DDE and DDEAUTO ask
+// another program for data (input.active_content). Nothing is fetched or
+// run.
+//
+// Each reference is counted once. An INCLUDEPICTURE field whose result
+// is a picture linked to a file, and a LINK field whose result is an
+// object linked to one, are counted with that picture's or object's
+// relationship (linked), not again.
+func (p *parser) countField(word string, linked linkedResult) {
+	switch word {
+	case "INCLUDEPICTURE":
+		if !linked.pic {
+			p.r.external++
+		}
+	case "LINK":
+		if !linked.obj {
+			p.r.external++
+		}
+	case "INCLUDETEXT", "INCLUDE", "IMPORT":
+		p.r.external++
+	case "DDE", "DDEAUTO":
+		p.r.active++
+	}
+}
+
+// maxFieldWord bounds the first word of a field's code that fieldWord
+// gives: no name of a field it is compared with is longer.
+const maxFieldWord = 16
+
+// fieldWord returns the first word of a field's code, in capitals, split
+// as go-fast-rtf's fieldWords splits a code: words are parted by spaces,
+// tabs and line feeds outside quotes, a quoted string is part of a word
+// without its quotes, and a doubled backslash in it is one. A word longer
+// than maxFieldWord is given as "".
+func fieldWord(code []byte) string {
+	var buf [maxFieldWord]byte
+	w := buf[:0]
+	in, any := false, false
+	for i := 0; i < len(code); i++ {
+		c := code[i]
+		switch {
+		case c == '"':
+			in, any = !in, true
+		case c == '\\' && in && i+1 < len(code) && code[i+1] == '\\':
+			if len(w) == maxFieldWord {
+				return ""
+			}
+			w = append(w, '\\')
+			i++
+		case (c == ' ' || c == '\t' || c == '\n') && !in:
+			if any {
+				return strings.ToUpper(string(w))
+			}
+		default:
+			if len(w) == maxFieldWord {
+				return ""
+			}
+			w = append(w, c)
+			any = true
+		}
+	}
+	return strings.ToUpper(string(w))
+}
+
+// linkedIn notes, on the fields whose results are being read, that the
+// picture (obj false) or the object (obj true) of the current element
+// names, in one of the given attributes, a relationship that
+// input.external_reference counts (reader.counted).
+func (p *parser) linkedIn(obj bool, space xmlscan.Space, names ...string) {
+	if len(p.fields)+len(p.simple) == 0 {
+		return
+	}
+	linked := false
+	for _, name := range names {
+		if id, ok := p.s.Attr(space, name); ok {
+			if rel, found := p.rels[string(id)]; found && p.r.counted(p.name, rel) {
+				linked = true
+			}
+		}
+	}
+	if !linked {
+		return
+	}
+	set := func(l *linkedResult) {
+		if obj {
+			l.obj = true
+		} else {
+			l.pic = true
+		}
+	}
+	for i := range p.fields {
+		if !p.fields[i].inCode {
+			set(&p.fields[i].linked)
+		}
+	}
+	for i := range p.simple {
+		set(&p.simple[i].linked)
+	}
+}
+
+// endSimple counts the simple fields whose elements have ended: those
+// deeper than depth.
+func (p *parser) endSimple(depth int) {
+	for n := len(p.simple); n > 0 && p.simple[n-1].depth > depth; n = len(p.simple) {
+		f := p.simple[n-1]
+		p.simple = p.simple[:n-1]
+		p.countField(f.word, f.linked)
+	}
 }
 
 // alternate tracks one mc:AlternateContent element: a file may hold the
@@ -552,6 +684,9 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		if k == xmlscan.End && p.hrefDepth > 0 && s.Depth() < p.hrefDepth {
 			p.href, p.hrefDepth = "", 0 // the hyperlink has ended
 		}
+		if k == xmlscan.End && len(p.simple) > 0 {
+			p.endSimple(s.Depth()) // a simple field has ended
+		}
 		if k != xmlscan.Start {
 			continue
 		}
@@ -564,7 +699,12 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 				if target := p.fieldLink(code); target != "" && p.r.opts.Spans {
 					p.href, p.hrefDepth = target, s.Depth()
 				}
-				p.fieldNote(bytes.TrimSpace(code))
+				code = bytes.TrimSpace(code)
+				p.fieldNote(code)
+				// Counted when it ends, by what its result holds.
+				if w := fieldWord(code); w != "" && len(p.simple) < maxFieldDepth {
+					p.simple = append(p.simple, simpleField{word: w, depth: s.Depth()})
+				}
 			}
 		}
 		if transparent, skip := p.wrapper(); transparent {
@@ -608,6 +748,9 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 			s.Skip()
 		}
 	}
+	// A simple field the paragraph's end leaves open (the part is cut
+	// off) is counted as its note was given.
+	p.endSimple(depth)
 	b, ok := p.block(&pp)
 	// A paragraph that is a display equation and nothing else is one.
 	if ok && b.Kind == gofastcore.KindParagraph && len(p.para.display) > 0 && b.Marker == "" &&
@@ -1417,6 +1560,7 @@ func (p *parser) drawing(deleted bool) {
 				}
 			}
 		case s.Is(ns.Draw, "blip"):
+			p.linkedIn(false, ns.Rel, "embed", "link")
 			id, ok := s.Attr(ns.Rel, "embed")
 			if !ok {
 				id, ok = s.Attr(ns.Rel, "link")
@@ -1425,6 +1569,8 @@ func (p *parser) drawing(deleted bool) {
 				target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
 			}
 		case s.Is(ns.VML, "imagedata"):
+			p.linkedIn(false, ns.Rel, "id", "href", "pict")
+			p.linkedIn(false, ns.Office, "relid")
 			if id, ok := s.Attr(ns.Rel, "id"); ok {
 				if rel, found := p.rels[string(id)]; found {
 					target, external, picUnseen = rel.Target, rel.External, len(hid) > 0
@@ -1433,6 +1579,9 @@ func (p *parser) drawing(deleted bool) {
 			if v, ok := s.Attr(ns.Office, "title"); ok && alt == "" {
 				alt = p.clean(v, clean.Prose)
 			}
+		case s.Is(ns.Office, "OLEObject"), s.Is(ns.Word, "objectLink"):
+			// An embedded object, which a LINK field's result may be.
+			p.linkedIn(true, ns.Rel, "id")
 		case s.Is(ns.VML, "group"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
 				hide(s.Depth())
