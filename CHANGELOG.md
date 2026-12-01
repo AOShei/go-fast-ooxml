@@ -73,6 +73,20 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word drop-down lists and form fields give their entries and names**
+  (O1), as go-fast-rtf and go-fast-odf give theirs: a content control's
+  `w:dropDownList` or `w:comboBox` and a legacy `FORMDROPDOWN` field's
+  `w:ddList` give a `choices` note after the block they stand in, one
+  entry to a line, with the name in `field` (the control's `w:alias`,
+  else its `w:tag`; the field's `w:ffData/w:name`); the note of a
+  legacy form field's code (`FORMTEXT`, `FORMCHECKBOX`,
+  `FORMDROPDOWN`) carries its name in `field`. Entries past 1,024 in one
+  list are counted in `limit.exceeded`. Before, they were lost with no
+  warning, and go-fast-core's README said otherwise.
+  - **In the corpus:** 133 of 8,682 files change: 121 choices notes (50
+    named), 1,846 form fields' notes named; one file with 40 tags of
+    over 4 KiB says they were cut.
+
 - **Word: moved text counts in `text.tracked_changes`** (O12), the place
   it came from (`w:moveFrom`) as a deletion and the place it went
   (`w:moveTo`) as an insertion, as a `.doc` file records a move. Before,

@@ -127,6 +127,14 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **Word forms give their names and choices**, as go-fast-rtf and
+  go-fast-odf give theirs: a drop-down list or combo box (a content
+  control's `w:dropDownList` or `w:comboBox`, a legacy `FORMDROPDOWN`
+  field's `w:ddList`) gives its entries as a `choices` note after the
+  block it stands in, one to a line, with its name in `field` (the
+  control's title, else its tag; the form field's `w:name`); the note of
+  a legacy form field's code carries its name in `field` too. What is
+  chosen, or typed, is the text the document shows.
 - **Word paragraph styles say what a paragraph is** by go-fast-core's
   table of style names (`KindOfStyle`), the same for .docx, .doc, .rtf
   and OpenDocument: Title and Subtitle are headings of level 1 and 2

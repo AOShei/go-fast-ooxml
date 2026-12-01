@@ -1,0 +1,67 @@
+package gofastooxml_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+)
+
+// formBlocks writes the body's blocks one to a line: kind, text, and the
+// attributes a form gives (note type, field, control).
+func formBlocks(doc *gofastcore.Document) []string {
+	var out []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Attrs[gofastcore.AttrStored] == gofastcore.StoredFieldCode && b.Attrs[gofastcore.AttrField] == "" {
+			continue // the code of a field, tested elsewhere
+		}
+		line := fmt.Sprintf("%s %q", b.Kind, b.Text)
+		for _, k := range []string{gofastcore.AttrNoteType, gofastcore.AttrField, "control"} {
+			if v := b.Attrs[k]; v != "" {
+				line += " " + k + "=" + v
+			}
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// A drop-down list or combo box gives its entries as a choices note after
+// the block it stands in, its name in Attrs["field"], as go-fast-rtf and
+// go-fast-odf give theirs: a content control (w:sdt with w:dropDownList
+// or w:comboBox) named by its title (w:alias) or else its tag, and a
+// legacy drop-down form field (FORMDROPDOWN, w:ffData/w:ddList) named by
+// w:ffData/w:name. What is chosen is the text shown, as before.
+func TestWordDropDowns(t *testing.T) {
+	sdt := func(props, content string) string {
+		return `<w:sdt><w:sdtPr>` + props + `</w:sdtPr><w:sdtContent>` + content + `</w:sdtContent></w:sdt>`
+	}
+	list := `<w:dropDownList><w:listItem w:displayText="France" w:value="FR"/><w:listItem w:displayText="Canada" w:value="CA"/><w:listItem w:value="Belgique"/></w:dropDownList>`
+	legacy := run(`<w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Reponse"/><w:enabled/><w:ddList><w:result w:val="1"/>`+
+		`<w:listEntry w:val="Oui"/><w:listEntry w:val="Non"/></w:ddList></w:ffData></w:fldChar>`) +
+		run(`<w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText>`) + run(`<w:fldChar w:fldCharType="separate"/>`) +
+		run(text("Non")) + run(`<w:fldChar w:fldCharType="end"/>`)
+	body := para(run(text("Pays : "))+sdt(`<w:alias w:val="Pays"/><w:tag w:val="country"/>`+list, run(text("France")))) +
+		sdt(`<w:tag w:val="ville"/><w:comboBox><w:listItem w:displayText="Paris"/><w:listItem w:displayText="Lyon"/></w:comboBox>`, para(run(text("Lyon")))) +
+		para(run(text("Accord : "))+legacy) +
+		para(run(text("Plain text control: "))+sdt(`<w:alias w:val="Name"/><w:text/>`, run(text("Ada"))))
+	doc := word(t, ooxmltest.Docx(body), nil)
+	want := []string{
+		`paragraph "Pays : France"`,
+		`note "France\nCanada\nBelgique" type=choices field=Pays`,
+		`paragraph "Lyon"`,
+		`note "Paris\nLyon" type=choices field=ville`,
+		`paragraph "Accord : Non"`,
+		`note "FORMDROPDOWN" type=field field=Reponse`,
+		`note "Oui\nNon" type=choices field=Reponse`,
+		`paragraph "Plain text control: Ada"`,
+	}
+	if got := formBlocks(doc); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+	if warned(doc, gofastcore.WarnInputUnreadContent) {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
+}

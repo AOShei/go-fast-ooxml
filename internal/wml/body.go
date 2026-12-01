@@ -88,7 +88,36 @@ type field struct {
 	// says it is known.
 	typ   string
 	typed bool
+	// form is what a form field's data (w:ffData) says: its name and the
+	// entries of a drop-down list.
+	form formData
 }
+
+// formData is the data of a form field or a content control that a
+// document gives beside what it shows: its name, the entries a drop-down
+// list or combo box offers.
+type formData struct {
+	name    string
+	choices []string
+}
+
+// note returns the choices note of a drop-down list or combo box, as
+// go-fast-rtf and go-fast-odf give theirs: its entries, one to a line,
+// with its name in Attrs["field"]; ok is false when it offers none.
+func (f *formData) note() (b gofastcore.Block, ok bool) {
+	if len(f.choices) == 0 {
+		return b, false
+	}
+	b = gofastcore.Block{Kind: gofastcore.KindNote, Text: strings.Join(f.choices, "\n"),
+		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteChoices}}
+	if f.name != "" {
+		b.Attrs[gofastcore.AttrField] = f.name
+	}
+	return b, true
+}
+
+// maxChoices bounds the entries kept of one drop-down list.
+const maxChoices = warn.MaxChoices
 
 // simpleField is a field written in one piece (w:fldSimple), whose
 // result is the runs it holds: its type (fieldcode.Type), and the depth
@@ -183,7 +212,17 @@ func (p *parser) fieldChar() {
 			if f.cut {
 				p.r.lost.Add(warn.CapFieldCode, 1)
 			}
+			at := len(p.after)
 			p.fieldNote(code)
+			// A form field's note names it (w:ffData/w:name): the field
+			// whose value the result is.
+			if f.form.name != "" && len(p.after) > at {
+				p.after[at].Attrs[gofastcore.AttrField] = f.form.name
+			}
+		}
+		// A drop-down list's entries follow.
+		if b, ok := f.form.note(); ok {
+			p.after = append(p.after, b)
 		}
 	}
 	p.fieldHref = ""
@@ -422,6 +461,12 @@ func (p *parser) wrapper() (transparent, skip bool) {
 	case ns.Word:
 		switch string(s.Local()) {
 		case "sdt", "sdtContent", "customXml", "smartTag", "fldSimple", "hyperlink", "dir", "bdo":
+			return true, false
+		case "sdtPr":
+			// A content control's properties: a drop-down list or combo
+			// box gives its entries after the block it stands in. Read
+			// to its end here, it is passed over as a wrapper is.
+			p.sdtProps()
 			return true, false
 		case "ins", "moveTo":
 			// Inserted text, or text moved here: counted as an insertion,
@@ -1119,6 +1164,13 @@ func (p *parser) run(deleted bool) {
 			// A field: its code, then what it displays. The code of a
 			// HYPERLINK field says where the displayed text leads.
 			p.fieldChar()
+		case "ffData":
+			// A form field's data, in its fldChar of type begin.
+			if n := len(p.fields); n > 0 && p.deep == 0 {
+				p.formFieldData(&p.fields[n-1].form)
+			} else {
+				s.Skip()
+			}
 		case "instrText", "delInstrText":
 			n := len(p.fields)
 			switch {
@@ -2180,5 +2232,81 @@ func (p *parser) tableRow() ([]tableCell, rowProps) {
 		default:
 			s.Skip()
 		}
+	}
+}
+
+// formFieldData reads w:ffData, whose Start is current: the name of a
+// legacy form field (w:name) and the entries of a drop-down list
+// (w:ddList/w:listEntry).
+func (p *parser) formFieldData(f *formData) {
+	s := &p.s
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start || s.Space() != ns.Word {
+			continue
+		}
+		switch string(s.Local()) {
+		case "name":
+			if v, ok := s.Attr(ns.Word, "val"); ok && f.name == "" {
+				f.name = p.r.lost.Name(string(v))
+			}
+		case "listEntry":
+			if v, ok := s.Attr(ns.Word, "val"); ok {
+				p.choice(f, v)
+			}
+		}
+	}
+}
+
+// sdtProps reads w:sdtPr, whose Start is current: a content control's
+// title (w:alias) or tag (w:tag), which names it, and the entries of a
+// drop-down list or combo box (w:listItem), whose choices note follows
+// the block the control stands in.
+func (p *parser) sdtProps() {
+	s := &p.s
+	var f formData
+	var tag string
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start || s.Space() != ns.Word {
+			continue
+		}
+		switch string(s.Local()) {
+		case "alias":
+			if v, ok := s.Attr(ns.Word, "val"); ok {
+				f.name = p.r.lost.Name(string(v))
+			}
+		case "tag":
+			if v, ok := s.Attr(ns.Word, "val"); ok {
+				tag = p.r.lost.Name(string(v))
+			}
+		case "listItem":
+			v, ok := s.Attr(ns.Word, "displayText")
+			if !ok || len(v) == 0 {
+				v, ok = s.Attr(ns.Word, "value")
+			}
+			if ok {
+				p.choice(&f, v)
+			}
+		}
+	}
+	if f.name == "" {
+		f.name = tag
+	}
+	if b, ok := f.note(); ok {
+		p.after = append(p.after, b)
+	}
+}
+
+// choice keeps one entry of a drop-down list, cleaned; one with no text
+// is not kept, and those past maxChoices are counted.
+func (p *parser) choice(f *formData, v []byte) {
+	text := p.clean(v, clean.Prose)
+	switch {
+	case text == "":
+	case len(f.choices) >= maxChoices:
+		p.r.lost.Add(warn.CapChoices, 1)
+	default:
+		f.choices = append(f.choices, text)
 	}
 }
