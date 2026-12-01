@@ -127,6 +127,13 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **Word paragraph styles say what a paragraph is** by go-fast-core's
+  table of style names (`KindOfStyle`), the same for .docx, .doc, .rtf
+  and OpenDocument: Title and Subtitle are headings of level 1 and 2
+  (`Attrs["style"]` `title`, `subtitle`), Heading 1 to 9 headings,
+  Quote, Intense Quote, Quotations and Block Text quotes, Preformatted
+  Text, HTML Preformatted, Plain Text, Source Code, Code and Macro Text
+  code. A style's own outline level says more than its name.
 - **Embedded files are children** (`Options.Child`), each once. An OLE
   object (an `oleObject*.bin` part, a compound file) is unwrapped by
   go-fast-core's `oleobject`, as go-fast-msbin, go-fast-odf and

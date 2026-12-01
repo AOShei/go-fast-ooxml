@@ -1001,10 +1001,10 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	switch {
 	case kind == roleTitle:
 		b.Kind, b.Level = gofastcore.KindHeading, 1
-		b.Attrs = map[string]string{"style": "title"}
+		b.Attrs = map[string]string{gofastcore.AttrStyle: gofastcore.StyleTitle}
 	case kind == roleSubtitle:
 		b.Kind, b.Level = gofastcore.KindHeading, 2
-		b.Attrs = map[string]string{"style": "subtitle"}
+		b.Attrs = map[string]string{gofastcore.AttrStyle: gofastcore.StyleSubtitle}
 	case outline >= 0 && outline < 9:
 		b.Kind, b.Level = gofastcore.KindHeading, uint8(outline)+1
 		if b.Level > 6 {

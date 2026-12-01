@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word paragraph styles are read by go-fast-core's table**
+  (`KindOfStyle`), which go-fast-msbin, go-fast-odf and go-fast-rtf read
+  too, in place of this library's own, which it came from. The output is
+  the same: Heading 10 and Horizontal Line, which core's table adds for
+  LibreOffice, stay nothing in a .docx (Word's outline levels end at 9,
+  and its horizontal line is a picture it marks as one). A name
+  LibreOffice escapes (`Preformatted_20_Text`) now reads the same. No
+  file of the corpus changes.
+
 - **Embedded OLE objects are unwrapped** by go-fast-core's
   `oleobject`, as go-fast-msbin unwraps its: the file an
   `oleObject*.bin` part holds is handed to `Options.Child` (or listed)

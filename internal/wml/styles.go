@@ -3,6 +3,7 @@ package wml
 import (
 	"strings"
 
+	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 )
@@ -206,26 +207,32 @@ func (st *styles) resolve(cur *style, depth int) {
 	cur.run.under(&parent.run)
 }
 
-// classify reads what a style's name says. Word stores the names of its
+// classify reads what a style's name says, by go-fast-core's table of
+// the names that declare a kind (KindOfStyle), which go-fast-msbin,
+// go-fast-odf and go-fast-rtf read too. Word stores the names of its
 // built-in styles in English whatever the language of the interface, so
 // "heading 2" is a second-level heading in every Word file; LibreOffice
-// writes the same names.
+// writes the same names. The style's own outline level says more than
+// its name. Heading 10 is no heading in Word, whose outline levels end at
+// 9 (the tenth is body text), and Horizontal Line names a picture of a
+// line, which Word marks as one (o:hr): both are read as before, as
+// nothing.
 func classify(name string, outline int8) (role, int8) {
-	n := strings.ToLower(strings.TrimSpace(name))
-	switch n {
-	case "title":
-		return roleTitle, outline
-	case "subtitle":
-		return roleSubtitle, outline
-	case "quote", "intense quote", "quotations", "block text":
-		return roleQuote, outline
-	case "html preformatted", "preformatted text", "source code", "code", "macro text", "plain text":
-		return roleCode, outline
+	k, ok := gofastcore.KindOfStyle(name)
+	if !ok {
+		return roleNone, outline
 	}
-	if outline < 0 && strings.HasPrefix(n, "heading ") && len(n) == len("heading ")+1 {
-		if d := n[len(n)-1]; d >= '1' && d <= '9' {
-			return roleNone, int8(d - '1')
-		}
+	switch {
+	case k.Style == gofastcore.StyleTitle:
+		return roleTitle, outline
+	case k.Style == gofastcore.StyleSubtitle:
+		return roleSubtitle, outline
+	case k.Kind == gofastcore.KindQuote:
+		return roleQuote, outline
+	case k.Kind == gofastcore.KindCode:
+		return roleCode, outline
+	case k.Kind == gofastcore.KindHeading && outline < 0 && k.Level >= 1 && k.Level <= 9:
+		return roleNone, int8(k.Level - 1)
 	}
 	return roleNone, outline
 }
