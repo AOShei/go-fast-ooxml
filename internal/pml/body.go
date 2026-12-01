@@ -7,6 +7,7 @@ import (
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
 
@@ -198,9 +199,12 @@ func (pg *page) pic(g *group) {
 		case s.Is(ns.Pres, "blipFill"):
 			// Read as its content comes.
 		case s.Is(ns.Draw, "blip"):
-			id, ok := s.Attr(ns.Rel, "embed")
+			embed, ok := s.Attr(ns.Rel, "embed")
+			link, linked := s.Attr(ns.Rel, "link")
+			pg.places.Use(pg.rels, embed, link)
+			id := embed
 			if !ok {
-				id, ok = s.Attr(ns.Rel, "link")
+				id, ok = link, linked
 			}
 			if ok && !sh.hasBlip {
 				sh.blip, sh.hasBlip = string(id), true
@@ -256,6 +260,9 @@ func (pg *page) frame(g *group) {
 	s := &pg.s
 	var sh props
 	choice := -1
+	// A fallback read after its choice holds the same object again: it
+	// is counted once (outside.Places.Again).
+	mark, held, holding := 0, outside.Hold{}, false
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -281,17 +288,28 @@ func (pg *page) frame(g *group) {
 			pg.chart(&sh, g)
 		case s.Is(ns.Diagram, "relIds"):
 			pg.diagram(&sh, g)
+		case s.Is(ns.Pres, "oleObj"):
+			// An object, embedded or linked to a file outside: one
+			// place if it is linked. What it looks like follows.
+			id, _ := s.Attr(ns.Rel, "id")
+			pg.places.Use(pg.rels, id)
 		case s.Is(ns.Pres, "pic"):
 			pg.pic(g) // what an embedded object looks like on the slide
 		case s.Is(ns.MC, "Choice"):
-			choice = pg.yield()
+			choice, mark = pg.yield(), pg.places.Mark()
 		case s.Is(ns.MC, "Fallback"):
-			if choice >= 0 && pg.yield() > choice {
+			switch {
+			case choice >= 0 && pg.yield() > choice:
 				s.Skip()
+			case choice >= 0 && !holding:
+				held, holding = pg.places.Again(mark), true
 			}
 			choice = -1
 		}
 		// Anything else holds one of these.
+	}
+	if holding {
+		pg.places.Restore(held)
 	}
 	pg.place(&sh, g)
 }

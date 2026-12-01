@@ -19,6 +19,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
@@ -153,9 +154,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 		byID[rel.ID] = rel
 		switch {
 		case rel.External:
-			if r.counted(main, rel) {
-				r.external++
-			}
+			// Counted with the places of the body (outside.Places).
 		case ns.IsRel(rel.Type, ns.RelStyles):
 			stylesPart = rel.Target
 		case ns.IsRel(rel.Type, ns.RelGlossary) && glossary == "":
@@ -198,14 +197,12 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 					}
 				}
 			})
-			// A template attached by address is the usual remote reference.
+			// A template attached by address is the usual remote
+			// reference, a mail merge's data source another: each is a
+			// reference of the document itself, counted once.
 			settings, err := pkg.Rels(rel.Target)
 			r.noteErr(opc.RelsName(rel.Target), err)
-			for _, s := range settings {
-				if s.External {
-					r.external++
-				}
-			}
+			r.external += outside.Rels(settings)
 		}
 	}
 
@@ -222,6 +219,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 			r.bodyErr(err)
 		}
 	}
+	r.external += p.places.Total(byID)
 
 	// A header or footer part that no section names is in the file and
 	// used by nothing. It is read all the same, with no reason: nothing in
@@ -270,15 +268,6 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	r.load(glossary, r.glossary)
 	r.finish()
 	return r.unread
-}
-
-// counted reports whether the relationship rel of the part named part is
-// counted in input.external_reference as it is read: an external one of
-// the main part, other than a hyperlink. A field that brings in the file
-// such a relationship names is counted with it, not again
-// (parser.countField).
-func (r *reader) counted(part string, rel opc.Rel) bool {
-	return part == r.main && rel.External && !ns.IsRel(rel.Type, ns.RelHyperlink)
 }
 
 // count notes n pieces of content of a kind that is not read.

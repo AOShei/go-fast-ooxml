@@ -16,6 +16,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
 	"github.com/AOShei/go-fast-ooxml/internal/order"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
@@ -63,6 +64,7 @@ type page struct {
 	damaged  []string
 	lost     warn.Lost
 	unread   map[string]int
+	external int // places of the part read that refer outside the file
 
 	// A paragraph of a shape's text as it is read: core's builder cleans
 	// it and keeps its text and spans.
@@ -74,7 +76,7 @@ func (pg *page) reset(ref *pageRef, room *gofastcore.TextBudget) {
 	pg.blocks, pg.placed, pg.unit = pg.blocks[:0], pg.placed[:0], 0
 	pg.anchors, pg.ids, pg.ends = pg.d.comment != "", pg.ids[:0], nil
 	pg.removed, pg.full, pg.repeat, pg.cellsOut, pg.sawImage, pg.failure = 0, false, false, false, false, nil
-	pg.damaged, pg.unread = nil, nil
+	pg.damaged, pg.unread, pg.external = nil, nil, 0
 	pg.lost.Reset()
 	pg.width, pg.height = round(ref.width*points), round(ref.height*points)
 	pg.toPage = dml.Matrix{A: points, D: -points, F: ref.height * points}
@@ -112,13 +114,8 @@ func (pg *page) read(ctx context.Context, index int, ref *pageRef) *unit.Result 
 	case ctx.Err() != nil:
 		// Cancelled: the caller gets the context's error, not this part.
 	default:
-		rels := pg.content(ref)
-		res.Rels = rels
-		for _, rel := range rels {
-			if rel.External && !ns.IsRel(rel.Type, ns.RelHyperlink) {
-				res.External++
-			}
-		}
+		res.Rels = pg.content(ref)
+		res.External = pg.external
 		blocks := pg.arrange()
 		if ref.master {
 			blocks = pg.prompt(blocks, ref)
@@ -219,11 +216,36 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 		}
 	}
 	c.Close()
+	pg.external = places(top, pg.rels)
 	for _, sh := range top {
 		pg.unit++
 		pg.walk(sh, pg.toPage, nil, 0)
 	}
 	return rels
+}
+
+// places counts the places of a page or master that refer outside the
+// file, for input.external_reference: each shape whose foreign data (a
+// picture, an object) names a relationship that counts, and each such
+// relationship that no shape names, once (outside.Places). A shape of
+// an instance that takes its foreign data from the master is the
+// master's place, counted with the master.
+func places(top []*shape, rels map[string]opc.Rel) int {
+	var p outside.Places
+	var walk func([]*shape)
+	walk = func(list []*shape) {
+		for _, sh := range list {
+			if sh.del {
+				continue
+			}
+			if sh.foreign != "" {
+				p.Use(rels, []byte(sh.foreign))
+			}
+			walk(sh.children)
+		}
+	}
+	walk(top)
+	return p.Total(rels)
 }
 
 // prompt puts first what a stencil says of a master: its prompt, the

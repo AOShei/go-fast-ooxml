@@ -64,9 +64,6 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 		for _, rel := range rels {
 			switch {
 			case rel.External:
-				if !ns.IsRel(rel.Type, ns.RelHyperlink) {
-					res.External++
-				}
 			case ns.IsRel(rel.Type, ns.RelSlideLayout) && pg.parent == nil:
 				pg.parent = p.sheet(rel.Target, false)
 			case ns.IsRel(rel.Type, ns.RelNotesSlide) && notes == "":
@@ -103,6 +100,9 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 			colors = *pg.found
 			pg.read(colors)
 		}
+		// The places of the slide that refer outside the file, before
+		// the notes are read in their stead.
+		res.External = pg.places.Total(pg.rels)
 		blocks := pg.arrange()
 		pg.anchors = false
 		own := len(blocks) // the slide's own blocks, after which come the layout's, the notes and the comments

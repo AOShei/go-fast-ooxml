@@ -7,6 +7,27 @@ minor version may change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- **`input.external_reference` counts places, not relationships**, by
+  the rule every go-fast library now follows: the number is how many
+  places in the file refer outside it, each picture, object, field or
+  action that does, and each reference of the file itself (an attached
+  template, a mail merge's data source, a link to another workbook)
+  once. The same address used in two places counts twice, as
+  go-fast-msbin counts a `.doc` whose linked picture is shown twice.
+  - **How:** each element of a part that names a relationship outside
+    the package, hyperlinks apart, is one place: a picture (`a:blip`,
+    `v:imagedata`), an OLE object, a sound or video clip on a slide
+    (its two references, `a:videoFile` and `p14:media`, one), a Visio
+    shape's foreign data. The two forms of alternate content are one
+    place. A relationship that nothing read names counts once. A Word
+    field whose result is a linked picture or object stays one place
+    with it.
+  - **In the corpus:** 1 of 6,742 files changes, from 1 to 2: a slide
+    that shows one linked picture twice. Nothing else in the output
+    changes.
+
 ### Added
 
 - **Word: fields that refer outside the document or run something are

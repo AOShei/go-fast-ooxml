@@ -21,6 +21,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/unit"
@@ -207,7 +208,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 		byID[rel.ID] = rel
 		switch {
 		case rel.External:
-			if !ns.IsRel(rel.Type, ns.RelHyperlink) {
+			if outside.Counts(rel) {
 				d.external++
 			}
 		case ns.IsRel(rel.Type, ns.RelCommentAuthors, ns.RelAuthors):

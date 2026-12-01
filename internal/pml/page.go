@@ -11,6 +11,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/outside"
 	"github.com/AOShei/go-fast-ooxml/internal/theme"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 )
@@ -249,6 +250,7 @@ type props struct {
 	nameOver int64
 	hide     bool
 	media    bool // it plays sound or video
+	clipOut  bool // its clip is outside the file, and counted
 	xfrm     dml.Xfrm
 	font     dml.Color
 	blip     string // a picture: the relationship of its image
@@ -320,6 +322,7 @@ type page struct {
 	charts   []opc.Rel // what the charts read embed: their workbooks
 	damaged  []string
 	external int
+	places   outside.Places // places of the part's content that refer outside the document
 	programs int
 	exceeded bool      // the decompression budget ran out
 	cut      string    // why the part was cut short, if it was
@@ -344,6 +347,7 @@ func (pg *page) reset() {
 	pg.hf, pg.hfBlock, pg.ownHF = [2]bool{true, true}, [2][]int{}, [2]bool{}
 	pg.title, pg.sawImage, pg.unread, pg.charts = "", false, nil, pg.charts[:0]
 	pg.external, pg.programs, pg.cut, pg.failure = 0, 0, "", nil
+	pg.places.Reset()
 	pg.text.Removed, pg.text.Unmapped, pg.text.Programs = 0, 0, 0
 	if pg.cells > 0 {
 		pg.p.cells.Add(pg.cells) // given back: the part is read again
@@ -529,6 +533,9 @@ func (pg *page) alternate(g *group) {
 	s := &pg.s
 	depth := s.Depth()
 	done := false
+	// A form read after another holds the same pictures and objects:
+	// they are counted once (outside.Places.Again).
+	mark, first := pg.places.Mark(), true
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
 			continue
@@ -539,7 +546,14 @@ func (pg *page) alternate(g *group) {
 		}
 		before := pg.yield()
 		inner := group{m: g.m, hide: g.hide, ids: g.ids}
-		pg.items(&inner)
+		if first {
+			pg.items(&inner)
+		} else {
+			held := pg.places.Again(mark)
+			pg.items(&inner)
+			pg.places.Restore(held)
+		}
+		first = false
 		done = pg.yield() != before
 	}
 }
@@ -591,10 +605,31 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 			switch string(s.Local()) {
 			case "videoFile", "audioFile", "wavAudioFile", "quickTimeFile", "audioCd":
 				sh.media = true
+				pg.clip(sh)
 			}
+			s.Skip()
+		case s.Is(ns.Pres2010, "media"):
+			// PowerPoint 2010's own reference to the clip, beside the
+			// older one: the same clip.
+			pg.clip(sh)
 			s.Skip()
 		}
 	}
+}
+
+// clip counts the sound or video clip of a shape (the current element,
+// a:videoFile and its like or p14:media) as one place that refers
+// outside the document if it names a relationship that counts, once for
+// the shape however many of its elements name one.
+func (pg *page) clip(sh *props) {
+	s := &pg.s
+	embed, _ := s.Attr(ns.Rel, "embed")
+	link, _ := s.Attr(ns.Rel, "link")
+	if sh.clipOut {
+		pg.places.Named(pg.rels, embed, link)
+		return
+	}
+	sh.clipOut = pg.places.Use(pg.rels, embed, link)
 }
 
 // shapeProps reads p:spPr: where the shape is.

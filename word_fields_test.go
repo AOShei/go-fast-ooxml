@@ -103,10 +103,10 @@ func TestWordFieldsThatReferOutside(t *testing.T) {
 	}
 }
 
-// A file a field brings in that is also the target of a relationship
-// counted as an external reference, a picture linked to a file that an
+// A file a field brings in that is also a picture or object counted as
+// an external reference, a picture linked to a file that an
 // INCLUDEPICTURE field shows or an object linked to one that a LINK
-// field shows, is counted once, as go-fast-msbin counts it.
+// field shows, is one place, counted once, as go-fast-msbin counts it.
 func TestWordFieldsCountedOnce(t *testing.T) {
 	drawing := func(attrs string) string {
 		return run(`<w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><wp:docPr id="1" name="Picture 1"/>` +
@@ -135,9 +135,10 @@ func TestWordFieldsCountedOnce(t *testing.T) {
 		return msgs[0]
 	}
 	// The package's two relationships to files outside, a picture and an
-	// object, are counted whatever uses them. A field that brings in one
-	// of them, from its result, adds nothing (same); any other adds one
-	// (apart).
+	// object, are one place each where they are used, and one each if
+	// nothing uses them. A field that brings in one of them, from its
+	// result, is one place with it (same); any other is a place of its
+	// own (apart).
 	same := "2, not counting hyperlinks; nothing was fetched"
 	apart := "3, not counting hyperlinks; nothing was fetched"
 	cases := []struct {

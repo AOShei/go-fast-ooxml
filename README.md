@@ -190,6 +190,20 @@ with warnings that say what could not.
   `input.stream_damaged`, `table.formula_no_value`, `table.region_split`,
   `input.decrypted` (go-fast-core v0.1.2). Only `ooxml.table_flattened`
   and `ooxml.integrity_mismatch` are this library's own.
+- **`input.external_reference` counts the places in a file that refer
+  outside it**, as every go-fast library counts them: each picture,
+  object, field or action that does, and each reference of the file
+  itself (an attached template, a mail merge's data source, a link to
+  another workbook) once. The same address used in two places counts
+  twice. Nothing is fetched. A part of an Office file names what is
+  outside by relationships (hyperlinks are not counted): each element of
+  its content that names one is a place (a picture's `a:blip` or
+  `v:imagedata`, an OLE object, a sound or video clip, a Visio shape's
+  foreign data), the two forms of alternate content (`mc:AlternateContent`)
+  are one, and a relationship that nothing read names is one place. A
+  Word field that brings in a file is a place, one
+  with the picture or object of its result (see What a file stores and
+  shows nowhere).
 - **A warning that could repeat is said once.** Parts that could not be
   read to their end, and drawings that name a chart or diagram the file
   does not have, are one `input.stream_damaged` warning each, with how many
@@ -969,7 +983,7 @@ program for data; none was run"). Fields are counted in the body,
 headers, footers, footnotes, endnotes and comments, a field in another's
 code too. A linked picture that is the result of an `INCLUDEPICTURE`
 field, and a `LINK` field whose object is itself a linked object, are
-counted once. Nothing is fetched or run.
+one place, counted once. Nothing is fetched or run.
 
 ## Equations
 
