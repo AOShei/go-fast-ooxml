@@ -1172,6 +1172,38 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 	}
 }
 
+// A link to another presentation (ppaction://hlinkpres) opens a file, at
+// one of its slides: it is active content, as an action that opens a
+// file is, with the same message; on text its address is still given as
+// a link's, and a picture that carries it is not a link. A jump to a
+// slide of the same presentation is neither.
+func TestPowerPointLinkToAnotherPresentation(t *testing.T) {
+	pres := `<a:hlinkClick r:id="rId2" action="ppaction://hlinkpres?slideindex=3&amp;slidetitle=Results"/>`
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 100, "",
+		dpara("", plain("See "), drun("", pres, "the results"), plain(", or "),
+			drun("", `<a:hlinkClick r:id="" action="ppaction://hlinksldjump"/>`, "the next slide"), plain("."))) +
+		strings.Replace(picture(3, "rId3", "", 10, 300, 50, 50, ""), `"/><p:cNvPicPr/>`, `">`+pres+`</p:cNvPr><p:cNvPicPr/>`, 1)})
+	for pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "Results.pptx") != "rId2" {
+	}
+	pkg.Rel("ppt/slides/slide1.xml", ooxmltest.RelImage, "../media/image1.png") // rId3
+	pkg.AddBytes("ppt/media/image1.png", "image/png", pngBytes(t, 4, 3))
+	doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true})
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  paragraph "See the results, or the next slide." ["the results" ->Results.pptx]`,
+		`  image image(ppt/media/image1.png image/png 4x3 0 bytes)`,
+	)
+	expectHrefs(t, "a picture linked to another presentation", doc, "")
+	var codes []string
+	for _, w := range doc.Warnings {
+		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
+	}
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none was run (info)"
+	if strings.Join(codes, "\n") != want {
+		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
+	}
+}
+
 // An action that opens a file (ppaction://hlinkfile) is active content,
 // counted with the actions that start a program or run a macro; on text
 // its address is still given as a link's, and it is not a reference

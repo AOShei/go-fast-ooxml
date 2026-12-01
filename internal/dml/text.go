@@ -256,9 +256,10 @@ func readRunProps(s *xmlscan.Scanner, rp *RunProps, to *link) {
 // StartsProgram reports whether the action of a link is one that starts a
 // program, opens a file or runs a macro, as opposed to going somewhere:
 // what core counts as active content. A file is opened by the program
-// that opens its kind (ppaction://hlinkfile), so it may run what it holds.
+// that opens its kind (ppaction://hlinkfile), so it may run what it holds;
+// so is another presentation, at one of its slides (ppaction://hlinkpres).
 func StartsProgram(action []byte) bool {
-	for _, prefix := range [...]string{"ppaction://program", "ppaction://macro", "ppaction://hlinkfile"} {
+	for _, prefix := range [...]string{"ppaction://program", "ppaction://macro", "ppaction://hlinkfile", "ppaction://hlinkpres"} {
 		if len(action) >= len(prefix) && string(action[:len(prefix)]) == prefix {
 			return true
 		}

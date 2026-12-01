@@ -13,6 +13,17 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **PowerPoint: a link to another presentation is an action that opens a
+  file.** A link or a shape whose action is `ppaction://hlinkpres` opens
+  another presentation at one of its slides, in the program that opens
+  it, which may run what it holds: it is counted in
+  `input.active_content` with the actions that open a file, in the same
+  message, as go-fast-msbin counts it in a `.ppt` file. On text its
+  address is still given as a link's; a picture that carries it is not
+  a link (no `Image.Href`). Before, it was a plain link.
+  - **In the corpus:** 1 of 6,702 files changes, only in this count:
+    python-pptx's `act-props.pptm` from 3 actions to 4.
+
 - **PowerPoint: an action that starts a program, opens a file or runs a
   macro counts once for each link**, not for each run of text that
   carries it, as go-fast-msbin counts the links of a `.ppt` file and as

@@ -243,7 +243,8 @@ with warnings that say what could not.
   counted: Excel's legacy VML drawings, the building blocks of Word's
   glossary (which are counted, not read), the frames of a Word document
   saved as a web page (`webSettings`), the charts of PowerPoint layouts
-  and masters. An action that opens a file (`ppaction://hlinkfile`) is
+  and masters. An action that opens a file (`ppaction://hlinkfile`, or
+  `ppaction://hlinkpres`, another presentation at one of its slides) is
   not counted here: it is counted in `input.active_content`, as an
   action that starts a program is, and on text its address is given as
   a link's.
@@ -842,7 +843,8 @@ the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever
 slides are read ("2 programmable tag list"); animations. An action that
-starts a program, opens a file (`ppaction://hlinkfile`) or runs a macro
+starts a program, opens a file (`ppaction://hlinkfile`; a link to another
+presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
 start a program, open a file or run a macro; none was run") and never
 run; on text, the address of a file it opens is given as a link's. Each
