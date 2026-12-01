@@ -73,6 +73,25 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word: the building blocks of the glossary document are read** into
+  the stored part (Andrew, 2026-12-01: they are content), as
+  go-fast-core v0.2.0's stored kind `building_block`, each block with
+  its building block's name (`name`) and gallery (`gallery`:
+  `placeholder`, `coverPg`, `autoTxt`, `hdrs`, `ftrs` …), read as the
+  body is, with the glossary's own styles and numbering. Before, those
+  with text were counted in `input.unread_content` ("3 building blocks
+  of the glossary document, 2 placeholders of content controls"); both
+  kinds are gone. A document whose glossary has text has a stored part
+  for them.
+  - **In the corpus:** 209 of 8,682 files change (132 .docx, 76 .dotx,
+    1 .dotm): 9,417 blocks, 9,048 of them the placeholders of content
+    controls, 197 cover pages, 104 `docParts`, 53 headers and footers,
+    11 AutoText.
+  - **Cost:** the 92 Word templates of the corpus take 43% more
+    instructions (870 to 1,246 million), the glossaries being read into
+    blocks rather than passed over; the Word batch (1,411 files)
+    +0.2%.
+
 - **Word paragraph styles are read by go-fast-core's table**
   (`KindOfStyle`), which go-fast-msbin, go-fast-odf and go-fast-rtf read
   too, in place of this library's own, which it came from. The output is

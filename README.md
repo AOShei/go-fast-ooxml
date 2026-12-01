@@ -280,8 +280,7 @@ with warnings that say what could not.
   four, the charts and SmartArt diagrams read. A Word field that brings
   in a file is a place, one with the picture or object of its result
   (see What a file stores and shows nowhere). What is not read is not
-  counted: Excel's legacy VML drawings, the building blocks of Word's
-  glossary (which are counted, not read), the frames of a Word document
+  counted: Excel's legacy VML drawings, the frames of a Word document
   saved as a web page (`webSettings`), the charts of PowerPoint layouts
   and masters. An action that opens a file (`ppaction://hlinkfile`, or
   `ppaction://hlinkpres`, another presentation at one of its slides) is
@@ -1073,6 +1072,7 @@ is not judged.
 | `macro` | The code of a VBA project, in all four formats: a `code` block for each module, `language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
 | `custom_xml` | Custom XML data with text, in all four formats: a block for each part, a line for each element with text of its own (`Abstract: …`). Attribute values are not read. Data a content control is bound to is also in the body, where the control shows it |
 | `document_variable` | Word's document variables, `name: value` |
+| `building_block` | The building blocks of a Word document's glossary (`w:glossaryDocument`), which a document or template keeps for its author to insert and does not show in its body: AutoText, cover pages, headers and footers, text boxes, the text a content control shows while it is empty. Each is read as the body is, with the glossary's own styles and numbering, into blocks (paragraphs, lists, tables, pictures, notes) marked `building_block`, with the building block's name in `name` and its gallery in `gallery` (`placeholder`, `coverPg`, `autoTxt`, `hdrs`, `ftrs`, `txtBox`, `docParts` and the others, as Word names them); a block with stored data of its own (a field's code) keeps its kind. A building block with no text gives nothing. Andrew's decision: they are content. What they hold that is counted (pictures outside the file, DDE fields) is counted with the rest of the document |
 | `defined_name` | Excel's defined names |
 | `shape_data` | The data of a Visio shape, as a table after its text in its page (see Visio drawings) |
 | `linked_data` | A Visio data recordset: a copy the drawing keeps of the outside data it links to, as a table in the stored part |
@@ -1175,13 +1175,7 @@ codes, and what the file stores (see above). Formulas, with
 
 **Not extracted at all:** in Excel, the records of a pivot cache whose
 source is in the workbook (they repeat its cells), and the formulas of a
-pivot table's calculated items; in Word, the building blocks of its
-glossary document (AutoText, cover pages, the text a content control
-shows while it is empty), those with text counted in
-`input.unread_content`: the placeholders of content controls (whose
-gallery is `placeholder`; the body has their text while a control shows
-it) as "2 placeholders of content controls", the others as "3 building
-blocks of the glossary document"; in
+pivot table's calculated items; in
 PowerPoint, the tags that add-ins store on slides and shapes, counted
 there too; attribute values of custom XML data.
 

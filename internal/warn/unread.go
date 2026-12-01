@@ -16,9 +16,6 @@ const (
 	UnreadNotesMedia   = "audio or video clip in speaker notes"
 	UnreadMedia        = "audio or video clip"
 	UnreadTags         = "programmable tag list"
-	// Word.
-	UnreadGlossary    = "building block of the glossary document"
-	UnreadPlaceholder = "placeholder of a content control"
 	// Excel.
 	UnreadFormula     = "binary formula not read back"
 	UnreadDialogSheet = "dialog sheet"
@@ -39,8 +36,6 @@ var unreadMany = map[string]string{
 	UnreadNotesMedia:   "audio or video clips in speaker notes",
 	UnreadMedia:        "audio or video clips",
 	UnreadTags:         "programmable tag lists",
-	UnreadGlossary:     "building blocks of the glossary document",
-	UnreadPlaceholder:  "placeholders of content controls",
 	UnreadFormula:      "binary formulas not read back",
 	UnreadDialogSheet:  "dialog sheets",
 	UnreadChartTextBox: "text boxes drawn on a chart",

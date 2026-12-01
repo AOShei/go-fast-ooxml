@@ -24,11 +24,13 @@ import (
 const maxVariables = warn.MaxVariables
 
 // findStored names what the stored part is read from: the settings part,
-// if it has document variables, and the package's VBA project, custom
-// XML data and data after the end of the archive.
-func findStored(pkg *opc.Package, main string) (settings string, extra stored.Source) {
+// if it has document variables, the glossary document, if a building
+// block has text, and the package's VBA project, custom XML data and
+// data after the end of the archive.
+func findStored(pkg *opc.Package, main string) (settings string, extra stored.Source, glossary string) {
 	rels, _ := pkg.Rels(main)
 	extra = stored.Find(pkg, rels)
+	glossary = findGlossary(pkg, rels)
 	for _, rel := range rels {
 		if rel.External || !ns.IsRel(rel.Type, ns.RelSettings) || !pkg.Has(rel.Target) {
 			continue
@@ -47,10 +49,10 @@ func findStored(pkg *opc.Package, main string) (settings string, extra stored.So
 		}
 		c.Close()
 		if found {
-			return rel.Target, extra
+			return rel.Target, extra, glossary
 		}
 	}
-	return "", extra
+	return "", extra, glossary
 }
 
 // readStored reads the stored part, which is numbered 2.
@@ -94,10 +96,13 @@ func (b *Body) readStored(ctx context.Context) *unit.Result {
 			}
 		}
 	}
+	res := &unit.Result{}
+	if b.glossary != "" && !p.Full() {
+		b.buildingBlocks(ctx, p, res)
+	}
 	b.extra.Macros(ctx, b.pkg, p)
 	b.extra.XML(ctx, b.pkg, p)
 	b.extra.AfterEnd(b.pkg, p)
-	res := &unit.Result{}
 	res.Limited = p.Finish()
 	res.Part, res.Damaged = p.Part, p.Damaged
 	return res
