@@ -86,9 +86,9 @@ func TestAllocationBudgets(t *testing.T) {
 		allocs     float64 // allocations for one more unit
 		bytes      float64 // bytes allocated for one more unit
 	}{
-		{"Word", "paragraph", word, 4000, 1.5, 1800},       // measured: 1.0 and 1,220 (a block and its text)
-		{"Excel", "cell", excel, 40000, 0.02, 320},         // measured: 0.004 and 208
-		{"PowerPoint", "slide", powerpoint, 200, 95, 7500}, // measured: 63 and 4,980 (a part of the archive, its relationships, its blocks)
+		{"Word", "paragraph", word, 4000, 1.5, 1800},       // measured: 1.0 and 1,290 (a block and its text)
+		{"Excel", "cell", excel, 40000, 0.02, 120},         // measured: 0.000 and 59 to 75, since the cells are foreseen (before, 208)
+		{"PowerPoint", "slide", powerpoint, 200, 95, 7500}, // measured: 77 and 6,666 (a part of the archive, its relationships, its blocks)
 	} {
 		opts := &gofastcore.Options{Workers: 1}
 		cost := func(n int) (float64, float64) {
@@ -131,10 +131,17 @@ func TestLargeFileBudgets(t *testing.T) {
 		megabytes   uint64
 		single, all time.Duration // the speed targets: one worker, all
 	}{
+		// Measured on 2026-12-01: 48,443 allocations and 35 MB.
 		{"large.docx", 65_000, 48, 110 * time.Millisecond, 110 * time.Millisecond},
-		{"large.xlsx", 12_000, 500, 800 * time.Millisecond, 300 * time.Millisecond},
+		// Measured: 1,006 allocations and 145 MB, since the cells of a
+		// sheet are foreseen (before, 1,150 and 411 MB).
+		{"large.xlsx", 2_000, 200, 800 * time.Millisecond, 300 * time.Millisecond},
 		// Each of its tables has a name (about 3,200 allocations).
-		{"large.pptx", 215_000, 24, 100 * time.Millisecond, 40 * time.Millisecond},
+		// Measured: 211,745 allocations and 19 MB when the test runs
+		// alone; up to 214,793 and 21 MB after the other budget tests,
+		// whose heap brings a collection that empties the pools of
+		// buffers in the middle of the reading.
+		{"large.pptx", 220_000, 24, 100 * time.Millisecond, 40 * time.Millisecond},
 	} {
 		data, err := os.ReadFile(filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "generated", c.name))
 		if err != nil {
