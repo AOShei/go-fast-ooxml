@@ -100,6 +100,7 @@ func (b *Body) readStored(ctx context.Context) *unit.Result {
 	if b.glossary != "" && !p.Full() {
 		b.buildingBlocks(ctx, p, res)
 	}
+	b.extra.Properties(p)
 	b.extra.Macros(ctx, b.pkg, p)
 	b.extra.XML(ctx, b.pkg, p)
 	b.extra.AfterEnd(b.pkg, p)

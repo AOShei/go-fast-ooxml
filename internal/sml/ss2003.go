@@ -16,6 +16,7 @@ import (
 	"github.com/AOShei/go-fast-ooxml/internal/formula"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/AOShei/go-fast-ooxml/internal/stored"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
 	"github.com/AOShei/go-fast-ooxml/internal/xmlindex"
 )
@@ -138,6 +139,8 @@ func OpenSS(pkg *opc.Package, layout *SSLayout, opts *gofastcore.Options, cfg Co
 	wb := &workbook{pkg: pkg, opts: opts, ss: true, images: map[string]*gofastcore.Image{}}
 	b := &Book{wb: wb, cfg: cfg}
 	b.docLost.Add(warn.CapSheets, layout.past)
+	b.extra = stored.Find(pkg, nil) // its custom properties
+
 	load := func(name string, read func(*xmlscan.Scanner)) {
 		if b.budget || !pkg.Has(name) {
 			return

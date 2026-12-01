@@ -155,7 +155,7 @@ func TestEncryptedFixtures(t *testing.T) {
 			}
 			// LibreOffice saves the file again, and does not write which
 			// row of a table is its header.
-			ooxmltest.CompareBlocks(t, doc, expected(t, f), ooxmltest.CompareOptions{Display: true, NoHeaderRows: strings.Contains(f.Producer, "LibreOffice")})
+			ooxmltest.CompareBlocks(t, doc, expected(t, f), ooxmltest.CompareOptions{Display: true, NoHeaderRows: strings.Contains(f.Producer, "LibreOffice"), NoCustomProperties: strings.Contains(f.Producer, "LibreOffice")})
 			_, said := withoutDecrypted(t, doc)
 			if len(said) != 1 || said[0].Code != gofastcore.WarnInputDecrypted {
 				t.Errorf("warnings: %v", said)

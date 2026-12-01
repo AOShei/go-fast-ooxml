@@ -348,6 +348,7 @@ func (d *Deck) Limited() bool { return d.p.exceeded.Load() }
 func (d *Deck) Read(ctx context.Context, index int) *unit.Result {
 	if index == d.Stored() {
 		p := stored.NewPart(ctx, index+1)
+		d.extra.Properties(p)
 		d.extra.Macros(ctx, d.p.pkg, p)
 		d.extra.XML(ctx, d.p.pkg, p)
 		d.extra.AfterEnd(d.p.pkg, p)

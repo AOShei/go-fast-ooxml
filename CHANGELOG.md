@@ -73,6 +73,18 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Custom properties are stored data** (`custom_property`, go-fast-core
+  v0.2.0), as every go-fast library gives them: a block for each in the
+  stored part, `name: value`, the name as written in `name`, in the
+  order of the file, in all four formats and in 2003's XML formats.
+  Before, they were in `Metadata.Extra` as `custom.<name in lower
+  case>`, which no longer holds them. The bounds on them (256
+  properties, names of 4 KiB, values of 64 KiB) are said on the stored
+  part. A property with an empty value is now given (its name alone).
+  - **In the corpus:** 1,055 of 8,682 files change: 4,935 properties in
+    1,045 files (10 held out); in 3 the stored part, empty before, now
+    holds them (no `part.no_text` there any more).
+
 - **Word: the building blocks of the glossary document are read** into
   the stored part (Andrew, 2026-12-01: they are content), as
   go-fast-core v0.2.0's stored kind `building_block`, each block with

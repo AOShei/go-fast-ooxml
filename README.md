@@ -473,8 +473,9 @@ The file is indexed once, as Flat OPC is (`internal/xmlindex`): its
 worksheets, styles, names and properties are elements, each read as a
 part, so a worksheet whose XML is malformed fails alone, and a file cut
 short gives the sheets complete before the cut, with an `input.repaired`
-warning. Document properties come from `o:DocumentProperties` and
-`o:CustomDocumentProperties`, under the keys the `.xlsx` properties use.
+warning. Document properties come from `o:DocumentProperties`, under the
+keys the `.xlsx` properties use, and its custom properties from
+`o:CustomDocumentProperties`, into the stored part as `.xlsx`'s are.
 
 Files of this format written by programs other than Office declare many
 encodings. The scanner, go-fast-core's `xmlscan`, reads every encoding of
@@ -1071,6 +1072,7 @@ is not judged.
 |---|---|
 | `macro` | The code of a VBA project, in all four formats: a `code` block for each module, `language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
 | `custom_xml` | Custom XML data with text, in all four formats: a block for each part, a line for each element with text of its own (`Abstract: …`). Attribute values are not read. Data a content control is bound to is also in the body, where the control shows it |
+| `custom_property` | The custom properties of the document (`docProps/custom.xml`, `o:CustomDocumentProperties` in 2003's XML formats), in all four formats: a block for each, `name: value`, with the name as written in `name`, in the order of the file; at most 256, names to 4 KiB and values to 64 KiB, with `limit.exceeded` on the stored part past that. As go-fast-core asks of every library; before v0.8.0 they were in `Metadata.Extra` (`custom.<name>`) |
 | `document_variable` | Word's document variables, `name: value` |
 | `building_block` | The building blocks of a Word document's glossary (`w:glossaryDocument`), which a document or template keeps for its author to insert and does not show in its body: AutoText, cover pages, headers and footers, text boxes, the text a content control shows while it is empty. Each is read as the body is, with the glossary's own styles and numbering, into blocks (paragraphs, lists, tables, pictures, notes) marked `building_block`, with the building block's name in `name` and its gallery in `gallery` (`placeholder`, `coverPg`, `autoTxt`, `hdrs`, `ftrs`, `txtBox`, `docParts` and the others, as Word names them); a block with stored data of its own (a field's code) keeps its kind. A building block with no text gives nothing. Andrew's decision: they are content. What they hold that is counted (pictures outside the file, DDE fields) is counted with the rest of the document |
 | `defined_name` | Excel's defined names |

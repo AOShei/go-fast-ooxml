@@ -551,6 +551,7 @@ func (dr *Drawing) Read(ctx context.Context, index int) *unit.Result {
 	if index == dr.Stored() {
 		p := stored.NewPart(ctx, index+1)
 		d.recordsets(ctx, p)
+		dr.extra.Properties(p)
 		dr.extra.Macros(ctx, d.pkg, p)
 		dr.extra.XML(ctx, d.pkg, p)
 		dr.extra.AfterEnd(d.pkg, p)

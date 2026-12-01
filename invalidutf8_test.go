@@ -134,8 +134,8 @@ func TestInvalidUTF8InNames(t *testing.T) {
 	if got := invalidUTF8(doc.Warnings); len(got) != 1 || got[0] != oneBad {
 		t.Errorf("element name: warnings %q, want %q", got, oneBad)
 	}
-	if got := doc.Metadata.Extra["custom.ab\uFFFDc"]; got != "v" {
-		t.Errorf("element name: property %q, extra %q", got, doc.Metadata.Extra)
+	if got := customProps(doc)["Ab\uFFFDc"]; got != "v" {
+		t.Errorf("element name: property %q, all %q", got, customProps(doc))
 	}
 	for _, c := range []struct {
 		name, body, want string

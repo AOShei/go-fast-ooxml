@@ -290,7 +290,8 @@ func TestSpreadsheetMLValues(t *testing.T) {
 		`["text","1.50","25.00%","2026-01-31","13:30:00","2276-11-19T17:46:40",""]`,
 		`["TRUE","#DIV/0!","2.00","3.000","No","bold and red","αβγ"]`,
 		`"title":"Prices"`, `"authors":["A. Writer"]`, `"created":"2024-01-02T03:04:05Z"`,
-		`"last_modified_by":"B. Editor"`, `"company":"Firm"`, `"app_version":"11.9999"`, `"custom.project code":"X-1"`,
+		`"last_modified_by":"B. Editor"`, `"company":"Firm"`, `"app_version":"11.9999"`,
+		`{"kind":"paragraph","text":"Project Code: X-1","attrs":{"name":"Project Code","stored":"custom_property"}}`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in\n%s", want, out)

@@ -104,6 +104,7 @@ func (b *Book) readStored(ctx context.Context) *unit.Result {
 		p.Add(gofastcore.Block{Kind: gofastcore.KindCode, Text: code,
 			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: ref.name, gofastcore.AttrLanguage: "excel4"}})
 	}
+	b.extra.Properties(p)
 	b.extra.Macros(ctx, b.wb.pkg, p)
 	// The records of pivot caches whose source is gone.
 	for _, c := range b.caches {

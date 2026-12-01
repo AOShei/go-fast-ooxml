@@ -283,7 +283,8 @@ func TestNamesCutAreSaid(t *testing.T) {
 }
 
 // Document properties cut by a bound are limit.exceeded on the document,
-// not a code of this library's own.
+// not a code of this library's own; custom properties, which are stored
+// data, on the stored part.
 func TestPropertyCutsAreLimits(t *testing.T) {
 	var many strings.Builder
 	for i := range 258 {
@@ -293,8 +294,8 @@ func TestPropertyCutsAreLimits(t *testing.T) {
 	pkg := ooxmltest.Docx("").WithCore(`<dc:title>` + strings.Repeat("t", 70<<10) + `</dc:title>`).WithCustom(many.String())
 	doc := capsExtract(t, pkg.Bytes())
 	saysOnce(t, doc, -1, "document property values longer than 65536 bytes were cut there", "(1 value, 6144 bytes left out)")
-	saysOnce(t, doc, -1, "custom document properties past 256 were not read", "(3 properties)")
-	saysOnce(t, doc, -1, "custom property names longer than 4096 bytes were cut there", "(1 name, 8 bytes left out)")
+	saysOnce(t, doc, len(doc.Parts)-1, "custom document properties past 256 were not read", "(3 properties)")
+	saysOnce(t, doc, len(doc.Parts)-1, "custom property names longer than 4096 bytes were cut there", "(1 name, 8 bytes left out)")
 	if warned(doc, "ooxml.property_truncated") {
 		t.Error("the code the cuts were once reported with is raised")
 	}
@@ -328,12 +329,12 @@ func TestCutsKeepCharacters(t *testing.T) {
 		WithCustom(`<property fmtid="x" pid="2" name="` + strings.Repeat("n", 4095) + e + `"><vt:lpwstr>v</vt:lpwstr></property>`)
 	doc := capsExtract(t, pkg.Bytes())
 	saysOnce(t, doc, -1, "document property values longer than 65536 bytes were cut there", "(1 value, 2 bytes left out)")
-	saysOnce(t, doc, -1, "custom property names longer than 4096 bytes were cut there", "(1 name, 2 bytes left out)")
+	saysOnce(t, doc, len(doc.Parts)-1, "custom property names longer than 4096 bytes were cut there", "(1 name, 2 bytes left out)")
 	saysOnce(t, doc, 0, "field codes longer than 65536 bytes were cut there", "(1 field)")
 	if want := strings.Repeat("t", 64<<10-1); doc.Metadata.Title != want {
 		t.Errorf("title of %d bytes, ends %q", len(doc.Metadata.Title), doc.Metadata.Title[max(0, len(doc.Metadata.Title)-4):])
 	}
-	if got := doc.Metadata.Extra["custom."+strings.Repeat("n", 4095)]; got != "v" {
+	if got := customProps(doc)[strings.Repeat("n", 4095)]; got != "v" {
 		t.Errorf("custom property %q", got)
 	}
 	if contains(doc, "\uFFFD") {
@@ -351,11 +352,11 @@ func TestOffice2003CustomNamesKeptTo4KiB(t *testing.T) {
 		`<` + long + `>a</` + long + `><` + longer + `>b</` + longer + `></CustomDocumentProperties>` +
 		`<Worksheet ss:Name="S"><Table><Row><Cell><Data ss:Type="String">cell</Data></Cell></Row></Table></Worksheet>`)
 	doc := capsExtract(t, ss)
-	saysOnce(t, doc, -1, "custom property names longer than 4096 bytes were cut there", "(1 name, 904 bytes left out)")
-	if got := doc.Metadata.Extra["custom."+long]; got != "a" {
+	saysOnce(t, doc, len(doc.Parts)-1, "custom property names longer than 4096 bytes were cut there", "(1 name, 904 bytes left out)")
+	if got := customProps(doc)[long]; got != "a" {
 		t.Errorf("a name of 2,000 bytes: property %q", got)
 	}
-	if got := doc.Metadata.Extra["custom."+longer[:4096]]; got != "b" {
+	if got := customProps(doc)[longer[:4096]]; got != "b" {
 		t.Errorf("a name of 5,000 bytes: property %q", got)
 	}
 }
