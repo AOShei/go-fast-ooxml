@@ -982,3 +982,36 @@ func TestWordPictureBeforeText(t *testing.T) {
 		`image href=https://example.org/p.png image(  0x0 0 bytes)`,
 	)
 }
+
+// A signature line (o:signatureline in the VML shape whose picture Word
+// draws as the line) gives the suggested signer's name, title and e-mail
+// and the instructions to the signer as notes of type attribute after
+// the picture, as go-fast-odf gives LibreOffice's: with no display
+// reason, also in a hidden drawing, and also with no pictures asked for.
+func TestWordSignatureLine(t *testing.T) {
+	line := func(style string) string {
+		return run(`<w:pict><v:shape id="Signature" type="#_x0000_t75" alt="Signature line" style="width:192pt;height:96pt` + style + `">` +
+			`<v:imagedata r:id="rId9" o:title=""/><o:lock v:ext="edit" ungrouping="t" rotation="t" cropping="t" verticies="t" text="t" grouping="t"/>` +
+			`<o:signatureline v:ext="edit" id="{0EBE47D5-A1BD-4C9E-A52E-6256E5C345E9}" provid="{00000000-0000-0000-0000-000000000000}" ` +
+			`o:suggestedsigner="John Doe" o:suggestedsigner2="Farmer" o:suggestedsigneremail="john@thefarmers.com" o:signinginstructions="Check the machines!" ` +
+			`allowcomments="t" signinginstructionsset="t" issignatureline="t"/></v:shape></w:pict>`)
+	}
+	pkg := ooxmltest.Docx(para(run(text("Sign here:"))+line("")) + para(run(text("Hidden:"))+line(";visibility:hidden")))
+	for pkg.ExternalRel("word/document.xml", ooxmltest.RelImage, "https://example.org/p.png") != "rId9" {
+	}
+	notes := []string{
+		`note "John Doe" attribute=o:suggestedsigner type=attribute`,
+		`note "Farmer" attribute=o:suggestedsigner2 type=attribute`,
+		`note "john@thefarmers.com" attribute=o:suggestedsigneremail type=attribute`,
+		`note "Check the machines!" attribute=o:signinginstructions type=attribute`,
+	}
+	want := append([]string{`paragraph "Sign here:"`, `image "Signature line" href=https://example.org/p.png image(  0x0 0 bytes)`}, notes...)
+	want = append(want, `paragraph "Hidden:"`, `image "Signature line" display=hidden href=https://example.org/p.png image(  0x0 0 bytes)`)
+	want = append(want, notes...)
+	expectBlocks(t, word(t, pkg, nil), want...)
+
+	none := append([]string{`paragraph "Sign here:"`}, notes...)
+	none = append(none, `paragraph "Hidden:"`)
+	none = append(none, notes...)
+	expectBlocks(t, word(t, pkg, &gofastcore.Options{Images: gofastcore.ImagesNone}), none...)
+}

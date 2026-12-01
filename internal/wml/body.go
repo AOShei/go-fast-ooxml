@@ -1628,6 +1628,8 @@ func (p *parser) drawing(deleted bool) {
 		case s.Is(ns.VML, "fill"):
 			// A VML shape's fill: a picture that fills it is a place.
 			p.places.Picture(s, p.rels)
+		case s.Is(ns.Office, "signatureline"):
+			p.signatureLine()
 		case s.Is(ns.VML, "group"):
 			if v, ok := s.Attr(xmlscan.NoSpace, "style"); ok && vmlHidden(v) {
 				hide(s.Depth())
@@ -1664,7 +1666,9 @@ func (p *parser) drawing(deleted bool) {
 	}
 	if unseen {
 		for i := boxes; i < len(p.after); i++ {
-			p.after[i].SetDisplayWhole(gofastcore.DisplayHidden)
+			if !isAttrNote(&p.after[i]) {
+				p.after[i].SetDisplayWhole(gofastcore.DisplayHidden)
+			}
 		}
 		picUnseen, lineUnseen = true, true
 	}
@@ -1719,6 +1723,56 @@ func (p *parser) picture(at int, b gofastcore.Block) {
 	p.after = append(p.after, gofastcore.Block{})
 	copy(p.after[at+1:], p.after[at:])
 	p.after[at] = b
+}
+
+// signatureAttrs are the attributes of o:signatureline (ECMA-376 Part 4,
+// Office's extensions of VML) that hold text: the suggested signer's
+// name, title and e-mail address, and the instructions to the signer.
+// The others are flags (issignatureline, allowcomments, showsigndate,
+// signinginstructionsset), identifiers (id, provid), the address of the
+// signature provider (sigprovurl) and its additional XML (addlxml).
+var signatureAttrs = [...]string{"suggestedsigner", "suggestedsigner2", "suggestedsigneremail", "signinginstructions"}
+
+// signatureLine reads o:signatureline, whose Start is current: the
+// signature line Word draws as a picture of the shape that holds it.
+// Each of its values that holds text is a note of type attribute,
+// Attrs["attribute"] naming the attribute, after the picture, as
+// go-fast-odf gives LibreOffice's loext:signatureline. As every
+// attribute note, it has no display reason, and it is given whatever
+// Options.Images says.
+func (p *parser) signatureLine() {
+	s := &p.s
+	for _, name := range signatureAttrs {
+		v, ok := s.Attr(ns.Office, name)
+		if !ok {
+			v, ok = s.Attr(xmlscan.NoSpace, name)
+		}
+		if !ok {
+			continue
+		}
+		text := p.clean(v, clean.Prose)
+		if text == "" {
+			continue
+		}
+		if !p.r.text.Take(gofastcore.BlockCost + len(text)) {
+			s.Abort(warn.ErrText)
+			return
+		}
+		p.produced++
+		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteAttribute, attrAttribute: "o:" + name}})
+	}
+	s.Skip()
+}
+
+// attrAttribute is the key of Attrs naming the attribute of an attribute
+// note, as go-fast-html, go-fast-xml and go-fast-odf name it.
+const attrAttribute = "attribute"
+
+// isAttrNote reports whether b is a note of type attribute, which has no
+// display reason.
+func isAttrNote(b *gofastcore.Block) bool {
+	return b.Kind == gofastcore.KindNote && b.Attrs[gofastcore.AttrNoteType] == gofastcore.NoteAttribute
 }
 
 // isShape reports whether the current element is a shape of a drawing,

@@ -28,37 +28,6 @@ minor version may change the API.
     that shows one linked picture twice. Nothing else in the output
     changes.
 
-- **Word: the picture of a shape comes before its text.** A shape that
-  shows a picture and holds text (a VML shape with `v:imagedata` and a
-  `v:textbox`, a DrawingML shape filled with a picture with a text box)
-  gives the picture first, then the text, as go-fast-odf gives a
-  frame's; before, the text came first. The picture stands where its
-  shape begins, so in a group of shapes it keeps its place among them,
-  where before it came after the text of the whole group. Excel's
-  shapes and Visio's already gave the picture first; PowerPoint gives
-  no picture for a shape's fill.
-  - **In the corpus:** 4 of 6,744 files change order, all Word: 2
-    text boxes filled with a picture, 2 drawings whose picture is
-    beside text boxes in a group or canvas. Nothing else changes.
-
-- **`input.external_reference` counts each element that names a
-  reference outside the file**, where it is read, in the places that
-  were still counted once per relationship: an object on a sheet
-  (`oleObject`, its two forms of alternate content one place), the
-  sheet's background picture, a picture that fills a PowerPoint shape,
-  group, table cell or background, a Word subdocument (`w:subDoc`), a
-  VML fill (`v:fill`, in a shape or the page's background), the
-  workbook of a chart (`c:externalData`) and a picture that fills a
-  part of a chart or a node of a SmartArt diagram. The same address
-  used twice counts twice. A relationship nothing read names still
-  counts once. An action that opens a file (`ppaction://hlinkfile`)
-  stays a hyperlink, as go-fast-msbin reads it in a `.ppt` file. What
-  is not read is not counted, and the README says so: Excel's legacy
-  VML drawings, Word's glossary, the frames of `webSettings`, the
-  charts of PowerPoint layouts.
-  - **In the corpus:** no file changes; none uses one such address in
-    two places.
-
 - **`input.external_reference` counts in every part that is read**, as
   go-fast-msbin counts a linked picture wherever it is. Before, Word
   counted only the body and the settings, PowerPoint the presentation
@@ -82,7 +51,52 @@ minor version may change the API.
     header whose linked picture was not counted, 2 Excel sheets with
     references of their own.
 
+- **`input.external_reference` counts each element that names a
+  reference outside the file**, where it is read, in the places that
+  were still counted once per relationship: an object on a sheet
+  (`oleObject`, its two forms of alternate content one place), the
+  sheet's background picture, a picture that fills a PowerPoint shape,
+  group, table cell or background, a Word subdocument (`w:subDoc`), a
+  VML fill (`v:fill`, in a shape or the page's background), the
+  workbook of a chart (`c:externalData`) and a picture that fills a
+  part of a chart or a node of a SmartArt diagram. The same address
+  used twice counts twice. A relationship nothing read names still
+  counts once. An action that opens a file (`ppaction://hlinkfile`)
+  stays a hyperlink, as go-fast-msbin reads it in a `.ppt` file. What
+  is not read is not counted, and the README says so: Excel's legacy
+  VML drawings, Word's glossary, the frames of `webSettings`, the
+  charts of PowerPoint layouts.
+  - **In the corpus:** no file changes; none uses one such address in
+    two places.
+
+- **Word: the picture of a shape comes before its text.** A shape that
+  shows a picture and holds text (a VML shape with `v:imagedata` and a
+  `v:textbox`, a DrawingML shape filled with a picture with a text box)
+  gives the picture first, then the text, as go-fast-odf gives a
+  frame's; before, the text came first. The picture stands where its
+  shape begins, so in a group of shapes it keeps its place among them,
+  where before it came after the text of the whole group. Excel's
+  shapes and Visio's already gave the picture first; PowerPoint gives
+  no picture for a shape's fill.
+  - **In the corpus:** 4 of 6,744 files change order, all Word: 2
+    text boxes filled with a picture, 2 drawings whose picture is
+    beside text boxes in a group or canvas. Nothing else changes.
+
 ### Added
+
+- **Word: signature lines.** The suggested signer's name, title and
+  e-mail and the instructions to the signer of a signature line
+  (`o:signatureline`) are `note` blocks of type `attribute`, one per
+  value, `Attrs["attribute"]` naming the attribute
+  (`o:suggestedsigner`, `o:suggestedsigner2`, `o:suggestedsigneremail`,
+  `o:signinginstructions`), after the line's picture, with no display
+  reason, also with `ImagesNone`: as go-fast-odf gives LibreOffice's
+  `loext:signatureline`. The other attributes are flags, identifiers,
+  the provider's address and its additional XML, and are not given.
+  Excel keeps its signature lines in legacy VML drawings, which are not
+  read; PowerPoint has none.
+  - **In the corpus:** 2 of 6,744 files gain notes (3 and 4), and
+    nothing else changes.
 
 - **PowerPoint: a table has the name of its frame** in
   `Attrs["name"]` (`p:nvGraphicFramePr/p:cNvPr/@name`, "Table 3"), as
