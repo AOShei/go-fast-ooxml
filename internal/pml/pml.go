@@ -205,7 +205,14 @@ type Deck struct {
 	pages    sync.Pool
 	extra    stored.Source // the VBA project and custom XML data
 	lost     warn.Lost     // what the fixed bounds left out of the list of slides
+	// outline holds the presentation's sections (p14:sectionLst), its
+	// own table of contents: each section's name and its first slide.
+	outline []gofastcore.OutlineItem
 }
+
+// Outline returns the presentation's sections, each with the number of
+// its first slide (0 for a section with none), in their order.
+func (d *Deck) Outline() []gofastcore.OutlineItem { return d.outline }
 
 // Open reads the presentation in main. It does not fail: what could not
 // be read is reported by Summary, and a presentation with no slides has
@@ -234,6 +241,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			p.masters[1] = rel.Target
 		}
 	}
+	slideOf := map[string]int{} // a slide's id (p:sldId id), its number
 	p.load(main, func(s *xmlscan.Scanner) {
 		for s.Next() != xmlscan.EOF {
 			if s.Kind() != xmlscan.Start {
@@ -255,7 +263,14 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 						ref.target = rel.Target
 					}
 				}
+				if id, ok := s.Attr(xmlscan.NoSpace, "id"); ok {
+					if _, dup := slideOf[string(id)]; !dup {
+						slideOf[string(id)] = len(d.refs) + 1
+					}
+				}
 				d.refs = append(d.refs, ref)
+			case s.Is(ns.Pres, "extLst"):
+				d.sections(s, slideOf)
 			case s.Is(ns.Pres, "sldSz"):
 				cx, ok1 := intAttr(s, "cx")
 				cy, ok2 := intAttr(s, "cy")
@@ -292,6 +307,42 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 	d.after = pkg.Budget()
 	return d
 }
+
+// sections reads the presentation's p:extLst, whose Start is current,
+// for its sections (p14:sectionLst/p14:section): each section's name,
+// and the number of the first of its slides (p14:sldId id) that the
+// list of slides has.
+func (d *Deck) sections(s *xmlscan.Scanner, slideOf map[string]int) {
+	depth := s.Depth()
+	var cur *gofastcore.OutlineItem
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start || s.Space() != ns.Pres2010 {
+			continue
+		}
+		switch string(s.Local()) {
+		case "section":
+			cur = nil
+			if len(d.outline) >= maxSections {
+				d.lost.Add(warn.CapSections, 1)
+				continue
+			}
+			v, _ := s.Attr(xmlscan.NoSpace, "name")
+			title, _ := clean.String(v, clean.Prose)
+			d.outline = append(d.outline, gofastcore.OutlineItem{Title: d.lost.Name(title), Level: 1})
+			cur = &d.outline[len(d.outline)-1]
+		case "sldId":
+			if cur == nil || cur.Part != 0 {
+				continue
+			}
+			if v, ok := s.Attr(xmlscan.NoSpace, "id"); ok {
+				cur.Part = slideOf[string(v)]
+			}
+		}
+	}
+}
+
+// maxSections bounds the sections of a presentation that are read.
+const maxSections = warn.MaxSections
 
 // tagsType is the content type of a part of programmable tags.
 const tagsType = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml"

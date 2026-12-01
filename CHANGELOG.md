@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **PowerPoint: sections are the document's outline** (O11): the
+  sections a presentation names (`p14:sectionLst`) are
+  `Document.Outline`, each section's name at level 1 with the number of
+  its first slide (0 for a section with none), as the presentation's own
+  table of contents. `File.Outline` gives it too, and the command writes
+  it in the JSON it streams. Sections past 4,096 are counted in
+  `limit.exceeded`. Before, they were not read.
+  - **In the corpus:** 25 of 8,682 files change: 67 sections.
+
 - **Word headers and footers with the same text are given once** (O9),
   as go-fast-msbin and go-fast-odf give them: a header or footer whose
   text is that of one already given and shown is left out (each section

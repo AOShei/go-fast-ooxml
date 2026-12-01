@@ -887,6 +887,10 @@ of text, or from the presentation's defaults. All of those are read. The
 "Click to edit" text of the placeholders on layouts and masters is not on
 any slide and is not extracted.
 
+**Sections.** A presentation's sections (`p14:sectionLst`) are its own
+table of contents: `Document.Outline`, each section's name (level 1)
+with the number of its first slide, 0 for a section with none.
+
 **Reading order.** Shapes are stored in the order they were drawn, not the
 order they are read in. The blocks of a slide are given title first, then
 from the top down, and from left to right among shapes that start beside

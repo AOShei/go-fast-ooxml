@@ -327,6 +327,18 @@ func (f *File) Source() gofastcore.Source { return f.source }
 // Metadata returns the document's properties.
 func (f *File) Metadata() gofastcore.Metadata { return f.meta }
 
+// Outline returns the document's own table of contents, as in
+// gofastcore.Document.Outline: a presentation's sections, each with the
+// number of its first slide. It is known once the file is open.
+func (f *File) Outline() []gofastcore.OutlineItem {
+	if o, ok := f.sess.src.(interface {
+		Outline() []gofastcore.OutlineItem
+	}); ok {
+		return o.Outline()
+	}
+	return nil
+}
+
 // NumParts returns the number of parts: 1 for a Word document, the
 // number of sheets of a workbook, the number of slides of a
 // presentation, the number of pages of a drawing that are parts (its
@@ -664,6 +676,7 @@ func (f *File) Document(ctx context.Context) (*gofastcore.Document, error) {
 	}
 	doc := gofastcore.New(f.source.Format)
 	doc.Source, doc.Metadata = f.source, f.meta
+	doc.Outline = f.Outline()
 	ws := append([]gofastcore.Warning(nil), f.opened...)
 	if asked > len(selected) {
 		ws = append(ws, f.capped(asked, len(selected)))

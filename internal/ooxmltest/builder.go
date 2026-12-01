@@ -178,6 +178,16 @@ func (p *Package) RelID(source, id, typ, target string) {
 	p.rels[source] = append(p.rels[source], rel{id, typ, target, false})
 }
 
+// Part returns the bytes of the named part, as added.
+func (p *Package) Part(name string) ([]byte, error) {
+	for i := range p.parts {
+		if p.parts[i].name == name {
+			return p.parts[i].data, nil
+		}
+	}
+	return nil, fmt.Errorf("ooxmltest: no part %s", name)
+}
+
 // Bytes returns the package as a zip archive.
 func (p *Package) Bytes() []byte {
 	var buf bytes.Buffer
