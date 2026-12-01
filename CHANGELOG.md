@@ -44,6 +44,18 @@ the benchmark batches (8,682 files).
   in `limit.exceeded` ("sets of values of a chart series past 8 were
   not read"); 40,000 take a few milliseconds. A series has one set of
   values, two for a bubble chart: no file of the corpus changes.
+- **Excel: a sheet's cells are copied once or twice as they are read,
+  not every time there are a quarter more.** Past 4,096 cells, how many
+  the sheet holds is foreseen from how many were read in the bytes of
+  its part read so far, bounded by what the rest of the part could hold
+  and by `Extractor.MaxCells`; a guess too small is made again. The
+  rectangle a sheet declares (`dimension`) is not used: it often takes
+  in a million empty rows, and some writers leave it out. `large.xlsx`:
+  −64% bytes allocated (431 to 153 MB), −2.1% instructions, peak memory
+  178 to 142 MB; the Excel batch (499 files): −29% bytes (1,514 to
+  1,073 MB), −2.6% instructions, the largest sheets −40% to −64%; a
+  file of small sheets may allocate up to 0.6 MB more where the guess
+  was too large (12 MB more over the batch against 445 MB less).
 
 ### Changed
 
