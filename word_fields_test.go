@@ -174,3 +174,33 @@ func TestWordFieldsCountedOnce(t *testing.T) {
 	pkg.ExternalRel("word/header1.xml", ooxmltest.RelImage, "file:///C:/pictures/logo.png")
 	expectWarning(t, word(t, pkg, nil), gofastcore.WarnInputExternalReference, gofastcore.SeverityWarning, "1, not counting hyperlinks; nothing was fetched")
 }
+
+// A field's type is read by go-fast-core's fieldcode, as go-fast-msbin
+// and go-fast-rtf read it: the first word ends at white space, at a
+// backslash (a switch) or at a quote (an argument), so a code with no
+// space after its type is counted. A first word in quotes is the text
+// between them; a word only partly quoted is not a type.
+func TestWordFieldType(t *testing.T) {
+	res := func(s string) string { return run(text(s)) }
+	cases := []struct {
+		code     string
+		external int
+	}{
+		{`INCLUDETEXT"C:\\docs\\part.docx"`, 1},
+		{`INCLUDEPICTURE\d "logo.png"`, 1},
+		{"LINK\r\nExcel.Sheet.12 \"C:\\\\book.xlsx\" \"Sheet1!R1C1\"", 1},
+		{`"INCLUDE" "a.doc"`, 1},
+		{`"include text" "a.doc"`, 0},
+		{`IN"CLUDE" "a.doc"`, 0},
+		{`INCLUDETEXTS "a.txt"`, 0},
+	}
+	for _, c := range cases {
+		for _, body := range []string{para(complexField(res("r"), c.code)), para(simpleField(c.code, res("r")))} {
+			if got := externalCount(t, word(t, ooxmltest.Docx(body), nil)); got != c.external {
+				t.Errorf("%q: %d, want %d", c.code, got, c.external)
+			}
+		}
+	}
+	doc := word(t, ooxmltest.Docx(para(complexField(res("r"), `DDEAUTO"Excel" "C:\\book.xlsx" "R1C1"`))), nil)
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "1 DDE field, which asks another program for data; none was run")
+}

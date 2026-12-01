@@ -992,8 +992,13 @@ result, which nothing shows, is not text. An equation field (`EQ`) and a
 macro button (`MACROBUTTON`) show their codes' text.
 
 A field that refers outside the document or runs something is counted
-by the first word of its code, whatever its case, as go-fast-rtf and
-go-fast-msbin count it in `.rtf` and `.doc` files: an `INCLUDEPICTURE`,
+by its type, the first word of its code, whatever its case, read by
+go-fast-core's `fieldcode` as go-fast-rtf and go-fast-msbin read it in
+`.rtf` and `.doc` files: the word ends at white space, at a backslash (a
+switch) or at a quote (an argument), so `INCLUDETEXT"a.docx"` is an
+`INCLUDETEXT` field, and a first word in quotes is the text between
+them. A `.docx` stores no number for the type, as a `.doc` does, so the
+word alone says it. An `INCLUDEPICTURE`,
 `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
 `input.external_reference`, and a `DDE` or `DDEAUTO` field is
 `input.active_content`, severity info ("1 DDE field, which asks another
@@ -1083,7 +1088,7 @@ there too; attribute values of custom XML data.
 |---|---|
 | `extract.go`, `file.go` | The public entry points: `Extract`, `ExtractFile`, `Extractor`; `Open` and `File`, for reading a part at a time |
 | `cmd/gofastooxml` | The command |
-| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `hidden` (placing display reasons on blocks and spans) and `numfmt` |
+| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `hidden` (placing display reasons on blocks and spans), `numfmt` and `fieldcode` (the type of a Word field) |
 | `internal/opc` | What is Office's own about a package, on go-fast-core's `opc` (the zip archive, content types, relationships, decompression budget; an archive that has lost its directory is read through `ziprecover`): which part is the document, a Visio package without content types, and a package written as XML (Flat OPC) or made of an Office 2003 file's elements, read by the same interface |
 | `internal/wordml` | WordprocessingML 2003 translated into the parts of a `.docx` |
 | `internal/xmlroot`, `internal/xmlindex` | Telling the Office formats saved as XML by their root element; finding where the elements of such a file are, without reading those not gone into |
