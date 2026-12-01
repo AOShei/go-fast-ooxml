@@ -54,6 +54,14 @@ minor version may change the API.
 
 ### Added
 
+- **PowerPoint: a table has the name of its frame** in
+  `Attrs["name"]` (`p:nvGraphicFramePr/p:cNvPr/@name`, "Table 3"), as
+  a chart on a slide has, and as go-fast-odf names a table in a frame.
+  Held to the length of a name, it is not charged to the text budget,
+  as the name of a sheet's table is not. Word and Excel have no table
+  in a drawing (`a:tbl`). In the corpus 522 tables of 151 presentations
+  gain a name.
+
 - **Word: fields that refer outside the document or run something are
   counted**, as go-fast-rtf and go-fast-msbin count them in `.rtf` and
   `.doc` files, so that one document raises the same warnings in the

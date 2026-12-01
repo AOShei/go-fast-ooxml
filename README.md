@@ -747,7 +747,7 @@ placeholder it takes after, on the layout or the master.
 | Title | `heading` level 1, and the part's `Name`. A title of several paragraphs is one heading |
 | Subtitle | `heading` level 2 |
 | Body text and text boxes | `list_item` where the paragraph has a bullet or a number, with its level, and the bullet or the number as shown in `Marker` (`•`, `3.`, `b)`, `IV.`); `paragraph` where it has none |
-| Table | `table`, with merged cells, and the first row as header where the table says it is one |
+| Table | `table`, with merged cells, the first row as header where the table says it is one, and `Attrs["name"]` the name of its frame (`p:cNvPr`, "Table 3"), as go-fast-odf names a table in a frame |
 | Picture | `image`, with its description as text, unless `Options.Images` asks for none |
 | Date, footer and slide-number placeholders | `footer`. A slide-number field shows the slide's number |
 | Text the layout or the master has of its own | `header` if it is in the upper half of the slide, `footer` if in the lower; on every slide that shows it, once where layout and master repeat each other |

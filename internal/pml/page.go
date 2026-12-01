@@ -248,7 +248,7 @@ type props struct {
 	id   int64 // the number animations refer to it by
 	ph   phRef
 	alt  string
-	name string // the name the file gives it, which a chart takes
+	name string // the name the file gives it, which a chart or a table takes
 	// nameOver is how many bytes the name was longer than it is kept.
 	nameOver int64
 	hide     bool

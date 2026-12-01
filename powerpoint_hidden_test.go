@@ -138,12 +138,12 @@ func TestPowerPointHiddenTextInTables(t *testing.T) {
 	doc := powerpoint(t, pkg, nil)
 	expectSlides(t, doc,
 		`slide 1 ""`,
-		`  table display=no_ink header=1 [["Header: light on dark, from the style" "Navy on the header's navy"] ["Body: dark on light" "The band's own colour"] ["White on the white band" "Dark text on a cell filled black"] ["Visible. Tiny." "No fill"]]`+
+		`  table display=no_ink name=Table 2 header=1 [["Header: light on dark, from the style" "Navy on the header's navy"] ["Body: dark on light" "The band's own colour"] ["White on the white band" "Dark text on a cell filled black"] ["Visible. Tiny." "No fill"]]`+
 			` display(3,1 no_ink)`,
-		`  table [["White on the slide" "Black on the slide" "Nearly white on white"]]`,
-		`  table header=1 [["White on the built-in style's header" "Accent 1 on accent 1" "White on a cell filled white"]]`,
-		`  table [["All" "white"]]`,
-		`  table header=1 [["White in a table whose style is not known"]]`,
+		`  table name=Table 3 [["White on the slide" "Black on the slide" "Nearly white on white"]]`,
+		`  table name=Table 4 header=1 [["White on the built-in style's header" "Accent 1 on accent 1" "White on a cell filled white"]]`,
+		`  table name=Table 5 [["All" "white"]]`,
+		`  table name=Table 6 header=1 [["White in a table whose style is not known"]]`,
 	)
 }
 

@@ -134,7 +134,8 @@ func TestLargeFileBudgets(t *testing.T) {
 		{"large.docx", 65_000, 48, 110 * time.Millisecond, 110 * time.Millisecond},
 		{"large.xlsx", 12_000, 500, 800 * time.Millisecond, 300 * time.Millisecond},
 		// Each of its 1,500 notes pages has its relationships read for
-		// input.external_reference (14 allocations).
+		// input.external_reference (14 allocations), and each of its
+		// tables has a name.
 		{"large.pptx", 240_000, 24, 100 * time.Millisecond, 40 * time.Millisecond},
 	} {
 		data, err := os.ReadFile(filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "generated", c.name))
