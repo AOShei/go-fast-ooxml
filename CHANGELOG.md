@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word: moved text counts in `text.tracked_changes`** (O12), the place
+  it came from (`w:moveFrom`) as a deletion and the place it went
+  (`w:moveTo`) as an insertion, as a `.doc` file records a move. Before,
+  a document whose only tracked changes were moves said nothing, and a
+  whole paragraph moved away counted as a deletion where text moved
+  within one did not. The text is read where it went, as before.
+  - **In the corpus:** 21 of 8,682 files change in this warning only:
+    12 gain it, 9 count more changes.
+
 - **Custom properties are stored data** (`custom_property`, go-fast-core
   v0.2.0), as every go-fast library gives them: a block for each in the
   stored part, `name: value`, the name as written in `name`, in the

@@ -355,6 +355,25 @@ func TestWordNotesAndComments(t *testing.T) {
 	)
 }
 
+// A document whose only tracked change is a move says so: the place it
+// came from counts as a deletion and the place it went as an insertion,
+// as a .doc file records a move. The text is read where it went.
+func TestWordTrackedMoves(t *testing.T) {
+	body := `<w:p><w:moveFrom w:id="1" w:author="A">` + run(text("moved")) + `</w:moveFrom>` + run(text("stays")) + `</w:p>` +
+		`<w:p><w:moveTo w:id="2" w:author="A">` + run(text("moved")) + `</w:moveTo></w:p>`
+	doc := word(t, ooxmltest.Docx(body), nil)
+	expectBlocks(t, doc, `paragraph "stays"`, `paragraph "moved"`)
+	var msg string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnTextTrackedChanges {
+			msg = w.Message
+		}
+	}
+	if msg != "1 insertions, 1 deletions; text is given with all changes accepted" {
+		t.Errorf("text.tracked_changes: %q", msg)
+	}
+}
+
 func TestWordTrackedChanges(t *testing.T) {
 	del := func(s string) string {
 		return `<w:del w:id="1" w:author="Ada" w:date="2026-03-04T10:00:00Z"><w:r><w:delText xml:space="preserve">` + s + `</w:delText></w:r></w:del>`

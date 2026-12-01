@@ -421,9 +421,11 @@ func (p *parser) wrapper() (transparent, skip bool) {
 	switch s.Space() {
 	case ns.Word:
 		switch string(s.Local()) {
-		case "sdt", "sdtContent", "customXml", "smartTag", "moveTo", "fldSimple", "hyperlink", "dir", "bdo":
+		case "sdt", "sdtContent", "customXml", "smartTag", "fldSimple", "hyperlink", "dir", "bdo":
 			return true, false
-		case "ins":
+		case "ins", "moveTo":
+			// Inserted text, or text moved here: counted as an insertion,
+			// as a .doc file records the place a move went to.
 			p.r.inserted++
 			return true, false
 		}
@@ -698,7 +700,10 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 			case "del":
 				p.deletion()
 			case "moveFrom":
-				// The text was moved, not removed: it is read where it went.
+				// The text was moved, not removed: it is read where it went,
+				// and counted as a deletion here, as a .doc file records
+				// the place a move came from.
+				p.r.deleted++
 				s.Skip()
 			case "subDoc":
 				// A subdocument of a master document, a file of its own:
