@@ -51,6 +51,9 @@ func (d *drawing) back(index int) *backEntry {
 		for i := range e.blocks {
 			b := &e.blocks[i]
 			if b.Kind == gofastcore.KindImage {
+				if b.Image != nil {
+					e.bytes += len(b.Image.Href) // as a link's address counts
+				}
 				continue
 			}
 			if b.Table != nil {

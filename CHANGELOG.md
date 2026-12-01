@@ -13,6 +13,32 @@ minor version may change the API.
   `ExternalReferenceMessage`. On its own the new version changes no
   file of the corpus.
 
+- **A picture that is a link says where it links to** (`Image.Href`,
+  new in go-fast-core v0.1.33), whether or not `Options.Spans` is set:
+  it is a field of the image, not a span, as go-fast-rtf gives it. The
+  rule is decided in one place (`internal/media.Links`), for the series
+  to settle. `Markdown()` writes the link around the picture. Before,
+  the link was lost.
+  - **Word:** a picture with a link of its own (`a:hlinkClick` of
+    `wp:docPr` or of the picture's or shape's `cNvPr`, a VML shape's
+    `href`), else the `w:hyperlink` (`#name` for a bookmark) or the
+    `HYPERLINK` field whose result it is in.
+  - **PowerPoint, Excel:** a picture with a click link (`a:hlinkClick`
+    of its `cNvPr`), on a layout or master too, given on every slide
+    that shows it. An action that starts a program, opens a file or
+    runs a macro is not a link and stays in `input.active_content`.
+    Excel writes a place in the workbook as `#Sheet2!A1`, which is
+    given as written.
+  - **Visio:** a picture shape with a link: the shape's (its default
+    link, else its first, the place in the target after `#`).
+  - **Cost:** the address counts against `Limits.MaxTextBytes` as a
+    link's does, each time it is written (on every slide a master's
+    picture is repeated on).
+  - **In the corpus:** 73 pictures in 23 of 6,702 files gain a link (44
+    in 13 Word files, 17 in 4 PowerPoint files, 12 in 6 Excel files,
+    among them a LibreOffice test of a picture's link in each format);
+    nothing else changes.
+
 - **`input.external_reference` is worded by core**
   (`ExternalReferenceMessage`), as in every go-fast library: "3
   references to files or addresses outside the document; nothing was

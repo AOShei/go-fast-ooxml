@@ -44,6 +44,9 @@ func documentCost(doc *gofastcore.Document) (n int) {
 	doc.Walk(func(d *gofastcore.Document, _ int) bool {
 		for _, b := range d.AllBlocks() {
 			n += gofastcore.BlockCost + len(b.Text) + len(b.Attrs["href"])
+			if b.Image != nil {
+				n += len(b.Image.Href)
+			}
 			for _, sp := range b.Spans {
 				n += len(sp.Href)
 			}
@@ -440,6 +443,9 @@ func TestDecompressionLimitIsSharedWithEmbeddedFiles(t *testing.T) {
 func documentLinks(doc *gofastcore.Document) (n int) {
 	for _, b := range doc.AllBlocks() {
 		n += len(b.Attrs["href"])
+		if b.Image != nil {
+			n += len(b.Image.Href)
+		}
 		for _, sp := range b.Spans {
 			n += len(sp.Href)
 		}
@@ -452,8 +458,9 @@ func documentLinks(doc *gofastcore.Document) (n int) {
 // with thousands of links to one long address would otherwise write
 // megabytes the limit on text never saw. Link targets count as text
 // does: on the links of a text, also where every slide repeats a link of
-// its master, and on pictures that are linked and not in the file. The
-// result is the same for any number of workers.
+// its master, on pictures that are linked and not in the file, and on
+// where a picture links to (Image.Href). The result is the same for any
+// number of workers.
 func TestTextLimitCountsLinkTargets(t *testing.T) {
 	address := "https://example.com/" + strings.Repeat("a", 2000)
 	const links = 2000
@@ -486,6 +493,18 @@ func TestTextLimitCountsLinkTargets(t *testing.T) {
 		body.WriteString(para(run(`<w:pict><v:shape alt="A picture"><v:imagedata r:id="` + at + `"/></v:shape></w:pict>`)))
 	}
 	wordBody(linkedPictures, body.String())
+
+	// Word: pictures in links.
+	pictureLinks := ooxmltest.Docx("")
+	png := pngBytes(t, 2, 2)
+	pictureLinks.AddBytes("word/media/image1.png", "image/png", png)
+	image := pictureLinks.Rel("word/document.xml", ooxmltest.RelImage, "media/image1.png")
+	link = pictureLinks.ExternalRel("word/document.xml", ooxmltest.RelHyperlink, address)
+	body.Reset()
+	for range links {
+		body.WriteString(para(`<w:hyperlink r:id="` + link + `">` + run(`<w:pict><v:shape><v:imagedata r:id="`+image+`"/></v:shape></w:pict>`) + `</w:hyperlink>`))
+	}
+	wordBody(pictureLinks, body.String())
 
 	// PowerPoint: a hundred slides of twenty links.
 	linked := func(n int) string {
@@ -525,6 +544,18 @@ func TestTextLimitCountsLinkTargets(t *testing.T) {
 		relID(slidePictures, fmt.Sprintf("ppt/slides/slide%d.xml", i+1), ooxmltest.RelImage, "rId7")
 	}
 
+	// PowerPoint: twenty pictures with a link on the master, shown by
+	// every slide.
+	var shapes strings.Builder
+	for n := range 20 {
+		shapes.WriteString(strings.Replace(picture(60+n, "rId8", "", 10, float64(10+20*n), 100, 15, ""), `"/><p:cNvPicPr/>`, `"><a:hlinkClick r:id="rId7"/></p:cNvPr><p:cNvPicPr/>`, 1))
+	}
+	masterPictures := deck(slides...)
+	masterPictures.Master("", testMaster()+shapes.String(), "", testTxStyles)
+	relID(masterPictures, "ppt/slideMasters/slideMaster1.xml", ooxmltest.RelHyperlink, "rId7")
+	masterPictures.RelID("ppt/slideMasters/slideMaster1.xml", "rId8", ooxmltest.RelImage, "../media/image1.png")
+	masterPictures.AddBytes("ppt/media/image1.png", "image/png", png)
+
 	// Excel: pictures that are somewhere else.
 	var drawing strings.Builder
 	drawing.WriteString(drawingHeader)
@@ -540,18 +571,30 @@ func TestTextLimitCountsLinkTargets(t *testing.T) {
 	xlsx.Add("xl/drawings/drawing1.xml", ctDrawing, drawing.String())
 	relID(xlsx, "xl/drawings/drawing1.xml", ooxmltest.RelImage, "rId1")
 
+	// Excel: pictures with a link.
+	withLinks := strings.ReplaceAll(strings.ReplaceAll(drawing.String(), `r:link="rId1"`, `r:embed="rId1"`), `descr="A picture"/>`, `descr="A picture"><a:hlinkClick r:id="rId2"/></xdr:cNvPr>`)
+	xlsxLinks := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: `<drawing r:id="rId1"/>`})
+	xlsxLinks.Rel(firstSheet, relBase+"drawing", "../drawings/drawing1.xml")
+	xlsxLinks.Add("xl/drawings/drawing1.xml", ctDrawing, withLinks)
+	xlsxLinks.Rel("xl/drawings/drawing1.xml", relBase+"image", "../media/image1.png")
+	relID(xlsxLinks, "xl/drawings/drawing1.xml", ooxmltest.RelHyperlink, "rId2")
+	xlsxLinks.AddBytes("xl/media/image1.png", "image/png", png)
+
 	const limit = 1 << 20
 	for _, c := range []struct {
 		name  string
 		data  []byte
-		spans bool // the links are in spans, which are asked for
+		spans bool // the links are in spans, which are asked for (a picture's link is given without)
 	}{
 		{"Word", docx.Bytes(), true},
 		{"Word, linked pictures", linkedPictures.Bytes(), false},
+		{"Word, pictures in links", pictureLinks.Bytes(), false},
 		{"PowerPoint", pptx.Bytes(), true},
 		{"PowerPoint, on the master", repeated.Bytes(), true},
 		{"PowerPoint, linked pictures", slidePictures.Bytes(), false},
+		{"PowerPoint, pictures with a link on the master", masterPictures.Bytes(), false},
 		{"Excel, linked pictures", xlsx.Bytes(), false},
+		{"Excel, pictures with a link", xlsxLinks.Bytes(), false},
 	} {
 		whole, err := extract(t, c.data, &gofastcore.Options{Spans: c.spans})
 		if err != nil {

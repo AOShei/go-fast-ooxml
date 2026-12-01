@@ -736,9 +736,12 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 
 // blockBytes is what a block a slide repeats from its layout, master or
 // notes master takes from the text budget each time: BlockCost, its text,
-// its links, and the cells of a table.
+// its links and where a picture links to, and the cells of a table.
 func blockBytes(b *gofastcore.Block) int {
 	n := gofastcore.BlockCost + len(b.Text) + len(b.Attrs["href"])
+	if b.Image != nil {
+		n += len(b.Image.Href)
+	}
 	for _, sp := range b.Spans {
 		n += len(sp.Href)
 	}

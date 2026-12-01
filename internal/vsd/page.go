@@ -600,6 +600,17 @@ func (pg *page) picture(v view, box dml.Rect, boxed bool) {
 	}
 	pg.sawImage = true
 	cp := *img
+	if media.Links(pg.d.opts) {
+		// The shape's link is the picture's: where it links to, which
+		// counts as a link's address does.
+		if a := v.link(); a != "" {
+			cp.Href = pg.lost.Address(a)
+			if !pg.room.Take(len(cp.Href)) {
+				pg.full = true
+				return
+			}
+		}
+	}
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Image: &cp}
 	if boxed {
 		b.Loc.BBox = gofastcore.Rect(box)

@@ -240,7 +240,8 @@ func (pg *page) pic(g *group) {
 		switch {
 		case pg.p.opts.Images == gofastcore.ImagesNone:
 			pg.sawImage = true
-		case !pg.said(gofastcore.BlockCost + len(sh.alt)):
+		case !pg.said(gofastcore.BlockCost + len(sh.alt) + len(sh.href)):
+			// Where the picture links to counts as a link's address does.
 			return
 		case rel.External:
 			// A picture that is not in the file: named, not fetched. Its
@@ -248,12 +249,13 @@ func (pg *page) pic(g *group) {
 			if !pg.said(len(rel.Target)) {
 				return
 			}
-			pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindImage, Text: sh.alt, Image: &gofastcore.Image{},
+			pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindImage, Text: sh.alt, Image: &gofastcore.Image{Href: sh.href},
 				Attrs: map[string]string{"href": rel.Target}})
 		default:
 			found, err := pg.p.image(rel.Target)
 			pg.fail(rel.Target, err, false)
 			img := *found
+			img.Href = sh.href
 			pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindImage, Text: sh.alt, Image: &img})
 		}
 		if len(pg.blocks) > first {

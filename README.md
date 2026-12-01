@@ -127,6 +127,22 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **A picture that is a link says where it links to** (`Image.Href`),
+  whether or not `Options.Spans` is set: it is a field of the image, not
+  a span (as go-fast-rtf gives it). It counts against the text a
+  document may hold as a link's address does. In Word, a
+  picture with a link of its own (`a:hlinkClick` of `wp:docPr` or of
+  the picture's or shape's properties, a VML shape's `href`), else the
+  hyperlink (`w:hyperlink`, `#name` for a bookmark) or the `HYPERLINK`
+  field whose result it is in; in PowerPoint and Excel, a picture with a
+  click link (`a:hlinkClick` of its `cNvPr`; Excel writes a place in the
+  workbook as `#Sheet2!A1`), on a layout or master too; in Visio, a
+  picture shape with a link, which is the shape's (its default link,
+  else its first). A PowerPoint action that starts a program, opens a
+  file or runs a macro is not a link: it is counted in
+  `input.active_content`. `Markdown()` writes the link around the
+  picture. A picture not in the file is named by `Attrs["href"]`, which
+  is apart from this.
 - **Symbol fonts are translated.** Text in Symbol, Wingdings, Wingdings 2,
   Wingdings 3 or Webdings is codes of the font, not letters: "ü" in
   Wingdings is a check mark. It is written as the characters Unicode gives

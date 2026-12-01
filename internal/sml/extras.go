@@ -5,6 +5,7 @@ import (
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
 	"github.com/AOShei/go-fast-ooxml/internal/outside"
@@ -318,6 +319,9 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 	sh.load(target, func(s *xmlscan.Scanner) {
 		var row, col int32 // the cell the current anchor starts at
 		var alt, name string
+		// Where the current shape links to (a:hlinkClick of its
+		// properties), if media.Links: a picture's Image.Href.
+		var href string
 		var nameOver int64
 		var unseen bool   // the current shape is marked hidden
 		var ink dml.Color // the colour its style gives its text
@@ -366,7 +370,7 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 					}
 				}
 			case s.Is(ns.SheetDraw, "sp"), s.Is(ns.SheetDraw, "pic"), s.Is(ns.SheetDraw, "graphicFrame"):
-				alt, name, nameOver, unseen, ink = "", "", 0, false, dml.Color{}
+				alt, name, nameOver, unseen, ink, href = "", "", 0, false, dml.Color{}, ""
 			case s.Is(ns.SheetDraw, "cNvPr"):
 				if v, ok := s.Attr(xmlscan.NoSpace, "descr"); ok && len(v) > 0 {
 					alt, _ = clean.String(v, clean.Prose)
@@ -376,6 +380,15 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 				}
 				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
 					name, nameOver = clean.Name(string(v)), warn.Over(string(v))
+				}
+			case s.Is(ns.Draw, "hlinkClick"):
+				// What clicking the shape opens: an address, or a place
+				// in the workbook ("#Sheet2!A1"), which Excel too writes
+				// as a relationship outside the file. An action that
+				// starts a program is not a link.
+				action, _ := s.Attr(xmlscan.NoSpace, "action")
+				if id, ok := s.Attr(ns.Rel, "id"); ok && href == "" && media.Links(sh.wb.opts) && !dml.StartsProgram(action) {
+					href = link(id)
 				}
 			case s.Is(ns.Draw2010, "compatExt"):
 				// The stand-in Excel writes for a form control kept in the
@@ -403,10 +416,10 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 					continue
 				}
 				// What a picture says counts as text does: its
-				// alternative text and, if the picture is not in the
-				// file, its address, which like a link's may be given
-				// any number of times.
-				said := gofastcore.BlockCost + len(alt)
+				// alternative text, where it links to and, if the
+				// picture is not in the file, its address, which like a
+				// link's may be given any number of times.
+				said := gofastcore.BlockCost + len(alt) + len(href)
 				if rel.External {
 					said += len(rel.Target)
 				}
@@ -422,6 +435,9 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 					var err error
 					b, err = sh.wb.image(rel.Target, alt)
 					sh.noteErr(rel.Target, err)
+				}
+				if b.Image != nil {
+					b.Image.Href = href
 				}
 				if unseen {
 					b.SetDisplayWhole(gofastcore.DisplayHidden)

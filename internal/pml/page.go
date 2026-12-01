@@ -9,6 +9,7 @@ import (
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
 	"github.com/AOShei/go-fast-ooxml/internal/outside"
@@ -259,6 +260,10 @@ type props struct {
 	blip     string // a picture: the relationship of its image
 	linked   bool   // the image is outside the file
 	hasBlip  bool
+	// href is where the shape links to when clicked (media.Links): a
+	// picture's is its Image.Href. Not an action that starts a
+	// program, opens a file or runs a macro, which is active content.
+	href string
 
 	// Worked out by place.
 	placed  bool
@@ -623,8 +628,14 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 				pg.text.Removed += removed
 			}
 		case s.Is(ns.Draw, "hlinkClick"), s.Is(ns.Draw, "hlinkHover"):
-			if action, ok := s.Attr(xmlscan.NoSpace, "action"); ok && dml.StartsProgram(action) {
+			action, _ := s.Attr(xmlscan.NoSpace, "action")
+			switch {
+			case dml.StartsProgram(action):
 				pg.programs++
+			case s.Is(ns.Draw, "hlinkClick") && media.Links(pg.p.opts) && sh.href == "":
+				if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 {
+					sh.href = pg.link(id)
+				}
 			}
 			s.Skip()
 		case s.Is(ns.Pres, "ph"):
