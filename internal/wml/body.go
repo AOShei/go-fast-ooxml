@@ -1106,8 +1106,14 @@ func (p *parser) block(pp *paraProps) (gofastcore.Block, bool) {
 	return b, true
 }
 
-// label advances the paragraph's list and returns its label.
+// label advances the paragraph's list and returns its label. A paragraph
+// in a cell merged into the cell above it (w:vMerge continue) is neither
+// numbered nor counted, as Word shows the column: its text is the merged
+// cell's, under the label of the cell that starts it.
 func (p *parser) label(pp *paraProps, numID int, ilvl int8) (marker string, ordered, ok bool) {
+	if p.cell != nil && p.cell.vMerge == 2 {
+		return "", false, false
+	}
 	level := int(ilvl)
 	if level < 0 {
 		// The level is not written on the paragraph: the list says which

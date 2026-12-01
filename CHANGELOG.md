@@ -73,6 +73,21 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word: no numbers in a cell merged into the one above it**: a
+  numbered paragraph in a cell merged into the cell above it
+  (`w:vMerge` continue) is neither numbered nor counted. This is how
+  Word shows the column, and how go-fast-msbin gives it for `.doc`.
+  Before, it counted, and its label was added to the merged cell's
+  text, so a column merged in groups read `1.\n2.\n3.`, `4.`, ... where
+  Word shows `1.`, `2.`. Its text, if it has any, is still the merged
+  cell's.
+  - **In the corpus:** 1 of 8,682 files changes, LibreOffice's
+    `tdf147646_mergedCellNumbering.docx`: its column now reads 1. to 6.
+    (before this PR it was empty; with the previous commit it read
+    1. to 14.). The `.docx` twin of govdocs `000973` that go-fast-msbin
+    compares with now gives the bullet-only cell `▪` (the previous
+    commit), as msbin does.
+
 - **Word: a numbered paragraph with no text keeps its label in a table
   cell**: in a table cell, a numbered paragraph with no text of its own
   now gives its label as a line of the cell's text. So a numbered column
