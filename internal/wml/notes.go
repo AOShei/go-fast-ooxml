@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/numbering"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
@@ -143,7 +144,7 @@ func (r *reader) numberNotes(blocks []gofastcore.Block) {
 			}
 		}
 		value[k]++
-		numbers[i] = formatNumber(value[k], r.effective(k, m.section).format)
+		numbers[i] = numbering.FormatNumber(value[k], r.effective(k, m.section).format)
 	}
 	for i := range blocks {
 		b := &blocks[i]

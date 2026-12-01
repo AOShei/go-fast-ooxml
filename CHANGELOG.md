@@ -73,6 +73,16 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Word lists are counted by go-fast-core's `numbering`**. This is the
+  engine go-fast-msbin and go-fast-rtf also use, built from this
+  library's `internal/wml/numbering.go`, so a document numbers its
+  lists the same in .docx, .doc and .rtf. The library still reads
+  `w:numbering` itself, into `numbering.Lists`, and still counts the
+  label templates it cuts (`limit.exceeded`). Its own engine (counters,
+  number formats, numbering-style links) is removed. Output is byte for
+  byte the same over the 12,216 files compared (the corpus, the bench
+  files, the shared Visio files and go-fast-msbin's `.docx`, `.xlsx`
+  and `.pptx` twins).
 - **go-fast-core v0.2.1 is required.** Its `oleobject` now takes the
   stream that holds an embedded object. As a result, 53 Word, Excel and
   PowerPoint documents in the old binary formats, embedded as OLE
