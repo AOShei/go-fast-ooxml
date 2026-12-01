@@ -203,9 +203,10 @@ with warnings that say what could not.
   are one, and a relationship that nothing read names is one place. A
   part is counted where it is read: in Word the body, headers, footers,
   footnotes, endnotes, comments and settings; in PowerPoint the
-  presentation, the slides and their notes pages, and the layouts,
-  masters, notes master and handout master once each, however many
-  slides show them; in Excel the workbook, each sheet and its drawings;
+  presentation and the slides, and the layouts, masters, notes master
+  and handout master once each, however many slides show them (speaker
+  notes are text with its formatting, in `.pptx` as in `.ppt`: nothing
+  on a notes page is counted); in Excel the workbook, each sheet and its drawings;
   in Visio the pages, and the background pages and masters once each;
   in all four, the charts and SmartArt diagrams (a chart linked to a
   workbook outside). A Word field that brings in a file is a place, one

@@ -13,7 +13,6 @@
 package outside
 
 import (
-	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
 )
@@ -35,36 +34,6 @@ func Rels(rels []opc.Rel) int {
 		}
 	}
 	return n
-}
-
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
-
-// Part returns the number of relationships of the part source that
-// count, each once, as Rels does, for a part whose relationships are not
-// otherwise needed: they are read with s and not kept.
-func Part(pkg *opc.Package, source string, s *xmlscan.Scanner) (int, error) {
-	name := opc.RelsName(source)
-	if !pkg.Has(name) {
-		return 0, nil
-	}
-	c, err := pkg.Package.Scan(name, s, scanOptions)
-	if err != nil {
-		return 0, err
-	}
-	defer c.Close()
-	n := 0
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || !s.Is(ns.PackageRels, "Relationship") {
-			continue
-		}
-		if mode, _ := s.Attr(xmlscan.NoSpace, "TargetMode"); string(mode) != "External" {
-			continue
-		}
-		if typ, _ := s.Attr(xmlscan.NoSpace, "Type"); !ns.IsRel(string(typ), ns.RelHyperlink) {
-			n++
-		}
-	}
-	return n, s.Err()
 }
 
 // Places counts the places of one part that refer outside the document.

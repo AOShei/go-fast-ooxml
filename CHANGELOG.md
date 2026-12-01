@@ -33,18 +33,17 @@ minor version may change the API.
   counted only the body and the settings, PowerPoint the presentation
   and the slides, Excel the workbook, Visio the pages that are parts.
   - **Now also:** Word's headers, footers, footnotes, endnotes and
-    comments; PowerPoint's notes pages, and its layouts, masters, notes
-    master and handout master once each, however many slides show
-    them; each Excel sheet read and its drawings (pictures linked to a
+    comments; PowerPoint's layouts, masters, notes master and handout
+    master once each, however many slides show them; each Excel sheet read and its drawings (pictures linked to a
     file, an object linked to one); Visio's background pages and the
     masters of a drawing, once each; and in all four the charts and
     SmartArt diagrams read, among them a chart linked to a workbook
     outside the file (`c:externalData`).
-  - **Cost:** each notes page's relationships are read, 14 allocations
-    and about 3 microseconds a page: on the generated presentation of
-    1,500 slides, each with notes, 11 percent more time with one worker
-    (40 to 45 ms). Over the corpus's 1,275 presentations the time does
-    not change measurably.
+  - **Not counted: speaker notes**, which are text with its formatting
+    (current PowerPoint lets a user put nothing else in them), in
+    `.pptx` as in `.ppt`. A notes page's relationships are not read;
+    the generated presentation of 1,500 slides, each with notes, reads
+    in the same time and allocations as before this change.
   - **In the corpus:** 43 of 6,742 files change, only in this count
     (18 Word, 15 PowerPoint, 10 Excel; no Visio file of the corpus has
     such a reference); 41 gain the warning. 31 have charts linked to a

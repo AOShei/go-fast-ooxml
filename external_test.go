@@ -124,7 +124,8 @@ func TestWordExternalPlaces(t *testing.T) {
 }
 
 // PowerPoint counts the same places: on slides, and once each on the
-// layouts, masters and notes pages, however many slides show them.
+// layouts and masters, however many slides show them; nothing on a notes
+// page.
 func TestPowerPointExternalPlaces(t *testing.T) {
 	linked := func(slides ...ooxmltest.Slide) *ooxmltest.Package {
 		pkg := deck(slides...)
@@ -156,11 +157,12 @@ func TestPowerPointExternalPlaces(t *testing.T) {
 		t.Errorf("a linked picture on the layout: %d, want 1", got)
 	}
 
-	// A notes page's references are counted.
+	// Speaker notes are text: a notes page's references are not
+	// counted.
 	notes := deck(ooxmltest.Slide{Notes: noteShapes(dpara("", plain("Say this.")))})
 	notes.ExternalRel("ppt/notesSlides/notesSlide1.xml", ooxmltest.RelImage, logoAddress)
-	if got := externalCount(t, powerpoint(t, notes, nil)); got != 1 {
-		t.Errorf("a notes page: %d, want 1", got)
+	if got := externalCount(t, powerpoint(t, notes, nil)); got != 0 {
+		t.Errorf("a notes page: %d, want 0", got)
 	}
 
 	// A linked object, and a video clip that both its references name.
