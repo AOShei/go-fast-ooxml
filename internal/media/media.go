@@ -127,3 +127,11 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 	}
 	return out, damaged, failure
 }
+
+// Links reports whether a picture that is itself a link gives where it
+// links to (Image.Href). It does whatever Options.Spans says, as
+// go-fast-rtf gives it: Image.Href is a field of the image, not a span,
+// and Spans asks for "inline formatting and links in Block.Spans". The
+// readers of all four formats ask here, so that the rule is decided in
+// this one place: to give it only with Spans, return opts.Spans.
+func Links(opts *gofastcore.Options) bool { return true }

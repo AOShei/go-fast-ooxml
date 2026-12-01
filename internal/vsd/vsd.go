@@ -9,7 +9,6 @@ package vsd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -610,7 +609,7 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	out = append(out, warn.Package(d.pkg)...)
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
-			fmt.Sprintf("%d links to pictures, data or files outside the drawing; nothing was fetched", external))
+			gofastcore.ExternalReferenceMessage(external, ""))
 	}
 	if len(unread) > 0 {
 		kinds := make([]string, 0, len(unread))

@@ -20,8 +20,10 @@ import (
 
 // Counts reports whether rel is one input.external_reference counts: a
 // relationship to something outside the package that is not a hyperlink.
+// One with no target (an empty or missing Target, as Excel's pivot cache
+// definitions of 64450.xlsx have) refers to nothing, and does not count.
 func Counts(rel opc.Rel) bool {
-	return rel.External && !ns.IsRel(rel.Type, ns.RelHyperlink)
+	return rel.External && rel.Target != "" && !ns.IsRel(rel.Type, ns.RelHyperlink)
 }
 
 // Rels returns the number of relationships of rels that count, each

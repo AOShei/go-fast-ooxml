@@ -9,6 +9,7 @@ import (
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
 	"github.com/AOShei/go-fast-ooxml/internal/outside"
@@ -31,6 +32,12 @@ const (
 // paper reports whether a page of this role is printed, not shown: a
 // notes page or a handout, which has a size of its own.
 func (r role) paper() bool { return r == roleNotes || r == roleNotesMaster || r == roleHandout }
+
+// notes reports whether a page of this role is of the speaker notes: a
+// notes page, or the notes master, which puts what it holds on every
+// notes page. What they hold besides text is counted with the kinds of
+// speaker notes (unreadNotesPicture and the others), not read.
+func (r role) notes() bool { return r == roleNotes || r == roleNotesMaster }
 
 // phType is the type of a placeholder: a shape that stands for a kind of
 // content and takes its place and formatting from the shape of the same
@@ -259,6 +266,10 @@ type props struct {
 	blip     string // a picture: the relationship of its image
 	linked   bool   // the image is outside the file
 	hasBlip  bool
+	// href is where the shape links to when clicked (media.Links): a
+	// picture's is its Image.Href. Not an action that starts a
+	// program, opens a file or runs a macro, which is active content.
+	href string
 
 	// Worked out by place.
 	placed  bool
@@ -601,6 +612,9 @@ func (pg *page) yield() int {
 // what placeholder it is.
 func (pg *page) nonVisual(sh *props, alt bool) {
 	s := &pg.s
+	// The shape's actions that start a program, open a file or run a
+	// macro, on a click and on the mouse passing over it, are one.
+	acted := false
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -623,8 +637,17 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 				pg.text.Removed += removed
 			}
 		case s.Is(ns.Draw, "hlinkClick"), s.Is(ns.Draw, "hlinkHover"):
-			if action, ok := s.Attr(xmlscan.NoSpace, "action"); ok && dml.StartsProgram(action) {
-				pg.programs++
+			action, _ := s.Attr(xmlscan.NoSpace, "action")
+			switch {
+			case dml.StartsProgram(action):
+				if !acted {
+					pg.programs++
+					acted = true
+				}
+			case s.Is(ns.Draw, "hlinkClick") && media.Links(pg.p.opts) && sh.href == "":
+				if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 {
+					sh.href = pg.link(id)
+				}
 			}
 			s.Skip()
 		case s.Is(ns.Pres, "ph"):

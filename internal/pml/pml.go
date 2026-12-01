@@ -7,7 +7,6 @@ package pml
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,6 +77,12 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
+	// paperNumbered says the notes master's text has a slide-number
+	// field, which shows each slide's number (notesNumber).
+	paperNumbered bool
+	// notesUnread counts what the notes master holds that is not read
+	// (pictures, objects, charts, diagrams, clips), by kind, once.
+	notesUnread map[string]int
 	// notesSheet holds the notes master's placeholders, where the
 	// placeholders of a notes page take their places from; nil if it
 	// has none.
@@ -383,6 +388,9 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	d.p.mu.Unlock()
 	external += d.p.paperExternal[0] + d.p.paperExternal[1]
+	for kind, n := range d.p.notesUnread {
+		unread[kind] += n
+	}
 	for _, t := range tallies {
 		for kind, n := range t.Unread {
 			unread[kind] += n
@@ -400,7 +408,7 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
-			fmt.Sprintf("%d links to pictures, media or files outside the presentation; nothing was fetched", external))
+			gofastcore.ExternalReferenceMessage(external, ""))
 	}
 	if len(unread) > 0 {
 		kinds := make([]string, 0, len(unread))

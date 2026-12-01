@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -785,7 +786,7 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 	}
 	want := []string{
 		"input.active_content: 1 actions that start a program, open a file or run a macro; none was run",
-		"input.external_reference: 1 links to pictures, media or files outside the presentation; nothing was fetched",
+		"input.external_reference: 1 reference to a file or address outside the document; nothing was fetched",
 		"input.unread_content: 1 audio or video clip",
 	}
 	if strings.Join(codes, "\n") != strings.Join(want, "\n") {
@@ -1066,6 +1067,141 @@ func TestPowerPointNotesAndHandoutMasters(t *testing.T) {
 		}
 	}
 	ooxmltest.CheckDocument(t, doc)
+}
+
+// A slide-number field in the notes master's text shows the number of
+// each slide whose notes page it is behind, as the slide's own notes page
+// shows it and as go-fast-msbin fills it in a .ppt file; spans after it
+// move with it. The handout master's shows what it was saved with.
+func TestPowerPointNotesMasterSlideNumber(t *testing.T) {
+	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	field := `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>`
+	bold := `<a:r><a:rPr lang="en-US" b="1"/><a:t> of the deck</a:t></a:r>`
+	slides := make([]ooxmltest.Slide, 12)
+	for i := range slides {
+		slides[i] = ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide"))), Notes: ooxmltest.Shape(3, ph("body", 3), "", ooxmltest.TextBody(dpara("", plain("Say it."))))}
+	}
+	slides[1].Notes = "" // no notes page: no number
+	pkg := deck(slides...)
+	tree := func(shapes string) string {
+		return `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` + shapes + `</p:spTree></p:cSld>`
+	}
+	at := func(y float64) string { return ooxmltest.Xfrm(10, y, 300, 20) }
+	pkg.Add("ppt/notesMasters/notesMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml",
+		`<p:notesMaster`+presNS+`>`+tree(
+			ooxmltest.Shape(4, ph("body", 3), at(300), ooxmltest.TextBody(dpara("", plain("Click to edit Master text styles"))))+
+				ooxmltest.Shape(5, ph("ftr", 4), at(700), ooxmltest.TextBody(dpara("", plain("Page "), field, bold)))+
+				// The number placeholder is filled in when the page is
+				// printed: not read, as before.
+				ooxmltest.Shape(6, ph("sldNum", 5), at(700), ooxmltest.TextBody(dpara("", field))),
+		)+`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`)
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster", "notesMasters/notesMaster1.xml")
+	pkg.Add("ppt/handoutMasters/handoutMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml",
+		`<p:handoutMaster`+presNS+`>`+tree(ooxmltest.Shape(2, ph("ftr", 1), at(700), ooxmltest.TextBody(dpara("", plain("Handout "), field))))+
+			`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:handoutMaster>`)
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/handoutMaster", "handoutMasters/handoutMaster1.xml")
+
+	for _, workers := range []int{1, 4} {
+		doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true, Workers: workers})
+		for _, part := range doc.Parts {
+			var footers []string
+			for _, b := range part.Blocks {
+				if b.Kind != gofastcore.KindFooter {
+					continue
+				}
+				footers = append(footers, b.Text)
+				if strings.HasPrefix(b.Text, "Page ") {
+					// The bold run after the number, wherever it moved.
+					if len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != "of the deck" {
+						t.Errorf("slide %d, %d workers: spans %+v of %q", part.Number, workers, b.Spans, b.Text)
+					}
+				}
+			}
+			var want []string
+			switch part.Number {
+			case 1:
+				want = []string{"Page 1 of the deck", "Handout ‹#›"}
+			case 2:
+			default:
+				want = []string{"Page " + strconv.Itoa(part.Number) + " of the deck"}
+			}
+			if strings.Join(footers, "|") != strings.Join(want, "|") {
+				t.Errorf("slide %d, %d workers: footers %q, want %q", part.Number, workers, footers, want)
+			}
+		}
+	}
+}
+
+// An action that starts a program, opens a file or runs a macro counts
+// once for each link, as go-fast-msbin counts the links of a .ppt file
+// and as core counts places: runs one after another in a text body
+// (across paragraphs too) with the same action and relationship are one
+// link, however many runs it is written in; a shape's action is one,
+// on a click and on the mouse passing over it.
+func TestPowerPointActionsCountedPerLink(t *testing.T) {
+	file := func(id, text string) string {
+		return drun("", `<a:hlinkClick r:id="`+id+`" action="ppaction://hlinkfile"/>`, text)
+	}
+	macro := func(name, text string) string {
+		return drun("", `<a:hlinkClick r:id="" action="ppaction://macro?name=`+name+`"/>`, text)
+	}
+	for _, c := range []struct {
+		name   string
+		shapes string
+		want   int
+	}{
+		{"one link in five runs", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "the "), file("rId2", "bud"), file("rId2", "get"), file("rId2", ","), file("rId2", " now"))), 1},
+		{"one link over two paragraphs", box(2, 10, 10, 400, 100, "", dpara("", plain("Open "), file("rId2", "the")), dpara("", file("rId2", "budget"), plain("."))), 1},
+		{"two links, one after the other", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "this"), file("rId3", "that"))), 2},
+		{"one file linked twice", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "here"), plain(" and "), file("rId2", "there"))), 2},
+		{"two macros", box(2, 10, 10, 400, 100, "", dpara("", macro("Run", "run"), macro("Run", " it"), macro("Stop", "stop"))), 2},
+		{"in two shapes", box(2, 10, 10, 400, 100, "", dpara("", file("rId2", "here"))) + box(3, 10, 200, 400, 100, "", dpara("", file("rId2", "here"))), 2},
+		{"a shape's click and hover", `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Button"><a:hlinkClick r:id="rId2" action="ppaction://hlinkfile"/>` +
+			`<a:hlinkHover r:id="" action="ppaction://macro?name=Glow"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+			ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr>` + ooxmltest.TextBody(dpara("", file("rId2", "Budget"))) + `</p:sp>`, 2},
+	} {
+		pkg := deck(ooxmltest.Slide{Shapes: c.shapes})
+		for pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/budget.xlsx") != "rId2" {
+		}
+		pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/plan.xlsx") // rId3
+		msgs, _ := warningsOf(powerpoint(t, pkg, nil), gofastcore.WarnInputActiveContent)
+		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none was run"
+		if len(msgs) != 1 || msgs[0] != want {
+			t.Errorf("%s: input.active_content %q, want %q", c.name, msgs, want)
+		}
+	}
+}
+
+// A link to another presentation (ppaction://hlinkpres) opens a file, at
+// one of its slides: it is active content, as an action that opens a
+// file is, with the same message; on text its address is still given as
+// a link's, and a picture that carries it is not a link. A jump to a
+// slide of the same presentation is neither.
+func TestPowerPointLinkToAnotherPresentation(t *testing.T) {
+	pres := `<a:hlinkClick r:id="rId2" action="ppaction://hlinkpres?slideindex=3&amp;slidetitle=Results"/>`
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 100, "",
+		dpara("", plain("See "), drun("", pres, "the results"), plain(", or "),
+			drun("", `<a:hlinkClick r:id="" action="ppaction://hlinksldjump"/>`, "the next slide"), plain("."))) +
+		strings.Replace(picture(3, "rId3", "", 10, 300, 50, 50, ""), `"/><p:cNvPicPr/>`, `">`+pres+`</p:cNvPr><p:cNvPicPr/>`, 1)})
+	for pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "Results.pptx") != "rId2" {
+	}
+	pkg.Rel("ppt/slides/slide1.xml", ooxmltest.RelImage, "../media/image1.png") // rId3
+	pkg.AddBytes("ppt/media/image1.png", "image/png", pngBytes(t, 4, 3))
+	doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true})
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  paragraph "See the results, or the next slide." ["the results" ->Results.pptx]`,
+		`  image image(ppt/media/image1.png image/png 4x3 0 bytes)`,
+	)
+	expectHrefs(t, "a picture linked to another presentation", doc, "")
+	var codes []string
+	for _, w := range doc.Warnings {
+		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
+	}
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none was run (info)"
+	if strings.Join(codes, "\n") != want {
+		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
+	}
 }
 
 // An action that opens a file (ppaction://hlinkfile) is active content,

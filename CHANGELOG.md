@@ -9,6 +9,108 @@ minor version may change the API.
 
 ### Changed
 
+- go-fast-core v0.1.33 is required, for `Image.Href` and
+  `ExternalReferenceMessage`. On its own the new version changes no
+  file of the corpus.
+
+- **PowerPoint: a link to another presentation is an action that opens a
+  file.** A link or a shape whose action is `ppaction://hlinkpres` opens
+  another presentation at one of its slides, in the program that opens
+  it, which may run what it holds: it is counted in
+  `input.active_content` with the actions that open a file, in the same
+  message, as go-fast-msbin counts it in a `.ppt` file. On text its
+  address is still given as a link's; a picture that carries it is not
+  a link (no `Image.Href`). Before, it was a plain link.
+  - **In the corpus:** 1 of 6,702 files changes, only in this count:
+    python-pptx's `act-props.pptm` from 3 actions to 4.
+
+- **PowerPoint: an action that starts a program, opens a file or runs a
+  macro counts once for each link**, not for each run of text that
+  carries it, as go-fast-msbin counts the links of a `.ppt` file and as
+  core counts places: runs one after another in a text body, across
+  paragraphs too, with the same action and relationship are one link,
+  however many runs it is written in; a run without it, or with
+  another, ends it. A shape's actions, on a click and on the mouse
+  passing over it, are one (before, two).
+  - **In the corpus:** 1 of 6,702 files changes, only in this count:
+    POI's `PPTWithAttachments.pptm` from 13 to 2, its two links to files
+    being written in 7 and 6 runs.
+
+- **PowerPoint: a slide-number field of the notes master shows each
+  slide's number.** The notes master's header, footer and own text are
+  given after each slide's notes; a slide-number field in them now shows
+  that slide's number, as the slide's own notes page shows it and as
+  go-fast-msbin fills it in a `.ppt` file. Before, it showed the text
+  the file saved with it (`‹#›`) on every slide. The notes master is
+  still read once; the number is put in for each slide, and spans after
+  it move with it. The handout master's field keeps the saved text.
+  - **In the corpus:** no file changes: no notes master of the corpus
+    has a slide-number field outside its number placeholder, which is
+    not read (PowerPoint fills it in when it prints).
+
+- **PowerPoint: pictures, objects, charts, SmartArt diagrams and clips on
+  the notes master are counted** in `input.unread_content`, with the
+  kinds of a notes page's ("picture in speaker notes", "object in
+  speaker notes", …), once for the notes master however many notes
+  pages it is behind. The notes master is read with the first notes
+  page, so a presentation without notes does not count it. Before,
+  they were counted nowhere.
+  - **In the corpus:** 4 of 6,702 files change, only in this warning:
+    3 gain "picture in speaker notes" (two LibreOffice tests with 2
+    logos on the notes master, a python-pptx file with 1), and one goes
+    from "1 object in speaker notes" to that and 1 picture.
+
+- **A relationship outside the file with no target is not counted** in
+  `input.external_reference`, in any format: one whose `Target` is
+  empty or missing refers to nothing. Before, it counted as a place
+  like any other.
+  - **In the corpus:** 2 of 6,702 files change, only in this count, from
+    1 to none: POI's `64450.xlsx` and a fuzzed copy of it, whose pivot
+    cache definition has an `externalLinkPath` relationship with no
+    `Id` and no `Target`; their caches' source is a sheet of the
+    workbook. (They had gained the count with the pivot caches, above,
+    which is not released.)
+
+- **A picture that is a link says where it links to** (`Image.Href`,
+  new in go-fast-core v0.1.33), whether or not `Options.Spans` is set:
+  it is a field of the image, not a span, as go-fast-rtf gives it. The
+  rule is decided in one place (`internal/media.Links`), for the series
+  to settle. `Markdown()` writes the link around the picture. Before,
+  the link was lost.
+  - **Word:** a picture with a link of its own (`a:hlinkClick` of
+    `wp:docPr` or of the picture's or shape's `cNvPr`, a VML shape's
+    `href`), else the `w:hyperlink` (`#name` for a bookmark) or the
+    `HYPERLINK` field whose result it is in.
+  - **PowerPoint, Excel:** a picture with a click link (`a:hlinkClick`
+    of its `cNvPr`), on a layout or master too, given on every slide
+    that shows it. An action that starts a program, opens a file or
+    runs a macro is not a link and stays in `input.active_content`.
+    Excel writes a place in the workbook as `#Sheet2!A1`, which is
+    given as written.
+  - **Visio:** a picture shape with a link: the shape's (its default
+    link, else its first, the place in the target after `#`).
+  - **Cost:** the address counts against `Limits.MaxTextBytes` as a
+    link's does, each time it is written (on every slide a master's
+    picture is repeated on).
+  - **In the corpus:** 73 pictures in 23 of 6,702 files gain a link (44
+    in 13 Word files, 17 in 4 PowerPoint files, 12 in 6 Excel files,
+    among them a LibreOffice test of a picture's link in each format);
+    nothing else changes.
+
+- **`input.external_reference` is worded by core**
+  (`ExternalReferenceMessage`), as in every go-fast library: "3
+  references to files or addresses outside the document; nothing was
+  fetched" ("1 reference to a file or address …" for one). Before, each
+  format had its own words: Word "3, not counting hyperlinks; …",
+  PowerPoint "3 links to pictures, media or files outside the
+  presentation; …", Excel "3 links to other workbooks or files; …",
+  Visio "3 links to pictures, data or files outside the drawing; …".
+  Those named what a reference may be, not what the file's are, so the
+  message names no kinds. The number is unchanged.
+  - **In the corpus:** the 263 of 6,702 files that have the warning
+    (143 Word, 90 Excel, 30 PowerPoint) change in its wording only; no
+    number changes and no other file changes.
+
 - **Excel: a pivot cache whose source is outside the file counts in
   `input.external_reference`**, once per cache, as a reference of the
   workbook as a whole by core's rule. Before, nothing was counted.
@@ -23,16 +125,14 @@ minor version may change the API.
   - **Not counted:** a connection to the workbook's own data model, to a
     range of it, or to a query it holds (Power Query, `$Workbook$`). The
     connections of a binary workbook are records that are not read: its
-    caches drawn from one count only where it lists no connections.
-  - **In the corpus:** 27 of 6,744 files change, only in this count: 19
+    caches drawn from one count only where it lists no connections. Nor
+    does a relationship with no target (see below).
+  - **In the corpus:** 25 of 6,744 files change, only in this count: 19
     gain it from connections (OLAP and relational test files of the Open
     XML SDK, 1 to 6 caches each), 6 from another workbook (among them
     both copies of `column-style-autofilter.xlsx`, 5 caches each; two
     ClosedXML files with a cache from a connection too, 2 each; one,
-    with a link to a workbook already counted, goes from 1 to 2), and 2
-    (`64450.xlsx` and a fuzzed copy of it) from an external relationship
-    of the definition that has no address and that nothing names; their
-    caches' source is a sheet of the workbook.
+    with a link to a workbook already counted, goes from 1 to 2).
 
 - **PowerPoint: an action that opens a file is active content.** A
   link or a shape whose action is `ppaction://hlinkfile` opens the file
@@ -43,12 +143,12 @@ minor version may change the API.
   names it: "3 actions that start a program, open a file or run a
   macro; none was run". On text the file's address is still given as a
   link's. Before, it was read as a plain hyperlink and raised nothing.
-  As for the other actions, each run of text that carries one counts.
+  Each link that carries one counts once (see below).
   - **In the corpus:** 5 of 6,744 files change, only in this warning:
-    3 gain the action that opens a file (one goes from none to 13, its
-    two linked texts being written in 5 and 8 runs; one from none to
-    1; one from 2 to 3), and 2 change only in the wording of the
-    message.
+    3 gain the action that opens a file (one goes from none to 2, its
+    two linked texts, written in 13 runs, counting once each; one from
+    none to 1; one from 2 to 3), and 2 change only in the wording of
+    the message.
 
 - **PowerPoint: speaker notes are the text of every shape of the notes
   page**, as go-fast-msbin reads the notes of a `.ppt` file, by one

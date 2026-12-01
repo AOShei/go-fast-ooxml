@@ -88,7 +88,7 @@ func TestWordFieldsThatReferOutside(t *testing.T) {
 	doc := word(t, pkg, nil)
 	// Body 6 (INCLUDETEXT, INCLUDEPICTURE, IMPORT, LINK, INCLUDE, the
 	// nested INCLUDETEXT); header, footnote, endnote and comment 1 each.
-	expectWarning(t, doc, gofastcore.WarnInputExternalReference, gofastcore.SeverityWarning, "10, not counting hyperlinks; nothing was fetched")
+	expectWarning(t, doc, gofastcore.WarnInputExternalReference, gofastcore.SeverityWarning, "10 references to files or addresses outside the document; nothing was fetched")
 	// Body 2, footer 1.
 	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo, "3 DDE fields, which ask another program for data; none was run")
 
@@ -139,8 +139,8 @@ func TestWordFieldsCountedOnce(t *testing.T) {
 	// nothing uses them. A field that brings in one of them, from its
 	// result, is one place with it (same); any other is a place of its
 	// own (apart).
-	same := "2, not counting hyperlinks; nothing was fetched"
-	apart := "3, not counting hyperlinks; nothing was fetched"
+	same := "2 references to files or addresses outside the document; nothing was fetched"
+	apart := "3 references to files or addresses outside the document; nothing was fetched"
 	cases := []struct {
 		name, body, want string
 	}{
@@ -172,7 +172,7 @@ func TestWordFieldsCountedOnce(t *testing.T) {
 	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr",
 		para(complexField(vml("rId1"), `INCLUDEPICTURE "C:\\pictures\\logo.png" \d`)))
 	pkg.ExternalRel("word/header1.xml", ooxmltest.RelImage, "file:///C:/pictures/logo.png")
-	expectWarning(t, word(t, pkg, nil), gofastcore.WarnInputExternalReference, gofastcore.SeverityWarning, "1, not counting hyperlinks; nothing was fetched")
+	expectWarning(t, word(t, pkg, nil), gofastcore.WarnInputExternalReference, gofastcore.SeverityWarning, "1 reference to a file or address outside the document; nothing was fetched")
 }
 
 // A field's type is read by go-fast-core's fieldcode, as go-fast-msbin

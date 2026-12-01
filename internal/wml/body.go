@@ -15,6 +15,8 @@ import (
 	"github.com/AOShei/go-fast-core/hidden"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-core/xmlscan"
+	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/AOShei/go-fast-ooxml/internal/media"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/omml"
 	"github.com/AOShei/go-fast-ooxml/internal/opc"
@@ -141,7 +143,7 @@ func (p *parser) fieldChar() {
 		if n := len(p.fields); n > 0 && p.fields[n-1].inCode {
 			f := &p.fields[n-1]
 			f.inCode = false
-			if p.r.opts.Spans {
+			if p.r.links() {
 				f.href = p.fieldLink(f.code)
 			}
 		}
@@ -652,13 +654,13 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		if k != xmlscan.Start {
 			continue
 		}
-		if p.r.opts.Spans && s.Is(ns.Word, "hyperlink") {
+		if p.r.links() && s.Is(ns.Word, "hyperlink") {
 			p.href, p.hrefDepth = p.linkTarget(), s.Depth()
 		}
 		if s.Is(ns.Word, "fldSimple") {
 			// A field written in one piece: its code is an attribute.
 			if code, ok := s.Attr(ns.Word, "instr"); ok {
-				if target := p.fieldLink(code); target != "" && p.r.opts.Spans {
+				if target := p.fieldLink(code); target != "" && p.r.links() {
 					p.href, p.hrefDepth = target, s.Depth()
 				}
 				code = bytes.TrimSpace(code)
@@ -915,6 +917,11 @@ func (p *parser) put(pc piece) {
 	}
 	bt.Close(h)
 }
+
+// links reports whether the targets of hyperlinks are wanted: for the
+// spans of text (Options.Spans), or for the pictures in links
+// (media.Links). A run's span is given its link only with Spans.
+func (r *reader) links() bool { return r.opts.Spans || media.Links(r.opts) }
 
 // linkTarget returns where the w:hyperlink element being read points: an
 // address outside the document, or a place inside it as "#name".
@@ -1462,6 +1469,10 @@ func (p *parser) drawing(deleted bool) {
 	var nameOver int64
 	var external, line bool
 	object := false // an object linked outside has been counted
+	// own is where the drawing links to of its own (a:hlinkClick of
+	// wp:docPr or of a shape's or picture's properties, or a VML shape's
+	// href), if media.Links: the first given.
+	own := ""
 	boxes := len(p.after)
 	// The drawing is declared hidden whole by wp:docPr hidden. A part of
 	// it is by the element that holds it: a VML shape or group whose
@@ -1530,6 +1541,15 @@ func (p *parser) drawing(deleted bool) {
 				alt = p.clean(v, clean.Prose)
 			} else if v, ok := s.Attr(xmlscan.NoSpace, "title"); ok && alt == "" {
 				alt = p.clean(v, clean.Prose)
+			}
+		case s.Is(ns.Draw, "hlinkClick"):
+			// What clicking the drawing opens. An action that starts a
+			// program is not a link.
+			action, _ := s.Attr(xmlscan.NoSpace, "action")
+			if id, ok := s.Attr(ns.Rel, "id"); ok && own == "" && media.Links(p.r.opts) && !dml.StartsProgram(action) {
+				if rel, found := p.rels[string(id)]; found && rel.External {
+					own = rel.Target // cleaned when the relationships were read
+				}
 			}
 		case s.Is(ns.WordShape, "cNvPr"), s.Is(ns.WordGroup, "cNvPr"), s.Is(ns.Picture, "cNvPr"):
 			// A shape's or group's own properties (a picture's are one
@@ -1604,6 +1624,9 @@ func (p *parser) drawing(deleted bool) {
 			if v, ok := s.Attr(ns.Office, "hr"); ok && vmlOn(v) {
 				line, lineUnseen = true, len(hid) > 0
 			}
+			if v, ok := s.Attr(xmlscan.NoSpace, "href"); ok && own == "" && media.Links(p.r.opts) {
+				own = p.r.lost.Address(string(v))
+			}
 		case s.Is(ns.Word, "txbxContent"):
 			// A text box: its paragraphs follow the one it hangs on.
 			outerCell := p.cell
@@ -1643,10 +1666,18 @@ func (p *parser) drawing(deleted bool) {
 		return
 	}
 	p.produced++
-	// What a picture says counts as text does: its alternative text and,
-	// if the picture is not in the file, its address, which like a
-	// link's may be given any number of times.
-	said := gofastcore.BlockCost + len(alt)
+	// Where the picture links to (media.Links): its own link, else the
+	// hyperlink or the HYPERLINK field whose result it is in.
+	href := own
+	if href == "" && media.Links(p.r.opts) {
+		if href = p.href; href == "" {
+			href = p.fieldHref
+		}
+	}
+	// What a picture says counts as text does: its alternative text, where
+	// it links to and, if the picture is not in the file, its address,
+	// which like a link's may be given any number of times.
+	said := gofastcore.BlockCost + len(alt) + len(href)
 	if external {
 		said += len(target)
 	}
@@ -1657,7 +1688,7 @@ func (p *parser) drawing(deleted bool) {
 	if external {
 		// A picture that is not in the file: named, not fetched.
 		b := gofastcore.Block{
-			Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{},
+			Kind: gofastcore.KindImage, Text: alt, Image: &gofastcore.Image{Href: href},
 			Attrs: map[string]string{"href": target},
 		}
 		if picUnseen {
@@ -1667,6 +1698,7 @@ func (p *parser) drawing(deleted bool) {
 		return
 	}
 	b := p.r.imageBlock(target, alt)
+	b.Image.Href = href
 	if picUnseen {
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}

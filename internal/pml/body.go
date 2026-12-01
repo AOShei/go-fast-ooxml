@@ -215,9 +215,9 @@ func (pg *page) pic(g *group) {
 		}
 	}
 	pg.place(&sh, g)
-	if pg.role == roleNotes {
-		// Speaker notes are text: what else a notes page holds is
-		// counted, not read.
+	if pg.role.notes() {
+		// Speaker notes are text: what else a notes page or the notes
+		// master holds is counted, not read.
 		switch {
 		case sh.media:
 			pg.count(unreadNotesMedia)
@@ -240,7 +240,8 @@ func (pg *page) pic(g *group) {
 		switch {
 		case pg.p.opts.Images == gofastcore.ImagesNone:
 			pg.sawImage = true
-		case !pg.said(gofastcore.BlockCost + len(sh.alt)):
+		case !pg.said(gofastcore.BlockCost + len(sh.alt) + len(sh.href)):
+			// Where the picture links to counts as a link's address does.
 			return
 		case rel.External:
 			// A picture that is not in the file: named, not fetched. Its
@@ -248,12 +249,13 @@ func (pg *page) pic(g *group) {
 			if !pg.said(len(rel.Target)) {
 				return
 			}
-			pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindImage, Text: sh.alt, Image: &gofastcore.Image{},
+			pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindImage, Text: sh.alt, Image: &gofastcore.Image{Href: sh.href},
 				Attrs: map[string]string{"href": rel.Target}})
 		default:
 			found, err := pg.p.image(rel.Target)
 			pg.fail(rel.Target, err, false)
 			img := *found
+			img.Href = sh.href
 			pg.blocks = append(pg.blocks, gofastcore.Block{Kind: gofastcore.KindImage, Text: sh.alt, Image: &img})
 		}
 		if len(pg.blocks) > first {
@@ -310,7 +312,7 @@ func (pg *page) frame(g *group) {
 			id, _ := s.Attr(ns.Rel, "id")
 			pg.places.Use(pg.rels, id)
 			object = true
-		case s.Is(ns.Pres, "pic") && pg.role == roleNotes:
+		case s.Is(ns.Pres, "pic") && pg.role.notes():
 			s.Skip() // what an object looks like: the object is counted
 		case s.Is(ns.Pres, "pic"):
 			pg.pic(g) // what an embedded object looks like on the slide
@@ -331,7 +333,7 @@ func (pg *page) frame(g *group) {
 		pg.places.Restore(held)
 	}
 	pg.place(&sh, g)
-	if object && pg.role == roleNotes {
+	if object && pg.role.notes() {
 		pg.count(unreadNotesObject) // once, in whichever forms it is given
 	}
 }

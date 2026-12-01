@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/clean"
@@ -659,6 +661,13 @@ func (pg *page) addPaper(blocks []gofastcore.Block, which int, own [2]bool, room
 		}
 		paper = kept
 	}
+	if which == 0 && p.paperNumbered {
+		// The notes master's slide-number fields show this slide's
+		// number, as on the slide's own notes page.
+		var more int
+		paper, more = numbered(paper, pg.number)
+		bytes += more
+	}
 	switch n := int64(len(paper)); {
 	case n == 0:
 	case p.repeated.Add(-n) < 0:
@@ -673,10 +682,62 @@ func (pg *page) addPaper(blocks []gofastcore.Block, which int, own [2]bool, room
 	return blocks
 }
 
+// notesNumber stands for the slide's number in what a slide-number field
+// of the notes master shows, while the notes master is read once for all
+// notes pages: each notes page puts its slide's number in its place
+// (numbered), as the slide's own notes page shows it. It is made of
+// characters of a private use area, which cleaning keeps.
+const notesNumber = "\uF8F0\uF8F1\uF8F2"
+
+// numbered returns blocks with number in place of notesNumber, copied
+// where it is in them, and how many bytes longer they are.
+func numbered(blocks []gofastcore.Block, number string) ([]gofastcore.Block, int) {
+	out, more, copied := blocks, 0, false
+	for i := range blocks {
+		if !strings.Contains(blocks[i].Text, notesNumber) {
+			continue
+		}
+		if !copied {
+			out, copied = slices.Clone(blocks), true
+		}
+		b := &out[i]
+		b.Spans = slices.Clone(b.Spans)
+		grow := len(number) - len(notesNumber)
+		// From the last to the first, so that the places of those before
+		// stay where they are.
+		for at := strings.LastIndex(b.Text, notesNumber); at >= 0; at = strings.LastIndex(b.Text[:at], notesNumber) {
+			end := at + len(notesNumber)
+			b.Text = b.Text[:at] + number + b.Text[end:]
+			for j := range b.Spans {
+				sp := &b.Spans[j]
+				sp.Start = moved(sp.Start, at, end, grow)
+				sp.End = moved(sp.End, at, end, grow)
+			}
+			more += grow
+		}
+	}
+	return out, more
+}
+
+// moved returns where the place n of a text is once the bytes from at to
+// end are replaced by grow more: after them it moves by grow, within them
+// it goes to their start.
+func moved(n, at, end, grow int) int {
+	switch {
+	case n >= end:
+		return n + grow
+	case n > at:
+		return at
+	}
+	return n
+}
+
 // readPaper reads the notes master (which 0) or the handout master (1)
 // once: its header and footer, and text of its own. The frames its pages
 // fill in, the date and the page number are not read. A header or footer
-// the master switches off (p:hf) is declared hidden.
+// the master switches off (p:hf) is declared hidden. A slide-number field
+// of the notes master's text shows each slide's number (notesNumber); one
+// of the handout master's, the number it was saved with.
 func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []int8, bytes int) {
 	p.paperOnce[which].Do(func() {
 		name := p.masters[which]
@@ -694,6 +755,9 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			}
 		}
 		pg.name, pg.number = name, ""
+		if which == 0 {
+			pg.number = notesNumber
+		}
 		pg.role = [2]role{roleNotesMaster, roleHandout}[which]
 		pg.index(rels)
 		pg.pal = dml.Palette{Theme: th, Map: dml.DefaultMap}
@@ -724,21 +788,30 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 		bytes := 0
 		for i := range blocks {
 			bytes += blockBytes(&blocks[i])
+			if which == 0 && strings.Contains(blocks[i].Text, notesNumber) {
+				p.paperNumbered = true
+			}
 		}
 		p.paper[which], p.paperFrom[which], p.paperBytes[which] = blocks, from, bytes
 		if which == 0 && len(pg.phs) > 0 {
 			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
+		if which == 0 {
+			p.notesUnread = pg.unread
+		}
 	})
 	return p.paper[which], p.paperFrom[which], p.paperBytes[which]
 }
 
 // blockBytes is what a block a slide repeats from its layout, master or
 // notes master takes from the text budget each time: BlockCost, its text,
-// its links, and the cells of a table.
+// its links and where a picture links to, and the cells of a table.
 func blockBytes(b *gofastcore.Block) int {
 	n := gofastcore.BlockCost + len(b.Text) + len(b.Attrs["href"])
+	if b.Image != nil {
+		n += len(b.Image.Href)
+	}
 	for _, sp := range b.Spans {
 		n += len(sp.Href)
 	}

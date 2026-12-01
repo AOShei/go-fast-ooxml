@@ -127,6 +127,22 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **A picture that is a link says where it links to** (`Image.Href`),
+  whether or not `Options.Spans` is set: it is a field of the image, not
+  a span (as go-fast-rtf gives it). It counts against the text a
+  document may hold as a link's address does. In Word, a
+  picture with a link of its own (`a:hlinkClick` of `wp:docPr` or of
+  the picture's or shape's properties, a VML shape's `href`), else the
+  hyperlink (`w:hyperlink`, `#name` for a bookmark) or the `HYPERLINK`
+  field whose result it is in; in PowerPoint and Excel, a picture with a
+  click link (`a:hlinkClick` of its `cNvPr`; Excel writes a place in the
+  workbook as `#Sheet2!A1`), on a layout or master too; in Visio, a
+  picture shape with a link, which is the shape's (its default link,
+  else its first). A PowerPoint action that starts a program, opens a
+  file or runs a macro is not a link: it is counted in
+  `input.active_content`. `Markdown()` writes the link around the
+  picture. A picture not in the file is named by `Attrs["href"]`, which
+  is apart from this.
 - **Symbol fonts are translated.** Text in Symbol, Wingdings, Wingdings 2,
   Wingdings 3 or Webdings is codes of the font, not letters: "ü" in
   Wingdings is a check mark. It is written as the characters Unicode gives
@@ -196,8 +212,13 @@ with warnings that say what could not.
   itself (an attached template, a mail merge's data source, a link to
   another workbook, the source of a pivot cache outside the workbook)
   once. The same address used in two places counts
-  twice. Nothing is fetched. A part of an Office file names what is
-  outside by relationships (hyperlinks are not counted): each element of
+  twice. Nothing is fetched. The message is core's
+  (`ExternalReferenceMessage`), the same in all four formats and in
+  every go-fast library: "3 references to files or addresses outside
+  the document; nothing was fetched". It names no kinds: what is
+  counted is not told apart by kind. A part of an Office file names what is
+  outside by relationships (hyperlinks are not counted, nor one with no
+  target, empty or missing, which refers to nothing): each element of
   its content that names one is a place, where it is read. That is a
   picture (`a:blip`, `v:imagedata`) and a picture that fills a shape, a
   group, a table cell, a background, a part of a chart or a node of a
@@ -222,7 +243,8 @@ with warnings that say what could not.
   counted: Excel's legacy VML drawings, the building blocks of Word's
   glossary (which are counted, not read), the frames of a Word document
   saved as a web page (`webSettings`), the charts of PowerPoint layouts
-  and masters. An action that opens a file (`ppaction://hlinkfile`) is
+  and masters. An action that opens a file (`ppaction://hlinkfile`, or
+  `ppaction://hlinkpres`, another presentation at one of its slides) is
   not counted here: it is counted in `input.active_content`, as an
   action that starts a program is, and on text its address is given as
   a link's.
@@ -782,7 +804,7 @@ placeholder it takes after, on the layout or the master.
 | Date, footer and slide-number placeholders | `footer`. A slide-number field shows the slide's number |
 | Text the layout or the master has of its own | `header` if it is in the upper half of the slide, `footer` if in the lower; on every slide that shows it, once where layout and master repeat each other |
 | Speaker's notes | The text of every shape of the slide's notes page, placeholders and text boxes alike: `note` blocks of type `speaker`, one for each paragraph, with its formatting and links (`Options.Spans`), in the order the shapes of a slide are read in (a placeholder that has no place of its own takes the notes master's). A table is a `table` block with the name of its frame, as on a slide. A slide-number field shows the slide's number. The frame of the picture of the slide, and the date and the page number, which PowerPoint fills in when it prints, are not read. go-fast-msbin reads the notes of a `.ppt` file the same way |
-| Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden` |
+| Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden`. A slide-number field in the notes master's header, footer or own text shows the number of the slide whose notes page it is behind, as go-fast-msbin fills it in; the handout master's shows what the file saved |
 | Header and footer of the handouts | `header` and `footer` blocks from the handout master, once, after the first slide |
 | Comments, in both the older and the threaded form | `note` blocks of type `comment`, with author and date; replies follow the comment. A threaded comment anchored to a shape or group follows that shape's or group's blocks. One anchored to a range of a shape's text follows the block holding the range's first character. Other comments come after the speaker's notes: those in the older form, placed at a point of the slide, those anchored to nothing, and those whose shape gives no block |
 
@@ -813,15 +835,24 @@ the same for any number of workers.
 what a notes page holds besides text and tables, counted there by kind
 ("picture in speaker notes", "chart in speaker notes", "SmartArt diagram
 in speaker notes", "object in speaker notes", "audio or video clip in
-speaker notes"), an object given in two forms once;
+speaker notes"), an object given in two forms once, and what the notes
+master holds besides its text, counted with the same kinds once for the
+notes master (it is read with the first notes page; a presentation
+without notes does not count it);
 the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever
 slides are read ("2 programmable tag list"); animations. An action that
-starts a program, opens a file (`ppaction://hlinkfile`) or runs a macro
+starts a program, opens a file (`ppaction://hlinkfile`; a link to another
+presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
 start a program, open a file or run a macro; none was run") and never
-run; on text, the address of a file it opens is given as a link's.
+run; on text, the address of a file it opens is given as a link's. Each
+link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
+after another in a text body, across paragraphs too, with the same
+action and relationship are one link however many runs it is written
+in, and a shape's actions (on a click, on the mouse passing over it)
+are one.
 
 ## Visio drawings
 

@@ -6,7 +6,6 @@ package sml
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -373,7 +372,7 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
-			fmt.Sprintf("%d links to other workbooks or files; nothing was fetched", external))
+			gofastcore.ExternalReferenceMessage(external, ""))
 	}
 	if len(unread) > 0 {
 		kinds := make([]string, 0, len(unread))

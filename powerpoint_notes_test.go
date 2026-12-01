@@ -168,6 +168,59 @@ func TestPowerPointNotesContentThatIsNotRead(t *testing.T) {
 	}
 }
 
+// What the notes master holds besides its header, footer and text, which
+// it puts on every notes page, is counted as a notes page's is, once
+// for the notes master however many notes pages there are; it is read
+// with the notes, so a presentation with no notes does not count it.
+func TestPowerPointNotesMasterContentThatIsNotRead(t *testing.T) {
+	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	ole := `<p:oleObj name="Worksheet" r:id="rId3" progId="Excel.Sheet.12"><p:embed/>` + picture(21, "rId1", "", 40, 300, 200, 100, "") + `</p:oleObj>`
+	build := func(notes ...string) *ooxmltest.Package {
+		slides := make([]ooxmltest.Slide, len(notes))
+		for i, n := range notes {
+			slides[i] = ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide"))), Notes: n}
+		}
+		pkg := deck(slides...)
+		pkg.Add("ppt/notesMasters/notesMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml",
+			`<p:notesMaster`+presNS+`><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`+
+				ooxmltest.Shape(2, ph("body", 3), ooxmltest.Xfrm(40, 300, 460, 40), ooxmltest.TextBody(dpara("", plain("Click to edit Master text styles"))))+
+				picture(10, "rId1", "A logo", 40, 700, 50, 20, "")+
+				frame(11, 40, 600, 200, 100, chartURI, `<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId2"/>`)+
+				frame(12, 40, 650, 200, 100, diagramURI, `<dgm:relIds`+dgmNS+` r:dm="rId2" r:lo="rId2" r:qs="rId2" r:cs="rId2"/>`)+
+				frame(13, 300, 650, 200, 100, "http://schemas.openxmlformats.org/presentationml/2006/ole", ole)+
+				`</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`)
+		pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster", "notesMasters/notesMaster1.xml")
+		return pkg
+	}
+	unread := func(doc *gofastcore.Document) string {
+		msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent)
+		return strings.Join(msgs, "|")
+	}
+	say := noteShapes(dpara("", plain("Say this.")))
+	withPicture := say + picture(20, "rId1", "A photograph", 40, 500, 100, 100, "")
+	for _, c := range []struct {
+		name  string
+		notes []string
+		want  string
+	}{
+		{"two notes pages", []string{say, say}, "1 SmartArt diagram in speaker notes, 1 chart in speaker notes, 1 object in speaker notes, 1 picture in speaker notes"},
+		{"and a picture of a notes page", []string{withPicture, say}, "1 SmartArt diagram in speaker notes, 1 chart in speaker notes, 1 object in speaker notes, 2 picture in speaker notes"},
+		{"no notes", []string{"", ""}, ""},
+	} {
+		for _, workers := range []int{1, 4} {
+			if got := unread(powerpointWith(t, build(c.notes...), workers)); got != c.want {
+				t.Errorf("%s, %d workers: input.unread_content %q, want %q", c.name, workers, got, c.want)
+			}
+		}
+	}
+}
+
+// powerpointWith reads a presentation with the given number of workers.
+func powerpointWith(t *testing.T, pkg *ooxmltest.Package, workers int) *gofastcore.Document {
+	t.Helper()
+	return powerpoint(t, pkg, &gofastcore.Options{Workers: workers})
+}
+
 // A part named as a slide's notes that is not a notes page gives no
 // notes.
 func TestPowerPointNotesPartOfAnotherKind(t *testing.T) {
