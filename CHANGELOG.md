@@ -73,6 +73,15 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **go-fast-core v0.2.1 is required.** Its `oleobject` now takes the
+  stream that holds an embedded object. As a result, 53 Word, Excel and
+  PowerPoint documents in the old binary formats, embedded as OLE
+  objects in 23 files of the corpus and the `.doc` twins, are now named
+  (`oleObject2.doc`, `application/msword`, with their size) and reported
+  with `child.unsupported` (warning), as this library does not read the
+  binary formats. Before, an empty stream beside them was taken for the
+  object: `child.failed` (error), "input is 0 bytes". No other output
+  changes.
 - **Word: no numbers in a cell merged into the one above it**: a
   numbered paragraph in a cell merged into the cell above it
   (`w:vMerge` continue) is neither numbered nor counted. This is how
