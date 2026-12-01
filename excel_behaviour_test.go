@@ -1,6 +1,7 @@
 package gofastooxml_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -767,9 +768,11 @@ func TestExcelDamagedSheet(t *testing.T) {
 	}
 }
 
-// A region too large for one table is written as several, each a run of
-// its rows; the later ones say that they continue the one before.
-func TestExcelVeryLargeRegionIsSplit(t *testing.T) {
+// A region is one table however large: go-fast is not a chunker, and
+// nothing is cut into pieces by size (core README, Series conventions).
+// What bounds it, Extractor.MaxCells or the limit on text, cuts it off
+// with limit.exceeded; nothing continues.
+func TestExcelVeryLargeRegionIsOneTable(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a sheet of 1.2 million cells")
 	}
@@ -780,17 +783,51 @@ func TestExcelVeryLargeRegionIsSplit(t *testing.T) {
 		rows.WriteString(strconv.Itoa(r))
 		rows.WriteString(`</v></c><c><v>2</v></c></row>`)
 	}
-	doc := excel(t, ooxmltest.Xlsx(ooxmltest.Sheet{Name: "L", Data: rows.String()}), nil)
+	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "L", Data: rows.String()})
+	data := pkg.Bytes()
+	doc := excel(t, pkg, nil)
 	blocks := doc.Parts[0].Blocks
-	if len(blocks) != 2 || blocks[0].Loc.Range != "A1:B524288" || blocks[1].Loc.Range != "A524289:B600000" {
+	if len(blocks) != 1 || blocks[0].Loc.Range != "A1:B600000" || len(blocks[0].Table.Rows) != n {
 		t.Fatalf("%d blocks: %s, ...", len(blocks), blocks[0].Loc.Range)
 	}
-	if got := blocks[1].Table.Rows[len(blocks[1].Table.Rows)-1][0]; got != strconv.Itoa(n) {
+	if got := blocks[0].Table.Rows[n-1][0]; got != strconv.Itoa(n) {
 		t.Errorf("last cell = %q", got)
 	}
-	if blocks[0].Continued || !blocks[1].Continued {
-		t.Errorf("continued: %v, %v; want only the second piece", blocks[0].Continued, blocks[1].Continued)
+	if blocks[0].Continued || doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+		t.Errorf("continued %v, warnings %+v", blocks[0].Continued, doc.Parts[0].Warnings)
 	}
+
+	// The bounds truncate: the rows kept, one table, limit.exceeded.
+	cut := func(what string, e *gofastooxml.Extractor, opts *gofastcore.Options) {
+		t.Helper()
+		doc, err := e.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), opts)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		ooxmltest.CheckDocument(t, doc)
+		blocks := doc.Parts[0].Blocks
+		if len(blocks) != 1 || blocks[0].Continued || len(blocks[0].Table.Rows) == 0 || len(blocks[0].Table.Rows) >= n {
+			t.Fatalf("%s: %d blocks, %d rows", what, len(blocks), len(blocks[0].Table.Rows))
+		}
+		if blocks[0].Loc.Range != "A1:B"+strconv.Itoa(len(blocks[0].Table.Rows)) {
+			t.Errorf("%s: range %s for %d rows", what, blocks[0].Loc.Range, len(blocks[0].Table.Rows))
+		}
+		if !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) && !hasCode(doc.Warnings, gofastcore.WarnLimitExceeded) {
+			t.Errorf("%s: no limit.exceeded: %+v %+v", what, doc.Parts[0].Warnings, doc.Warnings)
+		}
+	}
+	cut("cells", &gofastooxml.Extractor{MaxCells: 500_000}, nil)
+	cut("text", &gofastooxml.Extractor{}, &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 4 << 20}})
+}
+
+// hasCode reports whether a warning of the code is among ws.
+func hasCode(ws []gofastcore.Warning, code string) bool {
+	for _, w := range ws {
+		if w.Code == code {
+			return true
+		}
+	}
+	return false
 }
 
 // A band of rows ends where it ends, table or no table. A table that goes

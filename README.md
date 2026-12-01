@@ -289,7 +289,10 @@ Each band is a part like any other, with the sheet's number and name and
 what the file declares about the display of its cells. Two million cells are read in 20 to 25 MB,
 where the sheet read whole takes over 100 (`bench/README.md`). The price:
 the sheet's part is read twice, a table that runs past the end of a band is
-cut there and goes on in the next as a table marked `Continued`, declared
+cut there, at the band end the caller chose, and continues in the next band
+as a table marked `Continued` (the pieces a caller asks for are the only
+pieces of a table: go-fast is not a chunker, and reading a sheet whole
+gives each table as one block), declared
 tables are not looked up, and comments, drop-down lists, shapes and
 pictures are left to `Part`. Bands follow the order of the rows in the
 file; a damaged file that gives its rows out of order has them sorted
@@ -671,10 +674,8 @@ sheet.
 
 A comment or a drop-down list on a cell of a table follows that table
 directly instead, as a note in a cell follows its table in go-fast-core's
-rules 8 and 9:
-- the table's notes come in the order of their cells, and at one cell
-  comments come before lists;
-- in a table split by rows, a note follows the piece that holds its row.
+rules 8 and 9. The table's notes come in the order of their cells, and at
+one cell comments come before lists.
 
 A note on a cell outside every table stays at its cell. `loc.range` is
 always the note's own cell or cells.
@@ -685,15 +686,18 @@ and columns; those boundaries are a reading of the layout, so such tables
 have `origin: inferred`. Every block has its place on the sheet in
 `loc.range`. An area whose cells are so scattered that the rectangle around
 them is nearly all empty is written as one table per run of adjacent cells,
-with `table.region_split`. A table of more than about a million cells is
-written as several, each a run of its rows.
+with `table.region_split`. A table is one block however large: nothing is
+cut into pieces by size (go-fast is not a text splitter or chunker, as
+go-fast-core's README says); what bounds it are the limits below, which
+cut it off.
 
 **Limits.** Besides the limits of `gofastcore.Options`, `Extractor.MaxCells`
 bounds the cells kept from a workbook (20 million by default), and the text
 of the cells is bounded by `Limits.MaxTextBytes`, counted each time it is
 used: a long string that a million cells refer to is small in the file and
 large in the result. A sheet that reaches a limit is cut off there, with
-`limit.exceeded`.
+`limit.exceeded`: a table it reaches keeps the rows that fit, as one
+block, and nothing after it continues.
 
 A chart's table is not cells of the sheet: its `loc.range` is the cell the
 chart is anchored to, and its role is `chart` (see
