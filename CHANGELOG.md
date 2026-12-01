@@ -20,6 +20,12 @@ Built on the round-5 changes (PR #113) and on one table per region (PR
   On its own the new version changes no file of the corpus (no part
   there is in those encodings).
 
+- **The reading order of shapes is go-fast-core's package `order`**,
+  moved there from this library's `internal/order` so that go-fast-msbin
+  sorts the shapes of a `.ppt` file the same way: slides, notes pages
+  and Visio pages. The behaviour is the same; this library's copy is
+  gone. In the corpus no file changes, byte for byte.
+
 - **A table is one block however large: go-fast is not a chunker**
   (Andrew, 2026-12-01; go-fast-core README, Series conventions). An
   Excel region of more than about a million cells (2^20) was written as
