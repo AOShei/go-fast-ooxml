@@ -57,6 +57,20 @@ the benchmark batches (8,682 files).
   file of small sheets may allocate up to 0.6 MB more where the guess
   was too large (12 MB more over the batch against 445 MB less).
 
+### Removed
+
+- **The deprecated names of warning codes** (Andrew, 2026-12-01):
+  `WarnPropertiesDamaged`, `WarnPropertyTruncated`,
+  `WarnControlCharsRemoved`, `WarnUnreadContent`, `WarnPartDamaged`,
+  `WarnFormulaNoValue`, `WarnRegionSplit` and `WarnDecrypted`, kept since
+  v0.1.x as aliases of the codes go-fast-core shares. Use go-fast-core's
+  names: `gofastcore.WarnInputStreamDamaged`,
+  `WarnTextControlCharactersRemoved`, `WarnInputUnreadContent`,
+  `WarnTableFormulaNoValue`, `WarnTableRegionSplit`, `WarnInputDecrypted`
+  (or `Metadata.Encrypted`); `WarnPropertyTruncated` was no longer
+  raised (its cuts are `limit.exceeded`). The library's own codes,
+  `WarnTableFlattened` and `WarnIntegrityMismatch`, stay.
+
 ### Changed
 
 - go-fast-core v0.1.34 is required. Its other changes reach this library

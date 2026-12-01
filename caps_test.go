@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
 	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
 )
 
@@ -296,8 +295,8 @@ func TestPropertyCutsAreLimits(t *testing.T) {
 	saysOnce(t, doc, -1, "document property values longer than 65536 bytes were cut there", "(1 value, 6144 bytes left out)")
 	saysOnce(t, doc, -1, "custom document properties past 256 were not read", "(3 properties)")
 	saysOnce(t, doc, -1, "custom property names longer than 4096 bytes were cut there", "(1 name, 8 bytes left out)")
-	if warned(doc, gofastooxml.WarnPropertyTruncated) {
-		t.Error("the deprecated code is raised")
+	if warned(doc, "ooxml.property_truncated") {
+		t.Error("the code the cuts were once reported with is raised")
 	}
 }
 

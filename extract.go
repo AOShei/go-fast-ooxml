@@ -100,51 +100,6 @@ const (
 	WarnIntegrityMismatch = "ooxml.integrity_mismatch"
 )
 
-// Names of codes this library raised under its own prefix before
-// go-fast-core v0.1.2 made them shared. Each is now the shared code, so a
-// test such as w.Code == WarnPartDamaged still matches; the code strings
-// in the output changed with them. They will be removed in a later
-// release.
-const (
-	// WarnPropertiesDamaged was ooxml.properties_damaged.
-	//
-	// Deprecated: use gofastcore.WarnInputStreamDamaged; the message names
-	// the document properties.
-	WarnPropertiesDamaged = gofastcore.WarnInputStreamDamaged
-	// WarnPropertyTruncated was raised for a property value cut at 64 KiB,
-	// and for custom properties past 256.
-	//
-	// Deprecated: those cuts are now limit.exceeded
-	// (gofastcore.WarnLimitExceeded), severity error, as every other bound
-	// reports what it cuts; this code is no longer raised.
-	WarnPropertyTruncated = "ooxml.property_truncated"
-	// WarnControlCharsRemoved was ooxml.control_characters_removed.
-	//
-	// Deprecated: use gofastcore.WarnTextControlCharactersRemoved.
-	WarnControlCharsRemoved = gofastcore.WarnTextControlCharactersRemoved
-	// WarnUnreadContent was ooxml.unread_content.
-	//
-	// Deprecated: use gofastcore.WarnInputUnreadContent.
-	WarnUnreadContent = gofastcore.WarnInputUnreadContent
-	// WarnPartDamaged was ooxml.part_damaged.
-	//
-	// Deprecated: use gofastcore.WarnInputStreamDamaged.
-	WarnPartDamaged = gofastcore.WarnInputStreamDamaged
-	// WarnFormulaNoValue was ooxml.formula_no_value.
-	//
-	// Deprecated: use gofastcore.WarnTableFormulaNoValue.
-	WarnFormulaNoValue = gofastcore.WarnTableFormulaNoValue
-	// WarnRegionSplit was ooxml.region_split.
-	//
-	// Deprecated: use gofastcore.WarnTableRegionSplit.
-	WarnRegionSplit = gofastcore.WarnTableRegionSplit
-	// WarnDecrypted was ooxml.decrypted.
-	//
-	// Deprecated: use gofastcore.WarnInputDecrypted, or test
-	// Metadata.Encrypted.
-	WarnDecrypted = gofastcore.WarnInputDecrypted
-)
-
 // Extractor extracts Word, Excel, PowerPoint and Visio files. The zero value is
 // ready to use and safe for concurrent use. Its fields are the settings
 // that only this library has; everything else is in gofastcore.Options.
