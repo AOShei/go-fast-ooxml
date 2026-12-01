@@ -28,10 +28,11 @@ func bbox(sh *props) gofastcore.Rect {
 // title.
 func (pg *page) body(sh *props) (title bool) {
 	s, t := &pg.s, &pg.text
-	if pg.role == roleNotes && !(sh.ph.has && (sh.ph.typ == phBody || sh.ph.typ == phHeader || sh.ph.typ == phFooter)) {
-		// On a notes page the notes are read, and the page's own header
-		// and footer: the rest is the picture of the slide, the date and
-		// the number.
+	if pg.role == roleNotes && sh.ph.has && (sh.ph.typ == phImage || sh.ph.typ == phDate || sh.ph.typ == phNumber) {
+		// On a notes page the text of every shape is read as notes, and
+		// the page's own header and footer as those: not the frame of the
+		// picture of the slide, nor the date and the number, which
+		// PowerPoint fills in when it prints.
 		s.Skip()
 		return false
 	}
@@ -214,6 +215,17 @@ func (pg *page) pic(g *group) {
 		}
 	}
 	pg.place(&sh, g)
+	if pg.role == roleNotes {
+		// Speaker notes are text: what else a notes page holds is
+		// counted, not read.
+		switch {
+		case sh.media:
+			pg.count(unreadNotesMedia)
+		case sh.hasBlip:
+			pg.count(unreadNotesPicture)
+		}
+		return
+	}
 	if pg.role.paper() {
 		return
 	}
@@ -260,6 +272,7 @@ func (pg *page) frame(g *group) {
 	s := &pg.s
 	var sh props
 	choice := -1
+	object := false // it holds an OLE object
 	// A fallback read after its choice holds the same object again: it
 	// is counted once (outside.Places.Again).
 	mark, held, holding := 0, outside.Hold{}, false
@@ -275,13 +288,16 @@ func (pg *page) frame(g *group) {
 			sh.xfrm = dml.ReadXfrm(s)
 		case s.Is(ns.Draw, "tbl"):
 			pg.place(&sh, g)
-			if pg.role != roleSlide {
+			if pg.role != roleSlide && pg.role != roleNotes {
 				s.Skip()
 				continue
 			}
 			at := len(pg.blocks)
 			pg.table(&sh)
 			if len(pg.blocks) > at {
+				if pg.role == roleNotes {
+					pg.blocks[at].Loc = gofastcore.Location{} // a printed page's places are not the slide's
+				}
 				pg.add(&sh, g, at, false)
 			}
 		case s.Is(ns.Chart, "chart"), s.Is(ns.ChartEx, "chart"):
@@ -293,6 +309,9 @@ func (pg *page) frame(g *group) {
 			// place if it is linked. What it looks like follows.
 			id, _ := s.Attr(ns.Rel, "id")
 			pg.places.Use(pg.rels, id)
+			object = true
+		case s.Is(ns.Pres, "pic") && pg.role == roleNotes:
+			s.Skip() // what an object looks like: the object is counted
 		case s.Is(ns.Pres, "pic"):
 			pg.pic(g) // what an embedded object looks like on the slide
 		case s.Is(ns.MC, "Choice"):
@@ -312,4 +331,7 @@ func (pg *page) frame(g *group) {
 		pg.places.Restore(held)
 	}
 	pg.place(&sh, g)
+	if object && pg.role == roleNotes {
+		pg.count(unreadNotesObject) // once, in whichever forms it is given
+	}
 }

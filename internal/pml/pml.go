@@ -43,12 +43,13 @@ type presentation struct {
 	opts *gofastcore.Options
 	lost warn.Lost // what the fixed bounds left out of what slides share
 
-	width, height float64        // the size of a slide in points; zero if the file does not say
-	paperHeight   float64        // the height of a notes page or handout, in points; zero if not said
-	masters       [2]string      // the notes master and the handout master, if there are
-	first         int            // the number the first slide shows
-	defaults      *dml.ListStyle // the text style under every other
-	authorParts   []string       // the parts that name the authors of comments
+	width, height float64 // the size of a slide in points; zero if the file does not say
+	// The size of a notes page or handout, in points; zero if not said.
+	paperWidth, paperHeight float64
+	masters                 [2]string      // the notes master and the handout master, if there are
+	first                   int            // the number the first slide shows
+	defaults                *dml.ListStyle // the text style under every other
+	authorParts             []string       // the parts that name the authors of comments
 
 	maxCells int64
 	*shared
@@ -77,7 +78,11 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
-	damaged       []string // parts that could not be read in full
+	// notesSheet holds the notes master's placeholders, where the
+	// placeholders of a notes page take their places from; nil if it
+	// has none.
+	notesSheet *layout
+	damaged    []string // parts that could not be read in full
 
 	authorOnce sync.Once
 	authors    map[string]string
@@ -255,6 +260,9 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 				if cy, ok := intAttr(s, "cy"); ok && cy > 0 && cy < 1<<40 {
 					p.paperHeight = round(float64(cy) / dml.EMU)
 				}
+				if cx, ok := intAttr(s, "cx"); ok && cx > 0 && cx < 1<<40 {
+					p.paperWidth = round(float64(cx) / dml.EMU)
+				}
 				s.Skip()
 			case s.Is(ns.Pres, "defaultTextStyle"):
 				p.defaults = dml.ReadListStyle(s)
@@ -284,6 +292,18 @@ const tagsType = "application/vnd.openxmlformats-officedocument.presentationml.t
 // unreadTags is a part of programmable tags, as it is named in
 // input.unread_content.
 const unreadTags = "programmable tag list"
+
+// What a notes page holds besides text, as it is named in
+// input.unread_content: speaker notes are text with its formatting, and
+// their tables; the rest is counted, not read, as go-fast-msbin counts it
+// in a .ppt file.
+const (
+	unreadNotesPicture = "picture in speaker notes"
+	unreadNotesChart   = "chart in speaker notes"
+	unreadNotesDiagram = "SmartArt diagram in speaker notes"
+	unreadNotesObject  = "object in speaker notes"
+	unreadNotesMedia   = "audio or video clip in speaker notes"
+)
 
 // Len returns the number of parts: one for each slide, and one for a
 // presentation that has none; then the stored part, if there is one.

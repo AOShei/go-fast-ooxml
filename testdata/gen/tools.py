@@ -145,7 +145,9 @@ def python_pptx(path):
 def python_pptx_slides(path):
     """What python-pptx reads from each slide, as JSON: the text of its
     shapes apart from the date, footer and slide-number placeholders, the
-    text of those, its title and its speaker's notes. It is the oracle for
+    text of those, its title and its speaker's notes: the text of every
+    shape of its notes page, tables too, apart from the header, footer,
+    date and page-number placeholders. It is the oracle for
     the words of a presentation: the plain adapter above mixes the slide's
     furniture into its text, and this library tags furniture.
     """
@@ -184,8 +186,11 @@ def python_pptx_slides(path):
         except Exception:
             title = None
         notes = ""
-        if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
-            notes = slide.notes_slide.notes_text_frame.text
+        if slide.has_notes_slide:
+            said, printed = [], []
+            for shape in slide.notes_slide.shapes:
+                walk(shape, said, printed)
+            notes = "\n".join(said)
         out.append({"body": body, "furniture": furniture, "title": title, "notes": notes,
                     "hidden": slide._element.get("show") in ("0", "false")})
     return json.dumps(out, ensure_ascii=False)

@@ -11,12 +11,16 @@ import (
 
 // chart reads the chart a graphic frame shows (c:chart or cx:chart, whose
 // Start token is current): a caption with its title and tables of its
-// data, at the frame's place. A layout's or master's chart is not read.
+// data, at the frame's place. A layout's or master's chart is not read;
+// one on a notes page is counted as not read.
 func (pg *page) chart(sh *props, g *group) {
 	s := &pg.s
 	v, ok := s.Attr(ns.Rel, "id")
 	id := string(v) // copied before Skip reuses the scanner's buffer
 	s.Skip()
+	if pg.role == roleNotes {
+		pg.count(unreadNotesChart)
+	}
 	if pg.role != roleSlide {
 		return
 	}
@@ -64,12 +68,16 @@ func (pg *page) chart(sh *props, g *group) {
 // diagram reads the SmartArt diagram a graphic frame shows (dgm:relIds,
 // whose Start token is current): the text of its nodes as list items,
 // each at the shape the drawing shows it in, or at the frame. A layout's
-// or master's diagram is not read.
+// or master's diagram is not read; one on a notes page is counted as not
+// read.
 func (pg *page) diagram(sh *props, g *group) {
 	s := &pg.s
 	v, ok := s.Attr(ns.Rel, "dm")
 	id := string(v) // copied before Skip reuses the scanner's buffer
 	s.Skip()
+	if pg.role == roleNotes {
+		pg.count(unreadNotesDiagram)
+	}
 	if pg.role != roleSlide {
 		return
 	}

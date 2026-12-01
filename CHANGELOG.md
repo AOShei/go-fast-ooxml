@@ -9,6 +9,40 @@ minor version may change the API.
 
 ### Changed
 
+- **PowerPoint: speaker notes are the text of every shape of the notes
+  page**, as go-fast-msbin reads the notes of a `.ppt` file, by one
+  definition: speaker notes are text with its formatting. Before, only
+  the body placeholder was read, and the text of other placeholders
+  and of text boxes was dropped without a word.
+  - **Read:** the text of every shape, placeholders and text boxes, in
+    groups too, as `note` blocks of type `speaker`, in the order the
+    shapes of a slide are read in (a placeholder with no place of its
+    own takes the notes master's); its formatting, and its links, whose
+    addresses are read from the notes page's relationships only when a
+    run has a link and spans are asked for; tables, as `table` blocks
+    with the name of their frame, as on a slide. A slide-number field
+    shows the slide's number. The page's own header and footer follow
+    the notes, as the notes master's do; before, they were among the
+    notes, in the order of the file.
+  - **Not read:** the frame of the picture of the slide, and the date
+    and page-number placeholders, which PowerPoint fills in when it
+    prints (as before). Pictures, charts, SmartArt diagrams, objects
+    and sound or video clips on a notes page are now counted in
+    `input.unread_content` ("picture in speaker notes", "chart in
+    speaker notes", "SmartArt diagram in speaker notes", "object in
+    speaker notes", "audio or video clip in speaker notes"); before,
+    nothing said they were there. Nothing on a notes page is counted
+    in `input.external_reference`, as before.
+  - **Cost:** the generated presentation of 1,500 slides with notes
+    reads with 211,745 to 211,758 allocations over runs (211,740 to
+    211,751 before), in the same time (38 to 42 ms on one worker, as
+    before).
+  - **In the corpus:** 6 of 6,744 files change, all PowerPoint. 24
+    notes pages of 5 files gain notes: 23 a text box holding the
+    slide's number (presentations converted from `.ppt`), one a table
+    and a WordArt text, with an object counted as not read. In one
+    file the notes page's own header and footer move after its note.
+
 - go-fast-core v0.1.32 is required. A Word field's type is read by its
   package `fieldcode`, which go-fast-msbin and go-fast-rtf use too, in
   place of this library's own splitter: the same field gives the same

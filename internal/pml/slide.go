@@ -166,22 +166,39 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 
 		// The speaker's notes, then the comments.
 		if notes != "" && p.pkg.Has(notes) && !pg.exceeded {
-			// Speaker notes are text: the notes page's relationships
-			// are not read, and nothing on it is counted as referring
-			// outside the file.
+			// Speaker notes are text with its formatting: the text of
+			// every shape of the notes page, and its tables. Its
+			// relationships are read only for the addresses of links,
+			// and nothing on it is counted as referring outside the
+			// file. Its placeholders take their places from the notes
+			// master's, for the order of reading.
+			p.readPaper(0)
 			pg.role, pg.name = roleNotes, notes
-			pg.parent, pg.master, pg.styles = nil, nil, nil
-			pg.number = ""
+			pg.parent, pg.master, pg.styles = p.notesSheet, nil, nil
+			// A slide-number field in the notes shows the slide's number,
+			// which is the notes page's, as go-fast-msbin fills it in.
 			pg.index(nil)
+			pg.notesRels = notes
 			pg.read(dml.DefaultMap)
+			pg.notesRels = ""
 			if pg.failure != nil {
 				pg.damaged = append(pg.damaged, notes)
 			}
-			blocks = append(blocks, pg.blocks...)
+			blocks = append(blocks, pg.notesOrder()...)
 			removed += pg.text.Removed
 			pg.text.Removed = 0
 			unmapped += pg.text.Unmapped
 			pg.text.Unmapped = 0
+			pg.cells = 0 // counted; the cells stay taken
+			if cut == "" {
+				cut = pg.cut
+			}
+			for kind, n := range pg.unread {
+				if res.Unread == nil {
+					res.Unread = map[string]int{}
+				}
+				res.Unread[kind] += n
+			}
 			res.Programs += pg.programs
 			// What the notes master puts on every notes page, but the
 			// header or footer the page has its own of.
@@ -607,6 +624,21 @@ func imageID(b *gofastcore.Block) string {
 	return b.Image.ID
 }
 
+// notesOrder returns the blocks of the notes page read, in reading
+// order: its notes as the shapes of a slide are ordered, then its own
+// header and footer.
+func (pg *page) notesOrder() []gofastcore.Block {
+	hf := pg.hfBlock[0]
+	if len(hf) == 0 && len(pg.shapes) <= 1 {
+		return pg.blocks // one shape: in order as read
+	}
+	out := pg.arrange()
+	for j := 0; j+1 < len(hf); j += 2 {
+		out = append(out, pg.blocks[hf[j]:hf[j+1]]...)
+	}
+	return out
+}
+
 // addPaper appends what the notes master (which 0) or the handout master
 // (1) puts on every page it makes, as headers and footers. Like the text
 // of a layout, it is stored once and counts each time it is written.
@@ -694,6 +726,9 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			bytes += blockBytes(&blocks[i])
 		}
 		p.paper[which], p.paperFrom[which], p.paperBytes[which] = blocks, from, bytes
+		if which == 0 && len(pg.phs) > 0 {
+			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
+		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
 	})
 	return p.paper[which], p.paperFrom[which], p.paperBytes[which]

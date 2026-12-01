@@ -211,7 +211,8 @@ with warnings that say what could not.
   the slides, and the layouts, masters, notes master and handout master
   once each, however many slides show them (speaker notes are text with
   its formatting, in `.pptx` as in `.ppt`: nothing on a notes page is
-  counted); in Excel the workbook, each sheet and its drawings; in Visio
+  counted, and its relationships are read only for the addresses of
+  links); in Excel the workbook, each sheet and its drawings; in Visio
   the pages, and the background pages and masters once each; in all
   four, the charts and SmartArt diagrams read. A Word field that brings
   in a file is a place, one with the picture or object of its result
@@ -762,8 +763,8 @@ placeholder it takes after, on the layout or the master.
 | Picture | `image`, with its description as text, unless `Options.Images` asks for none |
 | Date, footer and slide-number placeholders | `footer`. A slide-number field shows the slide's number |
 | Text the layout or the master has of its own | `header` if it is in the upper half of the slide, `footer` if in the lower; on every slide that shows it, once where layout and master repeat each other |
-| Speaker's notes | `note` blocks of type `speaker`, one for each paragraph |
-| Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden`. The date and the page number are not read |
+| Speaker's notes | The text of every shape of the slide's notes page, placeholders and text boxes alike: `note` blocks of type `speaker`, one for each paragraph, with its formatting and links (`Options.Spans`), in the order the shapes of a slide are read in (a placeholder that has no place of its own takes the notes master's). A table is a `table` block with the name of its frame, as on a slide. A slide-number field shows the slide's number. The frame of the picture of the slide, and the date and the page number, which PowerPoint fills in when it prints, are not read. go-fast-msbin reads the notes of a `.ppt` file the same way |
+| Header and footer of the notes pages | `header` and `footer` blocks after a slide's notes: the notes page's own, or the notes master's, with the master's own text. A header or footer the master switches off (`p:hf`) has the reason `hidden` |
 | Header and footer of the handouts | `header` and `footer` blocks from the handout master, once, after the first slide |
 | Comments, in both the older and the threaded form | `note` blocks of type `comment`, with author and date; replies follow the comment. A threaded comment anchored to a shape or group follows that shape's or group's blocks. One anchored to a range of a shape's text follows the block holding the range's first character. Other comments come after the speaker's notes: those in the older form, placed at a point of the slide, those anchored to nothing, and those whose shape gives no block |
 
@@ -791,6 +792,10 @@ slide past that says so with `limit.exceeded`. What a limit leaves out is
 the same for any number of workers.
 
 **Not read:** sound and video clips, counted in `input.unread_content`;
+what a notes page holds besides text and tables, counted there by kind
+("picture in speaker notes", "chart in speaker notes", "SmartArt diagram
+in speaker notes", "object in speaker notes", "audio or video clip in
+speaker notes"), an object given in two forms once;
 the lists of programmable tags that add-ins and macros store on the
 presentation, its slides, layouts, masters and shapes (`p:tagLst`, a
 part each), all those the file holds counted there once, whichever
