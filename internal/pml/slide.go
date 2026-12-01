@@ -228,11 +228,11 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 
 	res.Damaged = pg.damaged
 	if pg.full {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, warn.TextCut("slide"))
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the slide is cut off there"))
 		res.Limited = true
 	}
 	if pg.exceeded {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; the slide is cut off there")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the slide is cut off there"))
 		res.Limited = true
 	}
 	if cut != "" {

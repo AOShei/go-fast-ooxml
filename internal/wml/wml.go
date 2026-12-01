@@ -124,11 +124,12 @@ const unreadPlaceholder = warn.UnreadPlaceholder
 // Extract reads the Word document whose main part is named main into doc:
 // it appends one body part, and puts the warnings about the document and
 // the files it embeds on doc. It returns what the document holds of
-// kinds that are not read, by kind, for input.unread_content.
+// kinds that are not read, by kind, for input.unread_content, and its
+// DDE fields, for input.active_content.
 //
 // It does not return an error for a damaged or over-budget document: what
 // could be read is in the part, and warnings say what could not.
-func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int) {
+func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active int) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
 		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
 		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1},
@@ -265,7 +266,7 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	// counted, last, so that what is read comes first under the limits.
 	r.load(glossary, r.glossary)
 	r.finish()
-	return r.unread
+	return r.unread, r.active
 }
 
 // count notes n pieces of content of a kind that is not read.
@@ -629,10 +630,10 @@ func (r *reader) finish() {
 		}
 	}
 	if r.budget {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; the document is cut off there")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document is cut off there"))
 	}
 	if r.textCut {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, warn.TextCut("document"))
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the document is cut off there"))
 	}
 	r.lost.Say(part)
 	if msg := r.damaged.Message(warn.DamagedOne, warn.DamagedMany); msg != "" {
@@ -670,15 +671,6 @@ func (r *reader) finish() {
 	}
 	if r.external > 0 {
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(r.external, ""))
-	}
-	if r.active > 0 {
-		// In the words of go-fast-msbin, which counts the same fields of
-		// a Word 97 document.
-		msg := strconv.Itoa(r.active) + " DDE fields, which ask another program for data; none was run"
-		if r.active == 1 {
-			msg = "1 DDE field, which asks another program for data; none was run"
-		}
-		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)
@@ -740,9 +732,9 @@ func (b *Body) Read(ctx context.Context, index int) *unit.Result {
 		return b.readStored(ctx)
 	}
 	doc := &gofastcore.Document{}
-	unread := Extract(ctx, b.pkg, b.main, b.opts, doc)
+	unread, active := Extract(ctx, b.pkg, b.main, b.opts, doc)
 	res := &unit.Result{Part: doc.Parts[0]}
-	res.Unread = unread
+	res.Unread, res.Programs = unread, active
 	res.Warnings, res.Children = doc.Warnings, doc.Children
 	res.Limited = res.Part.Has(gofastcore.WarnLimitExceeded)
 	return res
@@ -754,6 +746,7 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	var out []gofastcore.Warning
 	var damaged warn.Names
 	unread := map[string]int{}
+	active := 0
 	for _, t := range tallies {
 		out = append(out, t.Warnings...)
 		for _, name := range t.Damaged {
@@ -762,6 +755,10 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		for kind, n := range t.Unread {
 			unread[kind] += n
 		}
+		active += t.Programs
+	}
+	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveDDE, N: active}); ok {
+		out = append(out, w)
 	}
 	if msg := warn.Unread(unread); msg != "" {
 		out = append(out, gofastcore.Warning{Code: gofastcore.WarnInputUnreadContent, Severity: gofastcore.SeverityWarning, Message: msg})

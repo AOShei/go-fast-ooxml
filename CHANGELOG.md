@@ -73,6 +73,34 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Warnings in go-fast-core v0.2.0's words and by its rules.**
+  - `input.active_content` is one warning for the document, worded by
+    `ActiveContentMessage`, with every kind the file holds: "12 actions
+    that start a program, open a file or run a macro, 1 VBA project
+    (macros) (read as text into the stored part); none of it is run".
+    Before, a VBA project had a warning of its own beside the slides'
+    actions, a Word document's DDE fields or a workbook's macro sheets,
+    which now say how many sheets ("2 macro sheets (Excel 4.0 macros)
+    (read as text into the stored part)"). The kinds are worded as
+    go-fast-msbin words them.
+  - The text and decode budgets are worded by `TextLimitMessage` and
+    `DecodeLimitMessage`: "the limit on text (Limits.MaxTextBytes) was
+    reached; the sheet is cut off there", "the limit on decoded bytes
+    (Limits.MaxDecodedBytes) was reached; no slide was read". Before,
+    "the limit on the amount of text was reached", "the decompressed
+    size limit was reached".
+  - A shared code is given once on a document: two warnings of one code
+    become one, their numbers added with each in brackets ("2 (1
+    character reference names no character …, 1 byte sequence is not
+    valid UTF-8 …)"), or their messages joined ("the document
+    properties … could not be read to their end …; 3 parts could not be
+    read to their end …"). Only `limit.exceeded` is given once for each
+    bound reached.
+  - **In the corpus:** 72 of 8,682 files change, in these warnings
+    only: 68 in `input.active_content` (a VBA project's warning merged
+    with the others, the new wording), 3 with two `input.stream_damaged`
+    warnings made one, 1 in the wording of the text budget.
+
 - **go-fast-core v0.2.0 is required; documents say schema 0.3.** On
   its own the new version changes nothing else in the output of the
   corpus and the benchmark batches (8,682 files, byte for byte but the

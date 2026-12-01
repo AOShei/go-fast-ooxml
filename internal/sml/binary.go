@@ -9,6 +9,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
@@ -537,7 +538,7 @@ func (sh *sheet) readBin(r *xlsb.Reader) {
 		}
 		if sh.pending += textBytes; sh.pending > sh.room.Left() {
 			sh.cells = sh.cells[:first]
-			sh.cut = "the limit on the amount of text was reached"
+			sh.cut = gofastcore.TextLimitMessage("")
 			return false
 		}
 		return true

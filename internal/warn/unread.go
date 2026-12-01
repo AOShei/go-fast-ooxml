@@ -57,3 +57,52 @@ func Unread(counts map[string]int) string {
 	}
 	return gofastcore.UnreadContentMessage(items)
 }
+
+// VBAContentType is the content type of a package's VBA project.
+const VBAContentType = "application/vnd.ms-office.vbaProject"
+
+// The kinds of active content counted in input.active_content, worded
+// as go-fast-msbin words them for .doc, .xls and .ppt files.
+var (
+	// ActiveVBA is a VBA project (macros), whose code is read as text
+	// into the stored part.
+	ActiveVBA = gofastcore.Active{One: "VBA project (macros)", Many: "VBA projects (macros)", Stored: true}
+	// ActiveDDE is a Word DDE or DDEAUTO field.
+	ActiveDDE = gofastcore.Active{One: "DDE field, which asks another program for data", Many: "DDE fields, which ask another program for data"}
+	// ActiveAction is a PowerPoint action that starts a program, opens a
+	// file or runs a macro.
+	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro"}
+	// ActiveMacroSheet is an Excel 4.0 macro sheet, whose formulas are
+	// read as text into the stored part (what its cells show is read).
+	ActiveMacroSheet = gofastcore.Active{One: "macro sheet (Excel 4.0 macros)", Many: "macro sheets (Excel 4.0 macros)", Stored: true}
+)
+
+// Active returns the one input.active_content warning of a document
+// (severity info), whose package has a VBA project if vba is set, and
+// which holds n of each of the kinds given, as pairs of a kind and its
+// number; ok is false when there is nothing to say.
+func Active(vba bool, counts ...ActiveCount) (w gofastcore.Warning, ok bool) {
+	var items []gofastcore.Active
+	if vba {
+		k := ActiveVBA
+		k.N = 1
+		items = append(items, k)
+	}
+	for _, c := range counts {
+		k := c.Kind
+		k.N = c.N
+		items = append(items, k)
+	}
+	msg := gofastcore.ActiveContentMessage(items)
+	if msg == "" {
+		return gofastcore.Warning{}, false
+	}
+	return gofastcore.Warning{Code: gofastcore.WarnInputActiveContent, Severity: gofastcore.SeverityInfo, Message: msg}, true
+}
+
+// ActiveCount is a kind of active content and how many of it a document
+// holds.
+type ActiveCount struct {
+	Kind gofastcore.Active
+	N    int
+}

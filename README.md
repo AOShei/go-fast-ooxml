@@ -198,6 +198,18 @@ with warnings that say what could not.
   workbooks, document properties) is said on the document.
   `limit.exceeded` is the only code for a cut, so its absence means
   nothing was cut.
+- **One warning for each shared code on a document**, as go-fast-core
+  asks: `input.active_content` names every kind the file holds in core's
+  words (`ActiveContentMessage`): "12 actions that start a program, open
+  a file or run a macro, 1 VBA project (macros) (read as text into the
+  stored part); none of it is run". The kinds are go-fast-msbin's: VBA
+  project (macros), DDE field, PowerPoint action, macro sheet (Excel 4.0
+  macros). Two warnings of another code on the document become one:
+  their numbers added, each kind with its own in brackets, or their
+  messages joined. Only `limit.exceeded` is given once for each bound
+  reached. The text and decode budgets word it with core's
+  `TextLimitMessage` and `DecodeLimitMessage` ("the limit on text
+  (Limits.MaxTextBytes) was reached; the sheet is cut off there").
 - **`input.unread_content` is worded by core** (`UnreadContentMessage`),
   as in every go-fast library: each kind with its number, named for one
   or for more ("2 text boxes drawn on a chart, 1 equation"), the most
@@ -856,7 +868,7 @@ slides are read ("2 programmable tag lists"); animations. An action that
 starts a program, opens a file (`ppaction://hlinkfile`; a link to another
 presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
-start a program, open a file or run a macro; none was run", "1 action
+start a program, open a file or run a macro; none of it is run", "1 action
 that starts …" for one) and never
 run; on text, the address of a file it opens is given as a link's. Each
 link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
@@ -1070,7 +1082,7 @@ word alone says it. An `INCLUDEPICTURE`,
 `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
 `input.external_reference`, and a `DDE` or `DDEAUTO` field is
 `input.active_content`, severity info ("1 DDE field, which asks another
-program for data; none was run"). Fields are counted in the body,
+program for data; none of it is run"). Fields are counted in the body,
 headers, footers, footnotes, endnotes and comments, a field in another's
 code too. A linked picture that is the result of an `INCLUDEPICTURE`
 field, and a `LINK` field whose object is itself a linked object, are

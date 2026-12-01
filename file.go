@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -277,11 +278,8 @@ func (f *File) open(first bool) (*session, error) {
 		if pkg.Untyped() {
 			warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, "the package has no table of content types ([Content_Types].xml); its parts were found by the relationships that lead to them")
 		}
-		if pkg.HasContentType(vbaContentType) {
-			warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "a VBA project (macros); its code is read as text into the stored part, and none of it is run")
-		}
 		if errors.Is(err, opc.ErrBudget) {
-			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading document properties")
+			warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document properties are cut off there"))
 		}
 	}
 	sess := &session{pkg: pkg}
@@ -656,9 +654,9 @@ func (f *File) Document(ctx context.Context) (*gofastcore.Document, error) {
 	}
 	doc := gofastcore.New(f.source.Format)
 	doc.Source, doc.Metadata = f.source, f.meta
-	warnAll(doc, f.opened)
+	ws := append([]gofastcore.Warning(nil), f.opened...)
 	if asked > len(selected) {
-		warnAll(doc, []gofastcore.Warning{f.capped(asked, len(selected))})
+		ws = append(ws, f.capped(asked, len(selected)))
 	}
 	pictures := once{}
 	var tallies []*unit.Tally
@@ -674,8 +672,8 @@ func (f *File) Document(ctx context.Context) (*gofastcore.Document, error) {
 		return nil, err
 	}
 	doc.Children = f.embedded(ctx, sess, tallies)
-	warnAll(doc, sess.src.Summary(tallies))
-	warnAll(doc, f.replacedWarnings())
+	ws = append(ws, sess.src.Summary(tallies)...)
+	warnAll(doc, oneEach(append(ws, f.replacedWarnings()...)))
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -830,13 +828,13 @@ func (f *File) Rows(ctx context.Context, number, band int) iter.Seq2[gofastcore.
 // outside the file). It is complete once every part has been read.
 func (f *File) Warnings() []gofastcore.Warning {
 	var doc gofastcore.Document
-	warnAll(&doc, f.opened)
+	ws := append([]gofastcore.Warning(nil), f.opened...)
 	if selected, asked, err := f.selection(); err == nil && asked > len(selected) {
-		warnAll(&doc, []gofastcore.Warning{f.capped(asked, len(selected))})
+		ws = append(ws, f.capped(asked, len(selected)))
 	}
 	sess, _, tallies := f.known()
-	warnAll(&doc, sess.src.Summary(tallies))
-	warnAll(&doc, f.replacedWarnings())
+	ws = append(ws, sess.src.Summary(tallies)...)
+	warnAll(&doc, oneEach(append(ws, f.replacedWarnings()...)))
 	return doc.Warnings
 }
 
@@ -857,6 +855,50 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 
 // warnAll adds ws to doc through Document.Warn, which bounds how many a
 // document keeps.
+// oneEach gives each shared code once, as core's rule asks of a document's
+// warnings, but limit.exceeded, which is given once for each bound
+// reached: two warnings of one code (control characters removed in the
+// document properties and in the shared strings of a workbook; a package
+// repaired in two ways) become one, at the place of the first, with the
+// higher severity. Messages that each begin with a number become their
+// sum, with each in brackets ("15 (12 in document properties, 3 in
+// shared strings)"); others are joined with "; ".
+func oneEach(ws []gofastcore.Warning) []gofastcore.Warning {
+	seen := map[string][]int{}
+	for i, w := range ws {
+		if w.Code != gofastcore.WarnLimitExceeded {
+			seen[w.Code] = append(seen[w.Code], i)
+		}
+	}
+	out := ws[:0:0]
+	for i, w := range ws {
+		at := seen[w.Code]
+		if len(at) < 2 {
+			out = append(out, w)
+			continue
+		}
+		if at[0] != i {
+			continue // merged into the first
+		}
+		sum, numbered := 0, true
+		msgs := make([]string, len(at))
+		for k, j := range at {
+			msgs[k] = ws[j].Message
+			n, err := strconv.Atoi(strings.Fields(ws[j].Message + " x")[0])
+			numbered = numbered && err == nil
+			sum += n
+			w.Severity = max(w.Severity, ws[j].Severity)
+		}
+		if numbered {
+			w.Message = strconv.Itoa(sum) + " (" + strings.Join(msgs, ", ") + ")"
+		} else {
+			w.Message = strings.Join(msgs, "; ")
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
 func warnAll(doc *gofastcore.Document, ws []gofastcore.Warning) {
 	for _, w := range ws {
 		doc.Warn(w.Severity, w.Code, w.Message)

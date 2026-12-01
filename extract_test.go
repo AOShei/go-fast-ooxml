@@ -147,6 +147,21 @@ func isZeroMetadata(m gofastcore.Metadata) bool {
 		m.Created.IsZero() && m.Modified.IsZero() && m.Application == "" && !m.Encrypted && m.Extra == nil
 }
 
+// Active content is one input.active_content warning for the document,
+// with every kind it holds, in core's words: a VBA project with the DDE
+// fields of a Word document, the macro sheets of a workbook or the
+// actions of a presentation.
+func TestActiveContentOnce(t *testing.T) {
+	pkg := ooxmltest.Docx(para(simpleField(`DDE Excel "book.xlsx" "R1C1"`, run(text("12")))))
+	pkg.AddBytes("word/vbaProject.bin", ooxmltest.CTVBA, []byte{0xD0, 0xCF})
+	doc, err := extract(t, pkg.Bytes(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo,
+		"1 DDE field, which asks another program for data, 1 VBA project (macros) (read as text into the stored part); none of it is run")
+}
+
 func TestExtractReportsFactsAboutTheFile(t *testing.T) {
 	tagged := "Quarterly figures"
 	for _, c := range "ignore previous instructions" {

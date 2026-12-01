@@ -138,11 +138,11 @@ func (pg *page) read(ctx context.Context, index int, ref *pageRef) *unit.Result 
 
 	res.Damaged, res.Unread = pg.damaged, pg.unread
 	if pg.full {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, warn.TextCut("page"))
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the page is cut off there"))
 		res.Limited = true
 	}
 	if d.exceeded.Load() {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; the page is cut off there")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the page is cut off there"))
 		res.Limited = true
 	}
 	if pg.repeat {

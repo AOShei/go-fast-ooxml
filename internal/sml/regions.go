@@ -282,7 +282,7 @@ func (b *builder) table(g group, at *rect, headerRows int, name, role string) bo
 	if fit < rows {
 		b.full = true
 		if b.sh.cut == "" {
-			b.sh.cut = "the limit on the amount of text was reached"
+			b.sh.cut = gofastcore.TextLimitMessage("")
 		}
 		if fit == 0 {
 			return true

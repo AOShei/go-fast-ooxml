@@ -107,7 +107,7 @@ func (f *File) note2003(x *xmlindex.Index, meta props.Result, err error) {
 		warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, fmt.Sprintf("%d in document properties", meta.Removed))
 	}
 	if errors.Is(err, opc.ErrBudget) {
-		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "decompressed size limit reached while reading document properties")
+		warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the document properties are cut off there"))
 	}
 }
 

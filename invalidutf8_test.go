@@ -79,17 +79,16 @@ func TestInvalidUTF8(t *testing.T) {
 	}
 }
 
-// Both kinds of U+FFFD are said, each in its own warning.
+// Both kinds of U+FFFD are said in one warning, as core asks of a shared
+// code on a document: their sum, with each kind and its number.
 func TestInvalidUTF8AndCharRefs(t *testing.T) {
 	doc, err := extract(t, ooxmltest.Docx(`<w:p><w:r><w:t>a&#0;b`+"\xFF"+`c</w:t></w:r></w:p>`).Bytes(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := charRefs(doc.Warnings); len(got) != 1 || got[0] != oneRef {
-		t.Errorf("references: %q", got)
-	}
-	if got := invalidUTF8(doc.Warnings); len(got) != 1 || got[0] != oneBad {
-		t.Errorf("bytes: %q", got)
+	msgs, _ := warningsOf(doc, gofastcore.WarnTextUnmappedGlyphs)
+	if want := "2 (" + oneRef + ", " + oneBad + ")"; len(msgs) != 1 || msgs[0] != want {
+		t.Errorf("warnings %q, want %q", msgs, want)
 	}
 }
 

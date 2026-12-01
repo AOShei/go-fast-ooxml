@@ -357,18 +357,20 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		unread[unreadFormula] += b.unreadNames
 	}
 	damaged := append([]string(nil), b.damaged...)
-	macros := false
+	macros := 0
 	external := b.external
 	for _, t := range tallies {
 		for kind, n := range t.Unread {
 			unread[kind] += n
 		}
 		damaged = append(damaged, t.Damaged...)
-		macros = macros || t.Macros
+		if t.Macros {
+			macros++
+		}
 		external += t.External
 	}
-	if macros {
-		add(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, "macro sheets (Excel 4.0 macros); what their cells show is read, their formulas are read as text into the stored part, and none of them is run")
+	if w, ok := warn.Active(b.wb.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveMacroSheet, N: macros}); ok {
+		out = append(out, w)
 	}
 	if external > 0 {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
@@ -389,7 +391,7 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		add(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, strconv.Itoa(b.removed)+" in shared strings")
 	}
 	if b.budget && len(tallies) == 0 {
-		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached before any sheet was read")
+		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("no sheet was read"))
 	}
 	return out
 }
@@ -459,7 +461,7 @@ func (wb *workbook) start(ctx context.Context, index int, ref sheetRef, budget b
 // limits says on the part which limits cut the sheet short, if any did.
 func (sh *sheet) limits() {
 	if sh.budget {
-		sh.part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; the sheet is cut off there")
+		sh.part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the sheet is cut off there"))
 	}
 	if sh.cut != "" && sh.cut != "cancelled" && sh.cut != "stopped" {
 		sh.part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, sh.cut+"; the sheet is cut off there")
@@ -676,7 +678,7 @@ func (sh *sheet) noteErr(name string, err error) {
 	case errors.Is(err, warn.ErrText):
 		// The text of a shape went over what the document may hold.
 		if sh.cut == "" {
-			sh.cut = "the limit on the amount of text was reached"
+			sh.cut = gofastcore.TextLimitMessage("")
 		}
 	default:
 		sh.damaged = append(sh.damaged, name)

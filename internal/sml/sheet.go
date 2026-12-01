@@ -444,7 +444,7 @@ func (sh *sheet) rowDone(first int, row int32, hidden bool, textBytes int64) boo
 	// could be no room for it.
 	if sh.pending += textBytes; sh.pending > sh.room.Left() {
 		sh.cells = sh.cells[:first]
-		sh.cut = "the limit on the amount of text was reached"
+		sh.cut = gofastcore.TextLimitMessage("")
 		return false
 	}
 	return true

@@ -308,10 +308,10 @@ func (p *Part) note(name string, err error) {
 // Part.Finish). It reports whether a limit cut the reading short.
 func (p *Part) Finish() (limited bool) {
 	if p.budget {
-		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decompressed size limit was reached; what the file stores is cut off there")
+		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("what the file stores is cut off there"))
 	}
 	if p.cut {
-		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the limit on the amount of text was reached; what the file stores is cut off there")
+		p.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("what the file stores is cut off there"))
 	}
 	if p.undecoded > 0 {
 		pages := make([]string, len(p.codePages))
