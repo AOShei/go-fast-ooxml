@@ -1004,6 +1004,9 @@ func (sh *sheet) readOwn(chunks bool) (opened bool, err error) {
 	if sh.wb.ss {
 		sh.readSS()
 	} else {
+		if sh.pass == passWhole {
+			sh.partSize = pkg.Size(sh.name)
+		}
 		sh.read()
 	}
 	pkg.CountScanned(sh.name, &sh.s)

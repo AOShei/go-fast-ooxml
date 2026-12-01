@@ -48,6 +48,12 @@ type Places struct {
 	// and held a stretch of it: those are not counted again (Again).
 	log  []string
 	held Hold
+	// set holds the relationships of a long held stretch, setFor, once
+	// looked up, so that each lookup in it is one: content in two forms
+	// with many objects would otherwise cost the square of their number.
+	set    map[string]struct{}
+	setFor Hold
+	setOK  bool
 }
 
 // Hold is a stretch of what Places counted that is not counted again:
@@ -72,14 +78,33 @@ func (p *Places) Again(mark int) Hold {
 // Restore puts back the hold that Again replaced.
 func (p *Places) Restore(h Hold) { p.held = h }
 
+// shortStretch is the longest held stretch searched entry by entry; a
+// longer one is looked up in a set.
+const shortStretch = 16
+
 // isHeld reports whether a place counted in the stretch held named id.
 func (p *Places) isHeld(id string) bool {
-	for _, h := range p.log[p.held.from:p.held.to] {
-		if h == id {
-			return true
+	stretch := p.log[p.held.from:p.held.to]
+	if len(stretch) <= shortStretch {
+		for _, h := range stretch {
+			if h == id {
+				return true
+			}
 		}
+		return false
 	}
-	return false
+	if !p.setOK || p.setFor != p.held {
+		if p.set == nil {
+			p.set = make(map[string]struct{}, len(stretch))
+		}
+		clear(p.set)
+		for _, h := range stretch {
+			p.set[h] = struct{}{}
+		}
+		p.setFor, p.setOK = p.held, true
+	}
+	_, held := p.set[id]
+	return held
 }
 
 // Use notes one element of the part's content that names, in its
@@ -197,6 +222,6 @@ func (p *Places) Total(rels map[string]opc.Rel) int {
 
 // Reset makes p ready for another part.
 func (p *Places) Reset() {
-	p.n, p.log, p.held = 0, p.log[:0], Hold{}
+	p.n, p.log, p.held, p.setOK = 0, p.log[:0], Hold{}, false
 	clear(p.used)
 }

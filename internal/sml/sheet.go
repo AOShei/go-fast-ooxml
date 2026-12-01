@@ -50,6 +50,9 @@ type sheet struct {
 	name string // the worksheet's part
 	rels map[string]opc.Rel
 	list []opc.Rel
+	// partSize is the size the archive declares for the sheet's part, if
+	// it is read whole as XML, for foreseeing its cells (grow); else 0.
+	partSize int64
 
 	s          xmlscan.Scanner
 	bin        bool      // the sheet's part is records (binary.go), not XML
@@ -554,6 +557,9 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 		}
 		kept = col
 		textBytes += int64(len(text))
+		if len(sh.cells) == cap(sh.cells) {
+			sh.grow()
+		}
 		sh.cells = append(sh.cells, cell{text: text, row: row, col: col, hidden: hidden})
 		if sh.wb.opts.Cells {
 			sh.keepDetail(&sh.cells[len(sh.cells)-1], typ, raw, f, sh.isDate)
@@ -564,6 +570,37 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 	}
 	return textBytes
 }
+
+// grow makes room for more cells than the sheet has read, before the
+// next is kept. A long slice that append grows is copied each time it is
+// a quarter longer, and the copies left behind come to several times the
+// cells. Past growFrom cells, the cells the sheet holds are foreseen from
+// how many were read in the bytes of its part read so far, so that they
+// are copied once or twice: bounded by what the rest of the part could
+// hold (a cell is at least minCellBytes of its XML) and by the cells the
+// workbook may still keep. A guess too small is made again at the next
+// growth.
+func (sh *sheet) grow() {
+	n := int64(len(sh.cells))
+	want := n + n/4 + 256
+	if at := sh.s.Offset(); sh.partSize > 0 && n >= growFrom && at > 0 && at < sh.partSize {
+		guess := n * sh.partSize / at
+		guess += guess / 16
+		guess = min(guess, n+(sh.partSize-at)/minCellBytes, n+max(sh.wb.cells.Load(), 0))
+		want = max(want, guess)
+	}
+	cells := make([]cell, n, want)
+	copy(cells, sh.cells)
+	sh.cells = cells
+}
+
+// Bounds on grow: the fewest cells read before the rest are foreseen,
+// and the fewest bytes of XML a cell that shows something takes
+// (<c><v>1</v></c>).
+const (
+	growFrom     = 4096
+	minCellBytes = 15
+)
 
 var (
 	textTrue  = "TRUE"

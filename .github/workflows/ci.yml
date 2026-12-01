@@ -104,7 +104,11 @@ jobs:
           fuzz FuzzSpreadsheetML 30s .
           fuzz FuzzWordML 30s .
           fuzz FuzzFromR1C1 20s ./internal/formula
+          fuzz FuzzShift 20s ./internal/formula
           fuzz FuzzEncryptionInfo 20s ./internal/crypt
+          fuzz FuzzChart 20s ./internal/chart
+          fuzz FuzzDiagram 20s ./internal/diagram
+          fuzz FuzzLinear 20s ./internal/omml
 
       # A failing input is written to testdata/fuzz on the runner, which
       # is gone when the job ends: print it, so that it can be added as

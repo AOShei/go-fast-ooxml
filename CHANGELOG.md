@@ -7,8 +7,69 @@ minor version may change the API.
 
 ## [Unreleased]
 
-Built on the round-5 changes (PR #113) and on one table per region (PR
-#114), which merge first.
+### Performance
+
+Measured in the library with the processor's count of user-space
+instructions (one worker, best of three runs) against the commit before
+each change; the output is the same, byte for byte, over the corpus and
+the benchmark batches (8,682 files).
+
+- **Word: the glossary document is read only as far as its count
+  needs.** Once a building block is known to hold text, the rest of its
+  body is skipped element by element. On the 92 Word templates of the
+  corpus, which carry the glossaries: −0.4% instructions. The glossary
+  still costs up to 3.5 times the rest of a template (Oriel Resume),
+  because skipping an element still reads its markup; go-fast-core's
+  scanner will skip without reading it (v0.2.0), and the glossary then
+  costs about what its building blocks' first lines do.
+- **Word: the code of a field is split into words only for a
+  hyperlink.** Every complex field's code was split when its result
+  began, to look for a `HYPERLINK` target; its type (go-fast-core's
+  `fieldcode`, which the field's count needs anyway, now read once) is
+  looked at first. `01466.docx`, a document of many fields: −18.4%
+  instructions, −38% bytes allocated; the Word batch (1,411 files):
+  −0.5%.
+- **Content in two forms with many objects is read in time in
+  proportion to them** (`mc:AlternateContent`, whose second form names
+  the first form's objects again, which are not counted twice). Each
+  object of the second form was looked for among all of the first's:
+  100,000 objects took 6 to 17 seconds; now a twentieth of a second. A
+  form of up to 16 objects is searched as before. The batches: no change
+  (within ±0.2%).
+- **Charts: a series' sets of values are read in time in proportion to
+  them, and bounded.** Each set (`c:val`, `c:yVal`) was put before
+  those already read, so that 40,000 of them took 6 seconds, and none
+  was left out. Now at most 8 sets (values and bubble sizes together)
+  are read, as for the newer charts (`cx:`), and the rest are counted
+  in `limit.exceeded` ("sets of values of a chart series past 8 were
+  not read"); 40,000 take a few milliseconds. A series has one set of
+  values, two for a bubble chart: no file of the corpus changes.
+- **Excel: a sheet's cells are copied once or twice as they are read,
+  not every time there are a quarter more.** Past 4,096 cells, how many
+  the sheet holds is foreseen from how many were read in the bytes of
+  its part read so far, bounded by what the rest of the part could hold
+  and by `Extractor.MaxCells`; a guess too small is made again. The
+  rectangle a sheet declares (`dimension`) is not used: it often takes
+  in a million empty rows, and some writers leave it out. `large.xlsx`:
+  −64% bytes allocated (431 to 153 MB), −2.1% instructions, peak memory
+  178 to 142 MB; the Excel batch (499 files): −29% bytes (1,514 to
+  1,073 MB), −2.6% instructions, the largest sheets −40% to −64%; a
+  file of small sheets may allocate up to 0.6 MB more where the guess
+  was too large (12 MB more over the batch against 445 MB less).
+
+### Removed
+
+- **The deprecated names of warning codes** (Andrew, 2026-12-01):
+  `WarnPropertiesDamaged`, `WarnPropertyTruncated`,
+  `WarnControlCharsRemoved`, `WarnUnreadContent`, `WarnPartDamaged`,
+  `WarnFormulaNoValue`, `WarnRegionSplit` and `WarnDecrypted`, kept since
+  v0.1.x as aliases of the codes go-fast-core shares. Use go-fast-core's
+  names: `gofastcore.WarnInputStreamDamaged`,
+  `WarnTextControlCharactersRemoved`, `WarnInputUnreadContent`,
+  `WarnTableFormulaNoValue`, `WarnTableRegionSplit`, `WarnInputDecrypted`
+  (or `Metadata.Encrypted`); `WarnPropertyTruncated` was no longer
+  raised (its cuts are `limit.exceeded`). The library's own codes,
+  `WarnTableFlattened` and `WarnIntegrityMismatch`, stay.
 
 ### Changed
 

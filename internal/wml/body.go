@@ -85,6 +85,10 @@ type field struct {
 	href   string // where its result leads, for a HYPERLINK field
 	cut    bool   // its code was longer than maxFieldCode
 	linked linkedResult
+	// typ is its type (fieldcode.Type), once its code has ended; typed
+	// says it is known.
+	typ   string
+	typed bool
 }
 
 // simpleField is a field written in one piece (w:fldSimple), whose
@@ -143,8 +147,9 @@ func (p *parser) fieldChar() {
 		if n := len(p.fields); n > 0 && p.fields[n-1].inCode {
 			f := &p.fields[n-1]
 			f.inCode = false
+			f.typ, f.typed = fieldcode.Type(f.code), true
 			if p.r.links() {
-				f.href = p.fieldLink(f.code)
+				f.href = p.fieldLink(f.code, f.typ)
 			}
 		}
 	case "end":
@@ -159,7 +164,10 @@ func (p *parser) fieldChar() {
 		f := p.fields[n-1]
 		p.fields = p.fields[:n-1]
 		code := bytes.TrimSpace(f.code)
-		p.countField(fieldcode.Type(code), f.linked)
+		if !f.typed {
+			f.typ = fieldcode.Type(code)
+		}
+		p.countField(f.typ, f.linked)
 		switch {
 		case len(code) == 0:
 			if f.cut {
@@ -660,13 +668,16 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		if s.Is(ns.Word, "fldSimple") {
 			// A field written in one piece: its code is an attribute.
 			if code, ok := s.Attr(ns.Word, "instr"); ok {
-				if target := p.fieldLink(code); target != "" && p.r.links() {
-					p.href, p.hrefDepth = target, s.Depth()
+				w := fieldcode.Type(code)
+				if p.r.links() {
+					if target := p.fieldLink(code, w); target != "" {
+						p.href, p.hrefDepth = target, s.Depth()
+					}
 				}
 				code = bytes.TrimSpace(code)
 				p.fieldNote(code)
 				// Counted when it ends, by what its result holds.
-				if w := fieldcode.Type(code); w != "" && len(p.simple) < maxFieldDepth {
+				if w != "" && len(p.simple) < maxFieldDepth {
 					p.simple = append(p.simple, simpleField{word: w, depth: s.Depth()})
 				}
 			}
@@ -1197,8 +1208,13 @@ func (p *parser) runFormat(rs *runState) {
 }
 
 // fieldLink returns the target of a HYPERLINK field from its code, such as
-// HYPERLINK "https://example.org" or HYPERLINK \l "bookmark", or "".
-func (p *parser) fieldLink(code []byte) string {
+// HYPERLINK "https://example.org" or HYPERLINK \l "bookmark", or "". typ
+// is the field's type (fieldcode.Type): the code of any other field is
+// not split.
+func (p *parser) fieldLink(code []byte, typ string) string {
+	if typ != "HYPERLINK" {
+		return "" // the code is split only for a hyperlink
+	}
 	fields := strings.Fields(string(code))
 	if len(fields) < 2 || !strings.EqualFold(fields[0], "HYPERLINK") {
 		return ""

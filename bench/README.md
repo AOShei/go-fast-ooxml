@@ -112,13 +112,14 @@ document and one twice as long.
 
 | One more | Allocations | Bytes allocated | Budget |
 |---|---|---|---|
-| Word paragraph | 1.0 | 1,289 | 1.5 and 1,800 |
-| Excel cell | 0.004 | 208 | 0.02 and 320 |
-| PowerPoint slide | 65 | 4,990 | 95 and 7,500 |
+| Word paragraph | 1.0 | 1,290 | 1.5 and 1,800 |
+| Excel cell | 0.000 | 59 to 75 | 0.02 and 120 |
+| PowerPoint slide | 77 | 6,666 | 95 and 7,500 |
 
 A paragraph costs one allocation: its text. Cells of a sheet share a few
-large allocations. A slide is a member of the archive with relationships
-of its own, which is most of its 65.
+large allocations, whose number is foreseen as the sheet is read. A slide
+is a member of the archive with relationships of its own, which is most
+of its 77. (Measured 2026-12-01.)
 
 ## Soak run
 

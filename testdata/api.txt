@@ -11,16 +11,6 @@ const (
 	WarnTableFlattened	= wml.WarnTableFlattened
 	WarnIntegrityMismatch	= "ooxml.integrity_mismatch"
 )
-const (
-	WarnPropertiesDamaged	= gofastcore.WarnInputStreamDamaged
-	WarnPropertyTruncated	= "ooxml.property_truncated"
-	WarnControlCharsRemoved	= gofastcore.WarnTextControlCharactersRemoved
-	WarnUnreadContent	= gofastcore.WarnInputUnreadContent
-	WarnPartDamaged	= gofastcore.WarnInputStreamDamaged
-	WarnFormulaNoValue	= gofastcore.WarnTableFormulaNoValue
-	WarnRegionSplit	= gofastcore.WarnTableRegionSplit
-	WarnDecrypted	= gofastcore.WarnInputDecrypted
-)
 func Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error)
 func ExtractFile(ctx context.Context, path string, opts *gofastcore.Options) (*gofastcore.Document, error)
 
