@@ -7,17 +7,6 @@ minor version may change the API.
 
 ## [Unreleased]
 
-### Changed
-
-- **Word: a table written as text** (a grid declared far larger than its
-  cells, `ooxml.table_flattened`) builds each row with go-fast-core's
-  `blocktext`, as every paragraph is built, in place of the `hidden`
-  package v0.2.0 removes. A cell the file declares not shown is a span
-  that now takes in the tab that sets it apart, as a hidden run of a
-  paragraph takes in the space beside it: taking the span out leaves the
-  cells shown, with no tab at an end. No file of the corpus has such a
-  table.
-
 ### Performance
 
 Measured in the library with the processor's count of user-space
@@ -83,6 +72,24 @@ the benchmark batches (8,682 files).
   `WarnTableFlattened` and `WarnIntegrityMismatch`, stay.
 
 ### Changed
+
+- **go-fast-core v0.2.0 is required; documents say schema 0.3.** On
+  its own the new version changes nothing else in the output of the
+  corpus and the benchmark batches (8,682 files, byte for byte but the
+  schema version). Its scanner skips an element without decoding what
+  is in it, and its reading order sorts without allocating: in
+  user-space instructions, Word templates −1.7%, the Word batch −1.4%,
+  the Excel batch −3.5%, the PowerPoint batch −0.8%, the three large
+  generated files −2.5%.
+
+- **Word: a table written as text** (a grid declared far larger than its
+  cells, `ooxml.table_flattened`) builds each row with go-fast-core's
+  `blocktext`, as every paragraph is built, in place of the `hidden`
+  package v0.2.0 removes. A cell the file declares not shown is a span
+  that now takes in the tab that sets it apart, as a hidden run of a
+  paragraph takes in the space beside it: taking the span out leaves the
+  cells shown, with no tab at an end. No file of the corpus has such a
+  table.
 
 - go-fast-core v0.1.34 is required. Its other changes reach this library
   only through an XML part, a Flat OPC document or an Office 2003 XML
