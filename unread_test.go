@@ -42,12 +42,12 @@ func expectUnread(t *testing.T, doc *gofastcore.Document, want ...string) {
 // in the part its relationship shapes names.
 func labelledChart(shapes string) string {
 	labels := `<c:dLbls>` +
-		// Text of its own: counted.
+		// Text of its own: read.
 		`<c:dLbl><c:idx val="0"/><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>Record high</a:t></a:r></a:p></c:rich></c:tx><c:showVal val="1"/></c:dLbl>` +
-		// Text taken from a cell, and text that is all spaces: not counted.
+		// Text taken from a cell, and text that is all spaces: not read.
 		`<c:dLbl><c:idx val="1"/><c:tx><c:strRef><c:f>Sheet1!$D$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>From a cell</c:v></c:pt></c:strCache></c:strRef></c:tx><c:showVal val="1"/></c:dLbl>` +
 		`<c:dLbl><c:idx val="2"/><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t> </a:t></a:r></a:p></c:rich></c:tx></c:dLbl>` +
-		// What every label of the series shows: not counted.
+		// What every label of the series shows: not read.
 		`<c:showVal val="1"/></c:dLbls>`
 	xml := strings.Replace(quarterly, `<c:cat>`, labels+`<c:cat>`, 1)
 	return strings.Replace(xml, `</c:chartSpace>`, `<c:userShapes r:id="`+shapes+`"/></c:chartSpace>`, 1)
@@ -76,12 +76,11 @@ func withLabelledChart(pkg *ooxmltest.Package, dir string) {
 	pkg.Add(dir+"/drawings/drawing9.xml", ctChartShapes, chartShapes)
 }
 
-const chartUnread = "2 text boxes drawn on a chart, 1 chart data label with its own text"
-
-// The text boxes drawn on a chart and the data labels with text of their
-// own are not read, and are counted, in each of the three formats a chart
-// is in. What the chart shows of its data is read as before.
-func TestUnreadChartContent(t *testing.T) {
+// The data labels with text of their own and the text boxes drawn on a
+// chart are read, a paragraph each after the chart's tables, in each of
+// the three formats a chart is in; nothing is counted as not read. What
+// the chart shows of its data is read as before.
+func TestChartLabelsAndTextBoxes(t *testing.T) {
 	t.Run("word", func(t *testing.T) {
 		drawing := `<w:drawing><wp:inline><wp:extent cx="5486400" cy="3200400"/><wp:docPr id="1" name="Chart 7"/>` +
 			`<a:graphic><a:graphicData uri="` + chartURI + `"><c:chart` + chartNS + ` r:id="rId1"/></a:graphicData></a:graphic></wp:inline></w:drawing>`
@@ -93,8 +92,11 @@ func TestUnreadChartContent(t *testing.T) {
 			`paragraph "Before the chart."`,
 			`caption "Sales"`,
 			`table chart=bar name=Chart 7 role=chart x_axis=Quarter header=1 [["" "North" "South"] ["Q1" "10" "7"] ["Q2" "12.5" "9"]]`,
+			`paragraph "Record high"`,
+			`paragraph "Source: survey"`,
+			`paragraph "Note"`,
 		)
-		expectUnread(t, doc, chartUnread)
+		expectUnread(t, doc)
 	})
 	t.Run("excel", func(t *testing.T) {
 		pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: `<drawing r:id="rId1"/>`})
@@ -109,8 +111,11 @@ func TestUnreadChartContent(t *testing.T) {
 			`  table A1:A1 inferred [["cell"]]`,
 			`  caption A1 "Sales"`,
 			`  table A1 chart=bar name=Chart 1 role=chart x_axis=Quarter header=1 [["" "North" "South"] ["Q1" "10" "7"] ["Q2" "12.5" "9"]]`,
+			`  paragraph A1 "Record high"`,
+			`  paragraph A1 "Source: survey"`,
+			`  paragraph A1 "Note"`,
 		)
-		expectUnread(t, doc, chartUnread)
+		expectUnread(t, doc)
 	})
 	t.Run("powerpoint", func(t *testing.T) {
 		pkg := deck(ooxmltest.Slide{Shapes: frame(3, 50, 60, 300, 200, chartURI, `<c:chart`+chartNS+` r:id="rId2"/>`)})
@@ -119,20 +124,22 @@ func TestUnreadChartContent(t *testing.T) {
 		}
 		withLabelledChart(pkg, "ppt")
 		doc := powerpoint(t, pkg, nil)
-		if text := doc.Text(); !strings.Contains(text, "North") || strings.Contains(text, "Record high") || strings.Contains(text, "Source: survey") {
+		if text := doc.Text(); !strings.Contains(text, "North") || !strings.Contains(text, "Record high") || !strings.Contains(text, "Source: survey") {
 			t.Errorf("text: %q", text)
 		}
-		expectUnread(t, doc, chartUnread)
+		expectUnread(t, doc)
 	})
 	t.Run("damaged shapes", func(t *testing.T) {
 		// The part of the shapes breaks off: what was read of it is
-		// counted, and the part is said to be damaged.
+		// given, and the part is said to be damaged.
 		pkg := deck(ooxmltest.Slide{Shapes: frame(3, 50, 60, 300, 200, chartURI, `<c:chart`+chartNS+` r:id="rId2"/>`)})
 		pkg.Rel("ppt/slides/slide1.xml", relChart, "../charts/chart1.xml")
 		withLabelledChart(pkg, "ppt")
 		pkg.Add("ppt/drawings/drawing9.xml", ctChartShapes, chartShapes[:strings.Index(chartShapes, `<cdr:absSizeAnchor>`)+40])
 		doc := powerpoint(t, pkg, nil)
-		expectUnread(t, doc, "1 chart data label with its own text, 1 text box drawn on a chart")
+		if text := doc.Text(); !strings.Contains(text, "Record high") || !strings.Contains(text, "Source: survey") || strings.Contains(text, "Note") {
+			t.Errorf("text: %q", text)
+		}
 		var damaged string
 		for _, w := range doc.Warnings {
 			if w.Code == gofastcore.WarnInputStreamDamaged {

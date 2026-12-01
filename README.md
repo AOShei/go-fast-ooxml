@@ -127,6 +127,33 @@ with warnings that say what could not.
 - **Pictures are blocks.** Every picture is an `image` block with its
   place, its size and its alternative text, unless `Options.Images` is
   `ImagesNone`; `ImagesData` adds the bytes.
+- **Word forms give their names and choices**, as go-fast-rtf and
+  go-fast-odf give theirs: a drop-down list or combo box (a content
+  control's `w:dropDownList` or `w:comboBox`, a legacy `FORMDROPDOWN`
+  field's `w:ddList`) gives its entries as a `choices` note after the
+  block it stands in, one to a line, with its name in `field` (the
+  control's title, else its tag; the form field's `w:name`); the note of
+  a legacy form field's code carries its name in `field` too. What is
+  chosen, or typed, is the text the document shows. A ticked check box
+  gives a block `checked` after its paragraph, as go-fast-odf gives a form
+  control's state, with its name in `field` and `control` `checkbox`: a
+  legacy `FORMCHECKBOX` field (`w:ffData/w:checkBox`) and a check box
+  content control (`w14:checkbox`). Excel's form controls do the same at
+  their cell (`checked`, `mixed`; `control` `checkbox` or `radio`), and
+  a list or combo box gives the entries of its range on the same sheet
+  as a `choices` note; their labels are the text of their stand-in
+  shapes, as before.
+- **Word headers and footers stand around the body**: the headers
+  (`header` blocks) before it and the footers (`footer` blocks) after
+  it, in the order the document names them, each part once; one whose
+  text is that of one already given and shown is not given again (each
+  section may have parts of its own that say the same), as go-fast-msbin
+  and go-fast-odf give them. One the document's settings switch off is
+  given with the reason `hidden`.
+- **WordArt is text** (`v:textpath string`; a watermark is one): the
+  shape's text, a paragraph a line after the paragraph it is anchored
+  in, a line of the header in a header, as go-fast-msbin and go-fast-rtf
+  give it.
 - **Word paragraph styles say what a paragraph is** by go-fast-core's
   table of style names (`KindOfStyle`), the same for .docx, .doc, .rtf
   and OpenDocument: Title and Subtitle are headings of level 1 and 2
@@ -281,8 +308,7 @@ with warnings that say what could not.
   in a file is a place, one with the picture or object of its result
   (see What a file stores and shows nowhere). What is not read is not
   counted: Excel's legacy VML drawings, the frames of a Word document
-  saved as a web page (`webSettings`), the charts of PowerPoint layouts
-  and masters. An action that opens a file (`ppaction://hlinkfile`, or
+  saved as a web page (`webSettings`). An action that opens a file (`ppaction://hlinkfile`, or
   `ppaction://hlinkpres`, another presentation at one of its slides) is
   not counted here: it is counted in `input.active_content`, as an
   action that starts a program is, and on text its address is given as
@@ -713,7 +739,29 @@ in a row, from left to right:
 At one cell, a table comes first, then notes, then what floats over the
 sheet.
 
-A comment or a drop-down list on a cell of a table follows that table
+A picture placed in a cell (Excel 365's rich values: the cell's `vm`,
+`xl/metadata.xml`, `xl/richData`) is an `image` block at that cell, with
+the alternative text the rich value has; the cell keeps the value it
+holds for older programs (`#VALUE!`).
+
+A sheet's page headers and footers (`headerFooter`: odd, even and first
+page) are `header` and `footer` blocks of its part, the headers before
+its cells and the footers after them, which the renderers leave out
+unless asked for, as a Word document's are. Their left, centre and right
+sections are a tab apart; the fields Excel fills in are written as its
+dialog names them (`&[Page]`, `&[Pages]`, `&[Date]`, `&[Time]`,
+`&[File]`, `&[Tab]`, `&[Path]`, `&[Picture]`), and what sets how the text
+looks (fonts, sizes, colours, bold) is left out. An even page's where
+odd and even pages do not differ, and a first page's where the first
+does not differ, are declared `hidden`.
+
+The messages of a data validation (any kind, a list or a number range
+or another) are `attribute` notes at the cells it is for: a note for each
+of its input message's title and text and its error message's title and
+text, the attribute's name (`promptTitle`, `prompt`, `errorTitle`,
+`error`) in `attribute`, as go-fast-msbin gives a `.xls` file's.
+
+A comment, a drop-down list or a validation's message on a cell of a table follows that table
 directly instead, as a note in a cell follows its table in go-fast-core's
 rules 8 and 9. The table's notes come in the order of their cells, and at
 one cell comments come before lists.
@@ -859,6 +907,14 @@ layout, from the one on the master, from the master's style for that kind
 of text, or from the presentation's defaults. All of those are read. The
 "Click to edit" text of the placeholders on layouts and masters is not on
 any slide and is not extracted.
+
+**Layouts and masters.** What a layout or master has of its own (not in
+a placeholder) is on every slide that uses it: its text, its pictures,
+and its tables, charts and SmartArt diagrams, read as a slide's are.
+
+**Sections.** A presentation's sections (`p14:sectionLst`) are its own
+table of contents: `Document.Outline`, each section's name (level 1)
+with the number of its first slide, 0 for a section with none.
 
 **Reading order.** Shapes are stored in the order they were drawn, not the
 order they are read in. The blocks of a slide are given title first, then
@@ -1024,12 +1080,12 @@ one series, as Office shows it.
   drawn: they are read, in a table of their own with the reason `hidden`.
 - A chart holds at most about two million points; a larger one is cut off
   with `limit.exceeded`.
-- **Not read:** text boxes drawn on a chart (`c:userShapes`) and data
-  labels with text of their own (`c:dLbl` with `c:tx/c:rich`). Those
-  whose text is more than spaces are counted in `input.unread_content`
-  ("2 text boxes drawn on a chart, 1 chart data label with its own
-  text"). A label that shows a value, a category, a series' name or a
-  cell's text is not counted.
+- The data labels with text of their own (`c:dLbl` with `c:tx/c:rich`)
+  and the text boxes drawn on a chart (`c:userShapes`) are paragraphs
+  after the chart's tables, one each, its lines a line break apart; at
+  most 4,096 of a chart, past which `limit.exceeded`. A label that shows
+  a value, a category, a series' name or a cell's text says nothing the
+  tables do not, and is not given.
 - Across 1,413 series in the corpus and the soak set, the names,
   categories and values agree with python-pptx and openpyxl
   (`TestChartsAsOracles`).

@@ -1,6 +1,7 @@
 package omml_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,11 +36,25 @@ func TestLinear(t *testing.T) {
 		{"subscript and exponent", `<m:sSubSup>` + e(r("x")) + `<m:sub>` + r("i") + `</m:sub><m:sup>` + r("10") + `</m:sup></m:sSubSup>`, "x_i^10"},
 		{"two letters as a base", `<m:sSub>` + e(r("ab")) + `<m:sub>` + r("1") + `</m:sub></m:sSub>`, "(ab)_1"},
 		{"fraction", `<m:f><m:num>` + r("a+b") + `</m:num><m:den>` + r("2") + `</m:den></m:f>`, "(a+b)/2"},
-		// What a structure does not have is kept after it: an element of
-		// another name, a second of one it has one of.
-		{"fraction with a part of no such name", `<m:f><m:nu>` + r("0") + `</m:nu></m:f>`, "/ 0"},
-		{"fraction with two numerators", `<m:f><m:num>` + r("a") + `</m:num><m:num>` + r("b") + `</m:num><m:den>` + r("c") + `</m:den></m:f>`, "a/c b"},
-		{"subscript with an exponent", `<m:sSub>` + e(r("x")) + `<m:sub>` + r("i") + `</m:sub><m:sup>` + r("2") + `</m:sup></m:sSub>`, "x_i 2"},
+		// What is not one of a structure's arguments (an element of another
+		// name, a second of one it has one of, a run directly inside it) is
+		// kept in the file's order: with the argument before it, or before
+		// the structure when none is.
+		{"fraction with a part of no such name", `<m:f><m:nu>` + r("0") + `</m:nu></m:f>`, "0 /"},
+		{"fraction with two numerators", `<m:f><m:num>` + r("a") + `</m:num><m:num>` + r("b") + `</m:num><m:den>` + r("c") + `</m:den></m:f>`, "(a b)/c"},
+		{"subscript with an exponent", `<m:sSub>` + e(r("x")) + `<m:sub>` + r("i") + `</m:sub><m:sup>` + r("2") + `</m:sup></m:sSub>`, "x_(i 2)"},
+		{"exponent with a run for a base", `<m:sSup>` + r("b") + `<m:sup>` + r("2") + `</m:sup></m:sSup>`, "b ^2"},
+		{"exponent with an empty base and a run", `<m:sSup><m:e/>` + r("b") + `<m:sup>` + r("2") + `</m:sup></m:sSup>`, "b^2"},
+		{"subscript and exponent with a run between", `<m:sSubSup>` + e(r("x")) + r("y") + `<m:sub>` + r("i") + `</m:sub><m:sup>` + r("2") + `</m:sup></m:sSubSup>`, "(x y)_i^2"},
+		{"scripts before with a run first", `<m:sPre>` + r("y") + `<m:sub>` + r("i") + `</m:sub><m:sup>` + r("2") + `</m:sup>` + e(r("x")) + `</m:sPre>`, "y _i^2x"},
+		{"sum with a run first", `<m:nary>` + r("k") + `<m:sub>` + r("i") + `</m:sub><m:sup>` + r("n") + `</m:sup>` + e(r("x")) + `</m:nary>`, "k ∫_i^n▒x"},
+		{"root with a structure inside", `<m:rad><m:deg>` + r("n") + `</m:deg><m:f><m:num>` + r("1") + `</m:num><m:den>` + r("2") + `</m:den></m:f>` + e(r("x")) + `</m:rad>`, "√(n 1/2&x)"},
+		{"exponent with a tracked insertion in it", `<m:sSup>` + e(r("x")) + `<w:ins w:id="1">` + r("y") + `</w:ins><m:sup>` + r("2") + `</m:sup></m:sSup>`, "(x y)^2"},
+		{"exponent before its base", `<m:sSup><m:sup>` + r("2") + `</m:sup>` + e(r("x")) + `</m:sSup>`, "^(2 x)"},
+		{"fraction in an element of no vocabulary", `<x:f><m:num>` + r("0") + `</m:num></x:f>`, "0"},
+		{"run with a run in an unknown element", `<m:r><m:t>a</m:t><x:y><m:t>b</m:t></x:y></m:r>`, "ab"},
+		{"deleted text", r("a") + `<w:del w:id="2">` + r("b") + `</w:del>`, "a"},
+		{"limit with a run between", `<m:limLow>` + e(r("lim")) + r("s") + `<m:lim>` + r("0") + `</m:lim></m:limLow>`, "(lim s)┬0"},
 		{"linear fraction", `<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num>` + r("1") + `</m:num><m:den>` + r("n") + `</m:den></m:f>`, "1∕n"},
 		{"binomial", `<m:d><m:e><m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num>` + r("n") + `</m:num><m:den>` + r("k") + `</m:den></m:f></m:e></m:d>`, "(n¦k)"},
 		{"square root", `<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/>` + e(r("x+1")) + `</m:rad>`, "√(x+1)"},
@@ -91,19 +106,41 @@ func FuzzLinear(f *testing.F) {
 		if s.Err() != nil {
 			return
 		}
-		// The text of m:t elements, read again.
+		// The text of the m:t elements in the element read, read again:
+		// all of it but deleted text, whatever surrounds it.
+		if inProps(xml) {
+			return
+		}
 		var text strings.Builder
 		var t2 xmlscan.Scanner
 		t2.ResetBytes([]byte(xml), &xmlscan.Options{Spaces: ns.Spaces})
-		for k := t2.Next(); k != xmlscan.EOF; k = t2.Next() {
-			if k == xmlscan.Start && t2.Is(ns.Math, "t") && !inProps(xml) {
-				text.Write(t2.AppendText(nil))
-			}
+		for t2.Next() != xmlscan.Start {
 		}
+		mathText(&t2, &text)
 		if !subsequence(text.String(), out) {
 			t.Fatalf("%q is not in %q", text.String(), out)
 		}
 	})
+}
+
+// mathText appends the text of the m:t elements of the element whose
+// Start is current, and reads to its end: all of them, wherever they are,
+// but for those in deleted text (w:del, w:moveFrom, w:delText,
+// w:delInstrText).
+func mathText(s *xmlscan.Scanner, b *strings.Builder) {
+	if s.Is(ns.Math, "t") {
+		b.Write(s.AppendText(nil))
+		return
+	}
+	if s.Space() == ns.Word && slices.Contains([]string{"del", "moveFrom", "delText", "delInstrText"}, string(s.Local())) {
+		s.Skip()
+		return
+	}
+	for depth := s.Depth(); s.Next() != xmlscan.EOF && s.Depth() >= depth; {
+		if s.Kind() == xmlscan.Start {
+			mathText(s, b)
+		}
+	}
 }
 
 // inProps leaves out inputs with property elements, whose text is not

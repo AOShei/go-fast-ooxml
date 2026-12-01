@@ -1,0 +1,2 @@
+go test fuzz v1
+string("<ngml/><m:rm:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessim:sup2006/main\"><m:f><m:num><m:r><m:t>a</m:t></m:r><m:sSup><m:den><m:sSup><m:e><m:r><c:t>b</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup><//m:num></m:den></m:f></m:oMath>")

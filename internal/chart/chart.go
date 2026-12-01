@@ -39,6 +39,7 @@ const (
 	maxKinds  = warn.MaxChartAxes
 	maxAxes   = warn.MaxChartAxes
 	maxValues = warn.MaxChartValues // sets of values of one series
+	maxTexts  = warn.MaxChartTexts  // data labels and text boxes of one chart
 	maxTitle  = warn.MaxChartTitle  // bytes of a title, of a series' name
 	// The points of all the series of a chart, and the cells of all its
 	// tables: what is held before any of it is charged to the budget.
@@ -64,8 +65,14 @@ type Chart struct {
 	// Lost counts what the reader's fixed bounds left out.
 	Lost warn.Lost
 	// Unread counts what the chart holds of kinds that are not read, by
-	// kind: UnreadTextBox, UnreadLabel.
+	// kind.
 	Unread map[string]int
+	// Texts are the text the chart shows that is neither its title nor
+	// its data: its data labels with text of their own (c:dLbl/c:tx/c:rich,
+	// not the value or category the chart labels a point with), then the
+	// text boxes drawn on it (c:userShapes), a paragraph each, its lines a
+	// line break apart. They follow its tables.
+	Texts []string
 	// Shapes is the part of the shapes drawn on the chart, if it has
 	// one, and ShapesErr what stopped it being read to its end.
 	Shapes    string
@@ -78,16 +85,6 @@ type Chart struct {
 	// such relationship that nothing read names, once.
 	External int
 }
-
-// Kinds of content a chart holds that are not read, as they are named in
-// input.unread_content.
-const (
-	// UnreadTextBox is a shape with text drawn on the chart (c:userShapes).
-	UnreadTextBox = warn.UnreadChartTextBox
-	// UnreadLabel is a data label with text of its own (c:dLbl/c:tx/c:rich),
-	// not the value or category the chart labels a point with.
-	UnreadLabel = warn.UnreadChartLabel
-)
 
 // count notes content of a kind that is not read.
 func (c *Chart) count(kind string, n int) {
@@ -158,7 +155,7 @@ type reader struct {
 	total    int  // points held so far
 	cut      bool // points were left out
 	lost     *warn.Lost
-	labels   int // data labels with text of their own
+	labels   []string // data labels with text of their own
 	// The places of the part that refer outside the document, and its
 	// relationships by id if any of them counts (nil if none does).
 	places outside.Places
@@ -222,7 +219,7 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	}
 	c.Removed = r.removed
 	c.External = r.places.Total(r.rels)
-	c.count(UnreadLabel, r.labels)
+	c.Texts = r.labels
 	c.userShapes(pkg, shapes)
 	c.Tables = tables(list, &r.cut)
 	if r.cut {
@@ -537,6 +534,15 @@ func (c *Chart) Blocks(budget *gofastcore.TextBudget, name string) (blocks []gof
 			return blocks, taken, true
 		}
 	}
+	// What else the chart shows: labels of its own, text boxes.
+	for _, text := range c.Texts {
+		n := gofastcore.BlockCost + len(text)
+		if !budget.Take(n) {
+			return blocks, taken, true
+		}
+		taken += int64(n)
+		blocks = append(blocks, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text})
+	}
 	return blocks, taken, false
 }
 
@@ -574,7 +580,6 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 	}
 	defer closer.Close()
 	var buf []byte
-	n := 0
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start {
 			continue
@@ -585,22 +590,33 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 			}
 			continue
 		}
-		text := false
+		var lines []string
 		depth := s.Depth()
 		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 			switch {
 			case s.Kind() != xmlscan.Start:
-			case s.Is(ns.Draw, "t"):
-				buf = s.AppendText(buf[:0])
-				text = text || len(bytes.TrimSpace(buf)) > 0
+			case s.Is(ns.Draw, "p"):
+				buf = buf[:0]
+				pd := s.Depth()
+				for s.Next() != xmlscan.EOF && s.Depth() >= pd {
+					if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
+						buf = s.AppendText(buf)
+					}
+				}
+				line, removed := clean.String(bytes.TrimSpace(buf), clean.Prose)
+				c.Removed += removed
+				if line != "" {
+					lines = append(lines, line)
+				}
 			case own != nil:
 				places.Picture(&s, own)
 			}
 		}
-		if text {
-			n++
+		if len(lines) > 0 && len(c.Texts) < maxTexts {
+			c.Texts = append(c.Texts, strings.Join(lines, "\n"))
+		} else if len(lines) > 0 {
+			c.Lost.Add(warn.CapChartTexts, 1)
 		}
 	}
-	c.count(UnreadTextBox, n)
 	c.ShapesErr = s.Err()
 }

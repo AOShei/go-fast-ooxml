@@ -1,6 +1,7 @@
 package gofastooxml_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -227,4 +228,47 @@ func TestPowerPointNotesPartOfAnotherKind(t *testing.T) {
 	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Only the slide")))})
 	pkg.Rel("ppt/slides/slide1.xml", ooxmltest.RelNotesSlide, "slide1.xml")
 	expectSlides(t, powerpoint(t, pkg, nil), `slide 1 ""`, `  paragraph "Only the slide"`)
+}
+
+// A presentation's sections (p14:sectionLst) are its own table of
+// contents: Document.Outline, each section's name with the number of its
+// first slide (0 for a section with none).
+func TestPowerPointSections(t *testing.T) {
+	slide := ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))}
+	pkg := deck(slide, slide, slide)
+	data, err := pkg.Part("ppt/presentation.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := `<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">` +
+		`<p14:section name="Introduction" id="{1}"><p14:sldIdLst><p14:sldId id="256"/></p14:sldIdLst></p14:section>` +
+		`<p14:section name="Résultats" id="{2}"><p14:sldIdLst><p14:sldId id="257"/><p14:sldId id="258"/></p14:sldIdLst></p14:section>` +
+		`<p14:section name="Empty" id="{3}"><p14:sldIdLst/></p14:section></p14:sectionLst></p:ext></p:extLst>`
+	pkg.Add("ppt/presentation.xml", ooxmltest.CTPresentation, strings.Replace(string(data), `</p:presentation>`, sections+`</p:presentation>`, 1))
+	doc := powerpoint(t, pkg, nil)
+	got := fmt.Sprint(doc.Outline)
+	if want := "[{Introduction 1 1 0} {Résultats 1 2 0} {Empty 1 0 0}]"; got != want {
+		t.Errorf("outline %s, want %s", got, want)
+	}
+}
+
+// A table a layout or master has of its own (not a placeholder) is read,
+// and shown on every slide that uses the layout, as its text and pictures
+// are; a placeholder's is not, as before.
+func TestPowerPointLayoutTables(t *testing.T) {
+	slide := ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))}
+	pkg := deck(slide, slide)
+	pkg.Layout("", testLayout()+tableFrame(40, 50, 450, 600, 50, `<a:tblPr/>`, trow(tc("Quarter"), tc("Sales"))), "")
+	doc := powerpoint(t, pkg, nil)
+	for _, p := range doc.Parts {
+		var tables []string
+		for _, b := range p.Blocks {
+			if b.Table != nil {
+				tables = append(tables, fmt.Sprint(b.Table.Rows))
+			}
+		}
+		if len(tables) != 1 || tables[0] != "[[Quarter Sales]]" {
+			t.Errorf("slide %d: tables %q", p.Number, tables)
+		}
+	}
 }

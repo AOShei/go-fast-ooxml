@@ -70,8 +70,16 @@ type sheet struct {
 	places     outside.Places // places of the sheet's own part that do
 	chartSheet bool           // a sheet that is one chart
 	lists      []choiceList
-	listRanges int // the ranges of all of them
-	drawings   []string
+	messages   []validationMessage // the text the validations show
+	pageTexts  []pageText          // its page headers and footers
+	// cellPictures are the pictures placed in its cells.
+	cellPictures []cellPicture
+	listRanges   int // the ranges of all of them
+	drawings     []string
+	controls     []control // the form controls the sheet names
+	// controlSeen holds the shape ids of the controls read: a control
+	// given in two forms is read once.
+	controlSeen map[string]bool
 
 	text   arena
 	shapes dml.Text // reads the text of the shapes on the sheet
@@ -156,6 +164,12 @@ func (sh *sheet) read() {
 	s := &sh.s
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start || s.Depth() != 2 {
+			continue
+		}
+		if s.Is(ns.MC, "AlternateContent") && sh.pass == passWhole {
+			// Excel 2010 writes the form controls in a form for programs
+			// that know them (mc:Choice Requires="x14").
+			sh.alternateControls(s)
 			continue
 		}
 		if s.Space() != ns.Sheet {
@@ -256,6 +270,18 @@ func (sh *sheet) read() {
 		case "drawing":
 			sh.addDrawing(sh.target(ns.RelDrawing))
 			s.Skip()
+		case "headerFooter":
+			if sh.pass == passWhole {
+				sh.readHeaderFooter(s)
+			} else {
+				s.Skip()
+			}
+		case "controls":
+			if sh.pass == passWhole {
+				sh.readControls(s)
+			} else {
+				s.Skip()
+			}
 		case "oleObjects":
 			sh.objects()
 		case "picture":
@@ -489,6 +515,16 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 				typ = 'e'
 			case "d":
 				typ = 'd'
+			}
+		}
+		if sh.wb.cellImages != nil && sh.pass == passWhole {
+			// A picture placed in the cell (vm).
+			if v, ok := s.Attr(xmlscan.NoSpace, "vm"); ok {
+				if n, ok := atoi(v); ok && n <= maxRichValues {
+					if img, ok := sh.wb.cellImages[int32(n)]; ok && col < maxCols {
+						sh.cellPictures = append(sh.cellPictures, cellPicture{row: row, col: col, img: img})
+					}
+				}
 			}
 		}
 		style := &plainStyle

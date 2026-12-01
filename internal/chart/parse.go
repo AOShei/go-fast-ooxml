@@ -115,7 +115,7 @@ func (r *reader) classic(c *Chart) (list []series, shapes string) {
 // or shows what the chart labels its point with is not counted.
 func (r *reader) label() {
 	s := &r.s
-	own := false
+	var lines []string
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start || s.Depth() != depth+1 {
@@ -127,14 +127,29 @@ func (r *reader) label() {
 		}
 		td := s.Depth()
 		for s.Next() != xmlscan.EOF && s.Depth() >= td {
-			if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
-				r.buf = s.AppendText(r.buf[:0])
-				own = own || len(bytes.TrimSpace(r.buf)) > 0
+			if s.Kind() != xmlscan.Start || !s.Is(ns.Draw, "p") {
+				continue
+			}
+			r.buf = r.buf[:0]
+			pd := s.Depth()
+			for s.Next() != xmlscan.EOF && s.Depth() >= pd {
+				if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
+					r.buf = s.AppendText(r.buf)
+				}
+			}
+			line, removed := clean.String(bytes.TrimSpace(r.buf), clean.Prose)
+			r.removed += removed
+			if line != "" {
+				lines = append(lines, line)
 			}
 		}
 	}
-	if own {
-		r.labels++
+	switch {
+	case len(lines) == 0:
+	case len(r.labels) >= maxTexts:
+		r.lost.Add(warn.CapChartTexts, 1)
+	default:
+		r.labels = append(r.labels, strings.Join(lines, "\n"))
 	}
 }
 

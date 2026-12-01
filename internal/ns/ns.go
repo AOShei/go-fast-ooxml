@@ -165,6 +165,7 @@ const (
 	RelSharedStrings   = "sharedStrings"
 	RelTable           = "table"
 	RelDrawing         = "drawing"
+	RelCtrlProp        = "ctrlProp"
 	RelThreadedComment = "threadedComment"
 	RelPerson          = "person"
 	RelExternalLink    = "externalLink"

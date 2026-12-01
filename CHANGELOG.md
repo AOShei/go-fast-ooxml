@@ -73,6 +73,154 @@ the benchmark batches (8,682 files).
 
 ### Changed
 
+- **Equations: no text is lost, whatever surrounds it**: every `m:t`
+  in an equation now reaches its linear form in the file's order. The
+  only exceptions are deleted text (`w:del`, `w:moveFrom`, `w:delText`)
+  and properties. Three things changed:
+  - A Word element directly inside a structure (`w:r`, `w:ins`) is
+    read. Before, it was skipped, so `x`, an inserted `y`, `2` gave
+    `x^2`.
+  - An element of another vocabulary, or one Word does not put in an
+    equation, has its runs read. Before, it was skipped with its text.
+    So was an element of a run other than its text.
+  - An argument written before one that comes ahead of it in the linear
+    form is kept with the argument before it. For example, an exponent
+    written before its base gives `^(2 x)`.
+
+  The `FuzzLinear` check now asks for all of it. The CI inputs that
+  showed the gaps are kept as seeds. Equations as Word writes them are
+  unchanged.
+  - **In the corpus:** no file changes.
+
+- **Equations: text outside a structure's own parts keeps its place**:
+  in the linear form (UnicodeMath) of an equation, what a structure has
+  that is not one of its own parts (a run directly inside a script, a
+  part of another name, a second numerator) now stays in the file's
+  order. It goes with the part before it, or before the structure when
+  no part comes before it. Before, it was put after the whole structure,
+  so an `m:sSup` with a stray run and no `m:e` gave `^2 b` for `b`, `2`.
+  The `FuzzLinear` fuzz smoke in CI found it, and the input is now a
+  seed. The fuzz check now compares only the text of the element it
+  reads; a second seed is the input that showed the old check was
+  wrong. Structures as Word writes them are unchanged.
+  - **In the corpus:** no file changes.
+
+- **Charts: data labels of their own and text boxes are read** (B8):
+  a data label with text of its own (`c:dLbl` with `c:tx/c:rich`) and
+  a text box drawn on the chart (`c:userShapes`) are paragraphs after
+  the chart's tables, in all three formats, one each, its lines a line
+  break apart. Before, they were counted in `input.unread_content`
+  ("text box drawn on a chart", "chart data label with its own text"),
+  whose two kinds are gone.
+  - **In the corpus:** 34 of 8,682 files change: 108 labels and 32
+    text boxes read in place of being counted.
+
+- **PowerPoint: the tables, charts and SmartArt diagrams of layouts and
+  masters are read** (O4), when they are the layout's or master's own
+  (not in a placeholder), and given on every slide that uses it, as its
+  text and pictures are; what their charts hold that is not read is
+  counted once. Before, they were skipped with no word.
+  - **In the corpus:** no file changes: the two presentations with a
+    table of a layout's own have no slide that uses that layout.
+
+- **Excel: pictures placed in cells are read** (O7): a cell whose value
+  is a picture (Excel 365's rich values: the cell's `vm`,
+  `xl/metadata.xml`, `xl/richData`) gives an `image` block at the cell,
+  with the alternative text the rich value has, beside the value the
+  cell keeps for older programs (`#VALUE!`). Before, only `#VALUE!` was
+  given and the picture was lost with no warning.
+  - **In the corpus:** 2 of 8,682 files change: 15 pictures (3 in
+    PhpSpreadsheet's `drawing_in_cell.xlsx`, 12 in a bench workbook).
+
+- **Excel: page headers and footers are read** (O5): `headerFooter`
+  (odd, even and first page) gives `header` and `footer` blocks in the
+  sheet's part, the headers before its cells and the footers after
+  them, as a Word document's are; the renderers leave them out unless
+  asked for. The code they are written in is read: the left, centre and
+  right sections a tab apart, the fields Excel fills in as its dialog
+  names them (`&[Page]`, `&[Pages]`, `&[Date]`, `&[Time]`, `&[File]`,
+  `&[Tab]`, `&[Path]`, `&[Picture]`), "&&" an "&", and what sets how the
+  text looks left out. An even page's where odd and even pages do not
+  differ, and a first page's where the first does not, are declared
+  `hidden`. Before, they were lost with no warning. (go-fast-msbin is
+  to give a `.xls` file's HEADER and FOOTER records in the same form.)
+  - **In the corpus:** 300 of 8,682 files change: 684 headers and 942
+    footers (41 of them hidden); 47 sheets that had no text now have
+    these.
+
+- **Excel: the messages of data validations are read** (O6): the title
+  and text of the input message (`promptTitle`, `prompt`) and of the
+  error message (`errorTitle`, `error`) of any kind of validation are
+  `attribute` notes at the cells it is for, the attribute's name in
+  `attribute`, following the table those cells are in. Before, they were
+  lost with no warning.
+  - **In the corpus:** 55 of 8,682 files change: 2,273 notes (738
+    prompts, 257 prompt titles, 671 errors, 607 error titles).
+
+- **PowerPoint: sections are the document's outline** (O11): the
+  sections a presentation names (`p14:sectionLst`) are
+  `Document.Outline`, each section's name at level 1 with the number of
+  its first slide (0 for a section with none), as the presentation's own
+  table of contents. `File.Outline` gives it too, and the command writes
+  it in the JSON it streams. Sections past 4,096 are counted in
+  `limit.exceeded`. Before, they were not read.
+  - **In the corpus:** 25 of 8,682 files change: 67 sections.
+
+- **Word headers and footers with the same text are given once** (O9),
+  as go-fast-msbin and go-fast-odf give them: a header or footer whose
+  text is that of one already given and shown is left out (each section
+  of a document may have parts of its own that say the same). The
+  README now says where they stand: headers before the body, footers
+  after it.
+  - **In the corpus:** 125 of 8,682 files change: 144 header and 68
+    footer blocks fewer, with the 65 pictures and 52 notes they held.
+
+- **Word: the text of WordArt is read** (O2; `v:textpath string`, a
+  watermark is one): a paragraph a line after the paragraph the shape is
+  anchored in, a line of the header in a header, as go-fast-msbin and
+  go-fast-rtf give it. Before, it was lost with no warning.
+  - **In the corpus:** 40 of 8,682 files change: 34 header lines (the
+    watermarks) and 70 paragraphs; 9 of them had a part with no text,
+    which now has some.
+
+- **Check boxes and list boxes give their state and entries** (O8), as
+  go-fast-odf gives a form control's: a ticked check box is a block
+  `checked` (`mixed` for an Excel check box in the third state), with
+  its name in `field` and `control` `checkbox` (or `radio`): in Word, a
+  legacy `FORMCHECKBOX` field (`w:checked`, `w:default`) and a check box
+  content control (`w14:checkbox`), after their paragraph; in Excel, a
+  form control (`ctrlProps`, `checked="Checked"`), at its cell. An Excel
+  list or combo box gives the entries of its range (`fmlaRange`) on the
+  same sheet as a `choices` note there. A box that is not ticked gives
+  nothing more than its label. Controls past 4,096 on a sheet are
+  counted in `limit.exceeded`.
+  - **In the corpus:** 28 of 8,682 files change: 176 ticked boxes (50
+    in Word, 126 check boxes and 2 option buttons in Excel), 4 Excel
+    lists.
+
+- **Word drop-down lists and form fields give their entries and names**
+  (O1), as go-fast-rtf and go-fast-odf give theirs: a content control's
+  `w:dropDownList` or `w:comboBox` and a legacy `FORMDROPDOWN` field's
+  `w:ddList` give a `choices` note after the block they stand in, one
+  entry to a line, with the name in `field` (the control's `w:alias`,
+  else its `w:tag`; the field's `w:ffData/w:name`); the note of a
+  legacy form field's code (`FORMTEXT`, `FORMCHECKBOX`,
+  `FORMDROPDOWN`) carries its name in `field`. Entries past 1,024 in one
+  list are counted in `limit.exceeded`. Before, they were lost with no
+  warning, and go-fast-core's README said otherwise.
+  - **In the corpus:** 133 of 8,682 files change: 121 choices notes (50
+    named), 1,846 form fields' notes named; one file with 40 tags of
+    over 4 KiB says they were cut.
+
+- **Word: moved text counts in `text.tracked_changes`** (O12), the place
+  it came from (`w:moveFrom`) as a deletion and the place it went
+  (`w:moveTo`) as an insertion, as a `.doc` file records a move. Before,
+  a document whose only tracked changes were moves said nothing, and a
+  whole paragraph moved away counted as a deletion where text moved
+  within one did not. The text is read where it went, as before.
+  - **In the corpus:** 21 of 8,682 files change in this warning only:
+    12 gain it, 9 count more changes.
+
 - **Custom properties are stored data** (`custom_property`, go-fast-core
   v0.2.0), as every go-fast library gives them: a block for each in the
   stored part, `name: value`, the name as written in `name`, in the

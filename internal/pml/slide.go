@@ -317,7 +317,7 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 		p.note(name, errors.New("damaged"))
 	}
 	l.cmap, l.show, l.phs = colors, pg.showMaster, pg.phs
-	l.external, l.programs = pg.places.Total(pg.rels)+pg.external, pg.programs
+	l.external, l.programs, l.unread = pg.places.Total(pg.rels)+pg.external, pg.programs, pg.unread
 	// Its own text, from the top down.
 	l.static = append([]gofastcore.Block(nil), pg.blocks...)
 	sort.SliceStable(l.static, func(i, j int) bool {

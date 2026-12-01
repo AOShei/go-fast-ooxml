@@ -11,6 +11,8 @@
 package omml
 
 import (
+	"bytes"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -101,36 +103,36 @@ func (w *writer) element() string {
 		case "d":
 			return w.delimiter()
 		case "func":
-			p := w.parts()
+			p := w.parts(false, "fName", "e")
 			return p.rest(p.one("fName") + "\u2061" + group(p.one("e")))
 		case "acc":
-			p := w.parts()
+			p := w.parts(false, "e")
 			return p.rest(base(p.one("e")) + p.prop("chr", "\u0302"))
 		case "bar":
-			p := w.parts()
+			p := w.parts(false, "e")
 			if p.prop("pos", "bot") == "top" {
 				return p.rest("¯" + group(p.one("e")))
 			}
 			return p.rest("▁" + group(p.one("e")))
 		case "box":
-			p := w.parts()
+			p := w.parts(false, "e")
 			return p.rest("□" + group(p.one("e")))
 		case "borderBox":
-			p := w.parts()
+			p := w.parts(false, "e")
 			return p.rest("▭" + group(p.one("e")))
 		case "groupChr":
-			p := w.parts()
+			p := w.parts(false, "e")
 			return p.rest(p.prop("chr", "⏟") + group(p.one("e")))
 		case "limLow":
-			p := w.parts()
+			p := w.parts(false, "e", "lim")
 			return p.rest(name(p.one("e")) + "┬" + group(p.one("lim")))
 		case "limUpp":
-			p := w.parts()
+			p := w.parts(false, "e", "lim")
 			return p.rest(name(p.one("e")) + "┴" + group(p.one("lim")))
 		case "m":
 			return w.matrix()
 		case "eqArr":
-			p := w.parts()
+			p := w.parts(true, "e")
 			return p.rest("█(" + strings.Join(p.all("e"), "@") + ")")
 		}
 		if strings.HasSuffix(string(s.Local()), "Pr") {
@@ -149,8 +151,31 @@ func (w *writer) element() string {
 	case ns.MC:
 		return w.content()
 	}
-	s.Skip()
-	return ""
+	// An element of another vocabulary, or one Word does not put in an
+	// equation: the text of the runs in it, unless it is a property or
+	// deleted text.
+	if skipped(s) {
+		s.Skip()
+		return ""
+	}
+	return w.content()
+}
+
+// skipped reports whether the element whose Start is current holds no
+// text of the equation: properties (m:rPr, w:rPr, m:fPr and the like)
+// and deleted text (w:del, w:moveFrom, w:delText, w:delInstrText).
+func skipped(s *xmlscan.Scanner) bool {
+	if bytes.HasSuffix(s.Local(), []byte("Pr")) {
+		return true
+	}
+	if s.Space() != ns.Word {
+		return false
+	}
+	switch string(s.Local()) {
+	case "del", "moveFrom", "delText", "delInstrText":
+		return true
+	}
+	return false
 }
 
 // content returns the linear form of the children of the current element.
@@ -244,9 +269,10 @@ func (w *writer) run() string {
 		case s.Is(ns.Word, "br"):
 			sb.WriteByte('\n')
 			w.units++
-		default:
+		case skipped(s):
 			s.Skip()
 		}
+		// Any other element: the text in it is read as the run's.
 	}
 	if normal && sb.Len() > 0 {
 		return `"` + sb.String() + `"`
@@ -263,11 +289,14 @@ func on(v []byte) bool {
 }
 
 // structure is what a structure's children hold: its arguments, by the
-// name of their element, in order, and its properties, by the name of
-// the property's element.
+// name of their element, in order, its properties, by the name of the
+// property's element, and what comes before its first argument that is
+// not one of them.
 type structure struct {
 	args  []arg
 	props map[string]string
+	lead  string
+	next  int // the first of the slots an argument may still fill
 }
 
 type arg struct {
@@ -278,16 +307,23 @@ type arg struct {
 // parts reads the children of the current structure, and counts the
 // structure's characters: a start, a separator between each two of its
 // arguments, and an end, so one more than its arguments. A matrix's
-// arguments are its cells.
-func (w *writer) parts() structure {
-	p, cells := w.args()
+// arguments are its cells. slots are the names of the arguments the
+// structure has, and multi whether it has any number of each.
+func (w *writer) parts(multi bool, slots ...string) structure {
+	p, cells := w.args(multi, slots)
 	w.units += cells + 1
 	return p
 }
 
 // args reads the children of the current structure, and returns how
-// many arguments it has.
-func (w *writer) args() (structure, int) {
+// many arguments it has. slots are in the order of the linear form. What
+// is not one of its arguments where it goes (an element of another name,
+// a second of one it has one of, one after an argument that comes after
+// it, a run directly inside it, a w:r or w:ins) is kept where the file
+// has it: with the argument before it, or before
+// the structure when no argument comes before it. Each such piece counts
+// as an argument, for the space that sets it apart.
+func (w *writer) args(multi bool, slots []string) (structure, int) {
 	s := w.s
 	var p structure
 	n := 0
@@ -303,19 +339,59 @@ func (w *writer) args() (structure, int) {
 		name := string(s.Local())
 		switch {
 		case s.Space() != ns.Math:
-			s.Skip()
+			// A run, a tracked change or another element of the document
+			// around the equation, read as content reads it.
+			if text := w.element(); text != "" {
+				n++
+				p.stray(text)
+			}
 		case strings.HasSuffix(name, "Pr"):
 			p.props = w.props(p.props)
-		case name == "mr":
+		case name == "mr" && slices.Contains(slots, name):
 			// A row of a matrix: its cells.
-			row, cells := w.args()
+			row, cells := w.args(true, []string{"e"})
 			n += cells
 			p.args = append(p.args, arg{name: "mr", text: row.rest(strings.Join(row.all("e"), "&"))})
+		case slices.Index(slots, name) >= p.next && (multi || !p.has(name)):
+			// One of its arguments, where it goes: not before one that
+			// comes after it in the linear form.
+			n++
+			if !multi {
+				p.next = slices.Index(slots, name) + 1
+			}
+			p.args = append(p.args, arg{name: name, text: w.content()})
 		default:
 			n++
-			p.args = append(p.args, arg{name: name, text: w.content()})
+			p.stray(w.element())
 		}
 	}
+}
+
+// has reports whether the structure has an argument of that name.
+func (p *structure) has(name string) bool {
+	for i := range p.args {
+		if p.args[i].name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// stray keeps text that is not one of the structure's arguments in the
+// file's order: with the argument read before it, else before the
+// structure, a space apart.
+func (p *structure) stray(text string) {
+	if text == "" {
+		return
+	}
+	at := &p.lead
+	if len(p.args) > 0 {
+		at = &p.args[len(p.args)-1].text
+	}
+	if *at != "" {
+		*at += " "
+	}
+	*at += text
 }
 
 // props reads the properties of a structure: the m:val of each child.
@@ -362,10 +438,14 @@ func (p *structure) all(name string) []string {
 	return out
 }
 
-// rest returns a structure's linear form, out, followed by the arguments
-// it did not take: an element the structure does not have, or a second
-// of one it has one of. The file holds their text, and it is kept.
+// rest returns a structure's linear form, out, after what came before
+// its first argument that is not one of its arguments, and followed by
+// the arguments it did not take. The file holds their text, and it is
+// kept.
 func (p *structure) rest(out string) string {
+	if p.lead != "" {
+		out = p.lead + " " + out
+	}
 	for _, a := range p.args {
 		if !a.used && a.text != "" {
 			out += " " + a.text
@@ -390,7 +470,7 @@ func (p structure) flag(name string) bool {
 }
 
 func (w *writer) fraction() string {
-	p := w.parts()
+	p := w.parts(false, "num", "den")
 	num, den := group(p.one("num")), group(p.one("den"))
 	switch p.prop("type", "bar") {
 	case "noBar":
@@ -404,7 +484,17 @@ func (w *writer) fraction() string {
 }
 
 func (w *writer) script(kind string) string {
-	p := w.parts()
+	var p structure
+	switch kind {
+	case "sSup":
+		p = w.parts(false, "e", "sup")
+	case "sSub":
+		p = w.parts(false, "e", "sub")
+	case "sPre":
+		p = w.parts(false, "sub", "sup", "e")
+	default:
+		p = w.parts(false, "e", "sub", "sup")
+	}
 	// An empty script is left out, with its operator.
 	scripts := ""
 	if kind != "sSup" {
@@ -429,7 +519,7 @@ func (w *writer) script(kind string) string {
 }
 
 func (w *writer) radical() string {
-	p := w.parts()
+	p := w.parts(false, "deg", "e")
 	e := group(p.one("e"))
 	deg := p.one("deg")
 	switch {
@@ -444,7 +534,7 @@ func (w *writer) radical() string {
 }
 
 func (w *writer) nary() string {
-	p := w.parts()
+	p := w.parts(false, "sub", "sup", "e")
 	out := p.prop("chr", "∫")
 	if sub := p.one("sub"); sub != "" && !p.flag("subHide") {
 		out += "_" + group(sub)
@@ -456,12 +546,12 @@ func (w *writer) nary() string {
 }
 
 func (w *writer) delimiter() string {
-	p := w.parts()
+	p := w.parts(true, "e")
 	return p.rest(p.prop("begChr", "(") + strings.Join(p.all("e"), p.prop("sepChr", "│")) + p.prop("endChr", ")"))
 }
 
 func (w *writer) matrix() string {
-	p := w.parts()
+	p := w.parts(true, "mr")
 	return p.rest("■(" + strings.Join(p.all("mr"), "@") + ")")
 }
 

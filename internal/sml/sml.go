@@ -51,10 +51,13 @@ type workbook struct {
 	styles   *styleSheet
 	theme    *theme.Scheme
 	date1904 bool
-	persons  map[string]string // authors of threaded comments, by id
-	formulas *xlsb.Book        // what the formulas of a binary workbook refer to; nil for XML
-	ss       bool              // a SpreadsheetML 2003 workbook (ss2003.go)
-	ssStyles map[string]int    // its styles' numbers, by their IDs
+	// cellImages are the pictures placed in cells, by the value metadata
+	// record a cell names (vm); nil if the workbook has none.
+	cellImages map[int32]cellImage
+	persons    map[string]string // authors of threaded comments, by id
+	formulas   *xlsb.Book        // what the formulas of a binary workbook refer to; nil for XML
+	ss         bool              // a SpreadsheetML 2003 workbook (ss2003.go)
+	ssStyles   map[string]int    // its styles' numbers, by their IDs
 
 	cells atomic.Int64 // cells that may still be kept
 
@@ -197,6 +200,9 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 		case ns.IsRel(rel.Type, ns.RelPerson):
 			load(rel.Target, func(s *xmlscan.Scanner) { wb.persons = readPersons(s, &b.docLost) })
 		}
+	}
+	if wanted {
+		wb.loadCellImages(rels, load)
 	}
 	// The styles first: whether the workbook has a symbol font decides
 	// whether the fonts of its strings' runs are kept, and a binary
@@ -528,7 +534,14 @@ func (sh *sheet) content() (sawImage bool) {
 		blocks, saw = sh.drawing(target, blocks)
 		sawImage = sawImage || saw
 	}
-	sh.part.Blocks = sh.arrange(blocks)
+	blocks = append(blocks, sh.controlBlocks()...)
+	pics, saw := sh.cellPictureBlocks()
+	blocks = append(blocks, pics...)
+	sawImage = sawImage || saw
+	// The page headers before the cells, the footers after them.
+	headers := sh.pageBlocks(gofastcore.KindHeader)
+	sh.part.Blocks = append(headers, sh.arrange(blocks)...)
+	sh.part.Blocks = append(sh.part.Blocks, sh.pageBlocks(gofastcore.KindFooter)...)
 	// The tables hold the text now; the list of cells is not needed while
 	// the other sheets are read.
 	sh.cells, sh.raw, sh.out = nil, nil, nil

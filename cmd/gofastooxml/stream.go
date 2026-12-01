@@ -64,7 +64,7 @@ func streamJSON(ctx context.Context, f *gofastooxml.File, w *bufio.Writer, inden
 
 	// The fields before the parts, from the document with its parts
 	// empty: everything up to the [] of its parts.
-	head := gofastcore.Document{SchemaVersion: gofastcore.SchemaVersion, Source: f.Source(), Metadata: f.Metadata(), Parts: []gofastcore.Part{}}
+	head := gofastcore.Document{SchemaVersion: gofastcore.SchemaVersion, Source: f.Source(), Metadata: f.Metadata(), Outline: f.Outline(), Parts: []gofastcore.Part{}}
 	b, err := encode(&head, 0)
 	if err != nil {
 		return nil, false, err
