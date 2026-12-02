@@ -7,6 +7,16 @@ minor version may change the API.
 
 ## [Unreleased]
 
+- **The command lists an embedded file that is not an Office file with
+  `child.unsupported`**, as the other go-fast commands do, not
+  `child.failed`: a PDF, an image or an RTF file embedded in a document
+  was taken for a damaged Office file, since the library calls input that
+  is neither a zip archive nor XML malformed. The command now looks at
+  the file's first bytes (a zip archive, a compound file or XML may be an
+  Office file); a damaged Office file is still `child.failed`. The
+  message of every embedded file the command does not read (also a zip
+  that is not an Office file, a 97-2003 file, XML of another kind) ends
+  by naming the command `gofast` of go-fast, which reads them.
 - **The command says where embedded files of other formats are read.**
   They are still listed only; the command's documentation and the README
   now name the umbrella command `gofast` of go-fast, which reads documents

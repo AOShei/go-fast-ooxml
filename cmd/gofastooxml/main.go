@@ -238,13 +238,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		opts.Parts = gofastcore.PartRange{First: a, Last: b}
 	}
 	extractor := &gofastooxml.Extractor{MaxCells: *maxCells, MaxSpinCount: *maxSpin}
-	// A file embedded in a document is read too if it is an Office file.
-	// Anything else is listed only: the command gofast of
-	// github.com/AOShei/go-fast reads documents with files of other
-	// formats in them.
-	opts.Child = func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
-		return extractor.Extract(ctx, r, size, o)
-	}
+	opts.Child = children(extractor)
 
 	// The inputs: the files named, and the Office files in the
 	// directories named.
@@ -429,4 +423,52 @@ func moduleVersion() string {
 		return info.Main.Version
 	}
 	return "(devel)"
+}
+
+// children reads the files embedded in a document that are Office files,
+// with this library. Anything else (a PDF, an image, an RTF file) is
+// refused with ErrUnsupported, so it is listed with child.unsupported,
+// whose message says that this command reads Office files only and that
+// the command gofast of github.com/AOShei/go-fast reads the others, as
+// does the message of a zip or a 97-2003 file the library refuses; an
+// Office file this library cannot read stays child.failed. An Office file
+// here is what its first bytes say may be one: a zip archive, a compound
+// file (an encrypted file, or one of the 97-2003 formats, which the
+// library refuses itself) or XML (an Office document saved as XML).
+func children(extractor *gofastooxml.Extractor) gofastcore.ChildFunc {
+	return func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		head := make([]byte, min(size, 512))
+		n, _ := r.ReadAt(head, 0)
+		if !officeBytes(head[:n]) {
+			return nil, fmt.Errorf("%w: not an Office file, which is all gofastooxml reads; %s", gofastcore.ErrUnsupported, readByGofast)
+		}
+		doc, err := extractor.Extract(ctx, r, size, o)
+		if errors.Is(err, gofastcore.ErrUnsupported) {
+			// A zip that is not an Office file, a 97-2003 file.
+			err = fmt.Errorf("%w; %s", err, readByGofast)
+		}
+		return doc, err
+	}
+}
+
+// readByGofast ends the message of an embedded file this command does
+// not read.
+const readByGofast = "the command gofast of github.com/AOShei/go-fast reads embedded files of every go-fast format"
+
+// officeBytes reports whether the start of a file may be an Office file:
+// a zip archive, a compound file, or XML (after a byte order mark and
+// white space).
+func officeBytes(head []byte) bool {
+	switch {
+	case strings.HasPrefix(string(head), "PK\x03\x04"), strings.HasPrefix(string(head), "PK\x05\x06"):
+		return true
+	case strings.HasPrefix(string(head), "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"):
+		return true
+	}
+	t := string(head)
+	if strings.HasPrefix(t, "\xFF\xFE") || strings.HasPrefix(t, "\xFE\xFF") {
+		t = strings.ReplaceAll(t[2:], "\x00", "") // UTF-16: its ASCII is enough here
+	}
+	t = strings.TrimLeft(strings.TrimPrefix(t, "\xEF\xBB\xBF"), " \t\r\n")
+	return strings.HasPrefix(t, "<")
 }
