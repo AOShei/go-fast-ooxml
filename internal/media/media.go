@@ -111,7 +111,25 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 			damaged = append(damaged, rel.Target)
 			continue
 		}
-		data, err := io.ReadAll(rc)
+		var data []byte
+		if object && opts.Child == nil {
+			// Nobody reads the file: it is named, typed and measured from
+			// as little of the object as that needs (olename.go).
+			l := &lazyAt{r: rc}
+			limit := func(read int64) int64 { return pkg.Remaining() - (size - read) }
+			if n, m, sz, equation, ok := nameObject(l, name, mime, size, limit); ok {
+				rc.Close()
+				if equation {
+					equations++
+				} else {
+					out = append(out, opts.ExtractChild(ctx, n, m, nil, sz))
+				}
+				continue
+			}
+			data, err = l.all() // not sure without the whole object
+		} else {
+			data, err = io.ReadAll(rc)
+		}
 		rc.Close()
 		if err != nil {
 			if errors.Is(err, opc.ErrBudget) {
