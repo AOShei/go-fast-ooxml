@@ -7,6 +7,7 @@ minor version may change the API.
 
 ## [Unreleased]
 
+- **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
 - **Pins go-fast-core v0.2.3.** The command uses core's
   `Document.Remarks` (the line on standard error naming a document's
   warnings of severity error) and `PointToGofast` (the message of an
