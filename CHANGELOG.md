@@ -5,6 +5,15 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [Unreleased]
+
+- **The command says where embedded files of other formats are read.**
+  They are still listed only; the command's documentation and the README
+  now name the umbrella command `gofast` of go-fast, which reads documents
+  with files of other formats in them. Library commands hand embedded
+  files only to the extractors they already import, one way
+  (go-fast-core's README, Dependencies). Documentation only.
+
 ## [0.8.0] - 2026-12-02
 
 ### Performance

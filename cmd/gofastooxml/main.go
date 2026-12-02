@@ -239,6 +239,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	extractor := &gofastooxml.Extractor{MaxCells: *maxCells, MaxSpinCount: *maxSpin}
 	// A file embedded in a document is read too if it is an Office file.
+	// Anything else is listed only: the command gofast of
+	// github.com/AOShei/go-fast reads documents with files of other
+	// formats in them.
 	opts.Child = func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
 		return extractor.Extract(ctx, r, size, o)
 	}
