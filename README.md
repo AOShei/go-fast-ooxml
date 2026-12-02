@@ -416,6 +416,7 @@ reported on standard error and makes the exit status 1; the other inputs
 are still read. Unless `-quiet` is given, a line on standard error names
 the files that have a warning of severity error. Office
 files embedded in a document are extracted too, into its `children`.
+Embedded files of other formats are listed only: the umbrella command `gofast` of [go-fast](https://github.com/AOShei/go-fast) reads documents with files of other formats in them.
 
 ## Office files saved as XML
 
