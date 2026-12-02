@@ -8,13 +8,17 @@ minor version may change the API.
 ## [Unreleased]
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
-- **Pins go-fast-core v0.2.4; the command writes its JSON with core's
+- **Pins go-fast-core v0.2.5; the command writes its JSON with core's
   `AppendJSON`** (`Document.AppendJSON` for the document's own fields
   and what follows its parts, `Part.AppendJSON` and `Block.AppendJSON`
   for each part and block, indented to the depth they stand at), in
-  place of `encoding/json`. Core has no call for a row of a table, so
-  the cells are written as before: as they are where they need no
-  escaping, through `encoding/json` where they do. The command still
+  place of `encoding/json`, and the cells of a table with core's
+  `AppendJSONString` (v0.2.5), straight into the output's buffer, so the
+  whole document is in the form `AppendJSON` writes on every toolchain
+  (built by Go 1.26, `encoding/json` would write a byte that is not
+  UTF-8 in a cell as `\ufffd`, and U+FFFD everywhere else). The command
+  no longer encodes with `encoding/json`, and the program is about 1 MB
+  smaller. The command still
   writes a part at a time, a block at a time and a table a row at a
   time, never the whole document's encoding, and the output is the same
   bytes: the command at the previous main and this one, run over 9,234
@@ -38,7 +42,13 @@ minor version may change the API.
   `poc-shared-strings.xlsx` takes 14.4 to 15.1 MiB before and 15.0 to
   15.6 MiB after, the rest being one more 2 MiB huge page in the
   program's static data, where the larger program now places variables
-  the runtime uses.
+  the runtime uses. The cells written with `AppendJSONString` in place
+  of `encoding/json` (measured last, against the main that already had
+  the rest): writing the rows of every sheet of the Excel batch (35.6
+  million cells) takes 31% fewer instructions, the whole command Excel
+  −2.3%, Word −0.3%, PowerPoint +0.1%, Visio +1.2%; the same bytes in
+  all 19,170 runs; `poc-shared-strings.xlsx` peaks at 18.2 MiB rather
+  than 20.7 MiB.
 - **Pins go-fast-core v0.2.3.** The command uses core's
   `Document.Remarks` (the line on standard error naming a document's
   warnings of severity error) and `PointToGofast` (the message of an

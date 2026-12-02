@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-ooxml"
@@ -114,8 +112,8 @@ func streamJSON(ctx context.Context, f *gofastooxml.File, p *partWriter) (warnin
 // in the document, without holding the whole of it encoded: a part a
 // block at a time, and the rows of a table a row at a time. The frames
 // of parts and blocks, and the blocks, are encoded with AppendJSON into
-// buf; the cells of a row, for which core has no AppendJSON, are written
-// as they are where they need no escaping, and through enc where they do.
+// buf; the cells of a row with AppendJSONString, into cell, so that
+// they are in the form of the rest whatever the toolchain.
 type partWriter struct {
 	w      *bufio.Writer
 	indent bool
@@ -124,10 +122,8 @@ type partWriter struct {
 	// document that grew it past 64 MiB, so one huge document does not
 	// keep its memory.
 	buf []byte
-	// cell holds a cell that needs escaping, encoded; it is kept and
-	// dropped as buf is.
-	cell bytes.Buffer
-	enc  *json.Encoder // into cell
+	// cell holds a cell, encoded; it is kept and dropped as buf is.
+	cell []byte
 }
 
 // maxKeptBuffer is the capacity above which the buffer is dropped after
@@ -139,8 +135,6 @@ func newPartWriter(w *bufio.Writer, indent bool) *partWriter {
 	if indent {
 		p.opts.Indent = "  "
 	}
-	p.enc = json.NewEncoder(&p.cell)
-	p.enc.SetEscapeHTML(false)
 	return p
 }
 
@@ -150,8 +144,8 @@ func (p *partWriter) done() {
 	if cap(p.buf) > maxKeptBuffer {
 		p.buf = nil
 	}
-	if p.cell.Cap() > maxKeptBuffer {
-		p.cell = bytes.Buffer{}
+	if cap(p.cell) > maxKeptBuffer {
+		p.cell = nil
 	}
 }
 
@@ -322,37 +316,15 @@ func (p *partWriter) row(row []string, depth int) error {
 			p.w.WriteByte(',')
 		}
 		p.line(depth + 1)
-		if plain(cell) {
-			p.w.WriteByte('"')
-			p.w.WriteString(cell)
-			p.w.WriteByte('"')
+		// Encoded straight into the output's buffer where it has room,
+		// else into cell.
+		if len(cell)+2 <= p.w.Available() {
+			p.w.Write(gofastcore.AppendJSONString(p.w.AvailableBuffer(), cell, nil))
 			continue
 		}
-		p.cell.Reset()
-		if err := p.enc.Encode(cell); err != nil {
-			return err
-		}
-		p.w.Write(bytes.TrimSuffix(p.cell.Bytes(), []byte("\n")))
+		p.cell = gofastcore.AppendJSONString(p.cell[:0], cell, nil)
+		p.w.Write(p.cell)
 	}
 	p.line(depth)
 	return p.w.WriteByte(']')
-}
-
-// plain reports whether a string stands in JSON as it is, between
-// quotes: it has nothing the encoder escapes or replaces.
-func plain(s string) bool {
-	ascii := true
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c < 0x20 || c == '"' || c == '\\' {
-			return false
-		}
-		ascii = ascii && c < 0x80
-	}
-	if ascii {
-		return true
-	}
-	// The encoder replaces what is not UTF-8, and escapes the two line
-	// separators of Unicode, U+2028 and U+2029.
-	return utf8.ValidString(s) && !strings.Contains(s, "\xe2\x80\xa8") && !strings.Contains(s, "\xe2\x80\xa9")
 }

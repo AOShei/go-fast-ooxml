@@ -19,6 +19,8 @@ func TestPartIsWrittenAsTheEncoderWritesIt(t *testing.T) {
 		{"plain", "with \"quotes\"", `a\b`, "two\nlines", "a\ttab"},
 		{"café", "日本語", "line\u2028separator", "paragraph\u2029separator", "<b>&amp;</b>"},
 		{"not \xff UTF-8", "\x01control", "", "\"rows\": []", `"blocks":[]`},
+		// Longer than the output's buffer: encoded apart, then written.
+		{strings.Repeat("long \"cell\" \xff ", 600), "after"},
 		nil,
 		{},
 		{"one"},
@@ -58,7 +60,7 @@ func TestPartIsWrittenAsTheEncoderWritesIt(t *testing.T) {
 					t.Fatal(err)
 				}
 				w.Flush()
-				if !bytes.Equal(got.Bytes(), bytes.TrimSuffix(want.Bytes(), []byte("\n"))) {
+				if !bytes.Equal(got.Bytes(), v2Form(bytes.TrimSuffix(want.Bytes(), []byte("\n")))) {
 					t.Errorf("part %d, indent %v, depth %d:\n got %s\nwant %s", parts[i].Number, indent, depth, got.Bytes(), want.Bytes())
 				}
 				if string(p.buf[:len(held)]) != held {
@@ -69,20 +71,29 @@ func TestPartIsWrittenAsTheEncoderWritesIt(t *testing.T) {
 	}
 }
 
+// v2Form gives what encoding/json wrote in the form core's AppendJSON
+// and AppendJSONString write on every toolchain: built by Go 1.26 (or
+// with GOEXPERIMENT=nojsonv2), encoding/json writes a byte that is not
+// UTF-8 as the escape \ufffd, which here becomes U+FFFD itself. The
+// strings of the test hold no backslash before "ufffd".
+func v2Form(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte(`\ufffd`), []byte("\xef\xbf\xbd"))
+}
+
 // The writer keeps its buffers from one document to the next, unless a
 // document grew one past maxKeptBuffer.
 func TestPartWriterBuffers(t *testing.T) {
 	p := newPartWriter(bufio.NewWriter(&bytes.Buffer{}), false)
 	p.buf = make([]byte, 0, 1<<10)
-	p.cell.Grow(1 << 10)
+	p.cell = make([]byte, 0, 1<<10)
 	p.done()
-	if cap(p.buf) != 1<<10 || p.cell.Cap() < 1<<10 {
-		t.Errorf("small buffers dropped: capacities %d and %d", cap(p.buf), p.cell.Cap())
+	if cap(p.buf) != 1<<10 || cap(p.cell) != 1<<10 {
+		t.Errorf("small buffers dropped: capacities %d and %d", cap(p.buf), cap(p.cell))
 	}
 	p.buf = make([]byte, 0, maxKeptBuffer+1)
-	p.cell.Grow(maxKeptBuffer + 1)
+	p.cell = make([]byte, 0, maxKeptBuffer+1)
 	p.done()
-	if p.buf != nil || p.cell.Cap() != 0 {
-		t.Errorf("large buffers kept: capacities %d and %d", cap(p.buf), p.cell.Cap())
+	if p.buf != nil || p.cell != nil {
+		t.Errorf("large buffers kept: capacities %d and %d", cap(p.buf), cap(p.cell))
 	}
 }
