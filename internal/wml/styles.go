@@ -38,8 +38,13 @@ type style struct {
 	run runProps
 	// own is the on/off properties the style switches on itself or by
 	// inheritance from other styles, leaving out the document defaults.
-	own  uint8
-	done bool // inheritance has been resolved
+	own uint8
+	// inherited is the style's character formatting with what it
+	// inherits, without the document defaults: what a style based on it
+	// inherits.
+	inherited runProps
+	done      bool // inheritance has been resolved
+	ready     bool // run and own are set
 }
 
 // charStyle is a character style: formatting for a run of text.
@@ -65,19 +70,30 @@ func (st *styles) char(id string) *runProps {
 		return nil
 	}
 	if c := st.chars[id]; c != nil {
+		st.resolveChar(c, 0)
 		return &c.run
 	}
 	return nil
 }
 
+// get returns a paragraph style, or the default one for no id, or nil.
+// A style's inheritance is resolved the first time it is asked for: a
+// styles part defines hundreds, of which a document uses a few.
 func (st *styles) get(id []byte) *style {
 	if st == nil {
 		return nil
 	}
-	if len(id) == 0 {
-		return st.def
+	cur := st.def
+	if len(id) > 0 {
+		cur = st.byID[string(id)]
 	}
-	return st.byID[string(id)]
+	if cur != nil && !cur.ready {
+		st.resolve(cur, 0)
+		// What no style sets comes from the document defaults.
+		cur.run, cur.own, cur.ready = cur.inherited, cur.inherited.on, true
+		cur.run.under(&st.defaults)
+	}
+	return cur
 }
 
 // readStyles reads the paragraph and character styles and the document
@@ -114,34 +130,12 @@ func readStyles(s *xmlscan.Scanner) *styles {
 		rawID, _ := s.Attr(ns.Word, "styleId")
 		rawDef, _ := s.Attr(ns.Word, "default")
 		id, def := string(rawID), isOn(rawDef)
-		cur := &style{outline: -1, numID: -1, ilvl: -1}
-		depth := s.Depth()
-		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if s.Kind() != xmlscan.Start {
-				continue
-			}
-			switch {
-			case s.Depth() == depth+1 && s.Is(ns.Word, "name"):
-				v, _ := s.Attr(ns.Word, "val")
-				cur.name = string(v)
-			case s.Depth() == depth+1 && s.Is(ns.Word, "basedOn"):
-				v, _ := s.Attr(ns.Word, "val")
-				cur.based = string(v)
-			case s.Depth() == depth+1 && s.Is(ns.Word, "pPr") && paragraph:
-				var pp paraProps
-				readParaProps(s, &pp, nil)
-				cur.outline, cur.numID, cur.ilvl = pp.outline, pp.numID, pp.ilvl
-			case s.Depth() == depth+1 && s.Is(ns.Word, "rPr"):
-				readRunProps(s, &cur.run)
-			case s.Depth() == depth+1:
-				s.Skip()
-			}
-		}
+		cur := readStyle(s, paragraph)
 		if len(id) == 0 {
 			continue
 		}
 		if character {
-			st.chars[id] = &charStyle{run: cur.run, based: cur.based}
+			st.chars[id] = &charStyle{run: cur.inherited, based: cur.based}
 			continue
 		}
 		st.byID[id] = cur
@@ -149,18 +143,37 @@ func readStyles(s *xmlscan.Scanner) *styles {
 			st.def = cur
 		}
 	}
-	for _, cur := range st.byID {
-		st.resolve(cur, 0)
-	}
-	for _, cur := range st.chars {
-		st.resolveChar(cur, 0)
-	}
-	// What no style sets comes from the document defaults.
-	for _, cur := range st.byID {
-		cur.own = cur.run.on
-		cur.run.under(&st.defaults)
-	}
 	return st
+}
+
+// readStyle reads the children of w:style, whose Start is current: its
+// name, the style it is based on, its paragraph properties (of a
+// paragraph style) and its character formatting.
+func readStyle(s *xmlscan.Scanner, paragraph bool) *style {
+	cur := &style{outline: -1, numID: -1, ilvl: -1}
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start {
+			continue
+		}
+		switch {
+		case s.Depth() == depth+1 && s.Is(ns.Word, "name"):
+			v, _ := s.Attr(ns.Word, "val")
+			cur.name = string(v)
+		case s.Depth() == depth+1 && s.Is(ns.Word, "basedOn"):
+			v, _ := s.Attr(ns.Word, "val")
+			cur.based = string(v)
+		case s.Depth() == depth+1 && s.Is(ns.Word, "pPr") && paragraph:
+			var pp paraProps
+			readParaProps(s, &pp, nil)
+			cur.outline, cur.numID, cur.ilvl = pp.outline, pp.numID, pp.ilvl
+		case s.Depth() == depth+1 && s.Is(ns.Word, "rPr"):
+			readRunProps(s, &cur.inherited)
+		case s.Depth() == depth+1:
+			s.Skip()
+		}
+	}
+	return cur
 }
 
 // resolveChar folds the formatting a character style inherits into it.
@@ -204,7 +217,7 @@ func (st *styles) resolve(cur *style, depth int) {
 	if cur.role == roleNone {
 		cur.role = parent.role
 	}
-	cur.run.under(&parent.run)
+	cur.inherited.under(&parent.inherited)
 }
 
 // classify reads what a style's name says, by go-fast-core's table of

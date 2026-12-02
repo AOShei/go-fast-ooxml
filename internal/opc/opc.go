@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/AOShei/go-fast-core/opc"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
@@ -72,6 +73,20 @@ type Package struct {
 	flatDamage *FlatDamage // where a Flat OPC package breaks off
 	untyped    bool        // a Visio package with no content-types table, known by its relationships
 	replaced   *Replaced   // where what the parts' scanners read as U+FFFD is counted
+
+	// The package's own relationships (_rels/.rels), read once: the main
+	// part, the properties and the custom properties all look in them.
+	rootOnce sync.Once
+	rootRels []Rel
+	rootErr  error
+}
+
+// RootRels returns the package's own relationships (Rels("")), read the
+// first time they are asked for and kept. The slice is shared: callers
+// do not change it.
+func (p *Package) RootRels() ([]Rel, error) {
+	p.rootOnce.Do(func() { p.rootRels, p.rootErr = p.Rels("") })
+	return p.rootRels, p.rootErr
 }
 
 // Open reads the archive's directory and the content-types table.
@@ -106,7 +121,7 @@ func Open(r io.ReaderAt, size int64, lim Limits) (*Package, error) {
 // a Visio drawing that is in the archive: what makes a zip archive with
 // no table of content types a Visio package.
 func (p *Package) visioWithoutTypes() bool {
-	rels, err := p.Rels("")
+	rels, err := p.RootRels()
 	if err != nil {
 		return false
 	}
@@ -189,7 +204,7 @@ var conventional = []struct {
 // whose relationship or content type is missing or wrong is still
 // identified when a main part sits in its conventional place.
 func (p *Package) Main() (part string, format Format, mime string, err error) {
-	rels, relErr := p.Rels("")
+	rels, relErr := p.RootRels()
 	if errors.Is(relErr, ErrBudget) {
 		return "", "", "", relErr
 	}

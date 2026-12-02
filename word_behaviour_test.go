@@ -1187,3 +1187,23 @@ func TestWordNumberedCells(t *testing.T) {
 		}
 	})
 }
+
+// A style's inheritance is resolved when it is first asked for, the
+// default paragraph style's too: a paragraph that names no style takes
+// what the default style inherits (here hidden text from the style it is
+// based on), and a style no paragraph names costs nothing.
+func TestWordDefaultStyleInherits(t *testing.T) {
+	styles := `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:vanish/></w:rPr></w:style>` +
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:basedOn w:val="Base"/></w:style>` +
+		`<w:style w:type="paragraph" w:styleId="Shown"><w:name w:val="Shown"/><w:rPr><w:vanish w:val="0"/></w:rPr></w:style>` +
+		`<w:style w:type="paragraph" w:styleId="Unused"><w:name w:val="heading 1"/><w:basedOn w:val="Missing"/></w:style>`
+	doc := word(t, ooxmltest.Docx(para(run(text("Hidden by the default style.")))+ooxmltest.StyledPara("Shown", "Shown.")).WithStyles(styles), nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		got = append(got, fmt.Sprintf("%s %q %v", b.Kind, b.Text, b.DisplayWhole()))
+	}
+	want := []string{`paragraph "Hidden by the default style." hidden`, `paragraph "Shown." `}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}

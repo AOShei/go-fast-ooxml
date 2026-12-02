@@ -75,7 +75,7 @@ var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
 func Read(p *opc.Package) (Result, error) {
 	var res Result
 	core, app := conventionCore, conventionApp
-	rels, err := p.Rels("")
+	rels, err := p.RootRels()
 	if errors.Is(err, opc.ErrBudget) {
 		return res, err
 	}
@@ -99,7 +99,7 @@ func Read(p *opc.Package) (Result, error) {
 func Custom(p *opc.Package) (Result, error) {
 	var res Result
 	custom := conventionCust
-	rels, err := p.Rels("")
+	rels, err := p.RootRels()
 	if errors.Is(err, opc.ErrBudget) {
 		return res, err
 	}

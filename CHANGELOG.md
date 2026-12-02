@@ -14,6 +14,61 @@ instructions (one worker, best of three runs) against the commit before
 each change; the output is the same, byte for byte, over the corpus and
 the benchmark batches (8,682 files).
 
+- **Word: a style's inheritance is resolved when the style is first
+  used** (F8). Every style of a styles part, the main one's and the
+  glossary's, had its inheritance folded in as the part was read. Now a
+  style is resolved the first time a paragraph or run asks for it, the
+  default paragraph style included. Templates read their glossary's
+  styles, twice the main ones. Measured with one worker:
+  - Word templates (87 files): −2.0% instructions, −5.4% allocations.
+  - Word batch: −0.5% allocations, instructions unchanged.
+  - PowerPoint: unchanged.
+  - The output is the same, byte for byte, over 12,180 files.
+  - Reading the glossary's styles costs 19% of a template's
+    instructions; leaving them out would change the blocks. A reader
+    that only notes where each style is and reads it when it is first
+    used was measured and not taken: +8.7% instructions on templates.
+    The building blocks use 59% of the glossary's styles, with the
+    styles those are based on (8,273 of 14,039 in 78 glossaries), and
+    passing over a style with the scanner's `Skip` costs nearly what
+    reading it does, so each used style is paid for twice.
+- **OLE objects nobody reads are named from their first kilobytes**
+  (F2). With no `Options.Child`, an embedded OLE object is named, typed
+  and measured, but its file is not handed to anyone. Since go-fast-core's
+  `oleobject` arrived, every such object was decompressed in full and
+  unwrapped to do that. Now its part is decompressed only as far as
+  that needs: the compound file's header and directory, the start of its
+  `\x01Ole` stream, and, for a packaged file, the packager's header.
+  That is the first 2% to 40% of the object. Where that is not enough
+  to be sure (a read that fails, a compound file that does not open, a
+  packager's header longer than 64 KiB), the object is read whole as
+  before. With a child extractor nothing changes.
+  - `2exe.docx` (two packaged programs): −80.8% instructions, −66%
+    bytes allocated.
+  - `58325_db.xlsx` (three objects): −75.0% instructions, −78% bytes.
+  - Word batch −0.3%, Word templates −0.3%, Excel −0.2%, PowerPoint
+    unchanged (one worker).
+  - The output is the same, byte for byte, over 12,180 files.
+    `TestNameObjectAsUnwrap` checks every OLE object of the corpus
+    (382) against the whole unwrapping; 372 are named from their first
+    part.
+  - A part that is damaged or would exhaust the decompression budget
+    past the bytes read is no longer found to be so when nobody reads
+    the object, as before go-fast-core's `oleobject` (v0.7.6).
+- **The package's own relationships are read once** (F1). The main
+  part, the document properties and the custom properties each read
+  `_rels/.rels` again: four times a file since the custom properties.
+  They are now read the first time they are needed and kept. Measured
+  with one worker (`Options.Workers` 1):
+
+  | Batch | Instructions | Allocations |
+  |---|---|---|
+  | Word (1,411 files) | −0.8% | −2.9% |
+  | Word templates (87) | −1.2% | −2.2% |
+  | PowerPoint (70 files) | −0.7% | −2.3% |
+  | Excel (499 files) | −0.1% | −3.3% |
+
+  The output is the same, byte for byte, over 12,180 files.
 - **Word: the glossary document is read only as far as its count
   needs.** Once a building block is known to hold text, the rest of its
   body is skipped element by element. On the 92 Word templates of the
