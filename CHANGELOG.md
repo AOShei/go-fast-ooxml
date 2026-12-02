@@ -14,6 +14,20 @@ instructions (one worker, best of three runs) against the commit before
 each change; the output is the same, byte for byte, over the corpus and
 the benchmark batches (8,682 files).
 
+- **The package's own relationships are read once** (F1). The main
+  part, the document properties and the custom properties each read
+  `_rels/.rels` again: four times a file since the custom properties.
+  They are now read the first time they are needed and kept. Measured
+  with one worker (`Options.Workers` 1):
+
+  | Batch | Instructions | Allocations |
+  |---|---|---|
+  | Word (1,411 files) | −0.8% | −2.9% |
+  | Word templates (87) | −1.2% | −2.2% |
+  | PowerPoint (70 files) | −0.7% | −2.3% |
+  | Excel (499 files) | −0.1% | −3.3% |
+
+  The output is the same, byte for byte, over 12,180 files.
 - **Word: the glossary document is read only as far as its count
   needs.** Once a building block is known to hold text, the rest of its
   body is skipped element by element. On the 92 Word templates of the
