@@ -14,6 +14,24 @@ instructions (one worker, best of three runs) against the commit before
 each change; the output is the same, byte for byte, over the corpus and
 the benchmark batches (8,682 files).
 
+- **Word: a style's inheritance is resolved when the style is first
+  used** (F8). Every style of a styles part, the main one's and the
+  glossary's, had its inheritance folded in as the part was read. Now a
+  style is resolved the first time a paragraph or run asks for it, the
+  default paragraph style included. Templates read their glossary's
+  styles, twice the main ones. Measured with one worker:
+  - Word templates (87 files): −2.0% instructions, −5.4% allocations.
+  - Word batch: −0.5% allocations, instructions unchanged.
+  - PowerPoint: unchanged.
+  - The output is the same, byte for byte, over 12,180 files.
+  - Reading the glossary's styles costs 19% of a template's
+    instructions; leaving them out would change the blocks. A reader
+    that only notes where each style is and reads it when it is first
+    used was measured and not taken: +8.7% instructions on templates.
+    The building blocks use 59% of the glossary's styles, with the
+    styles those are based on (8,273 of 14,039 in 78 glossaries), and
+    passing over a style with the scanner's `Skip` costs nearly what
+    reading it does, so each used style is paid for twice.
 - **OLE objects nobody reads are named from their first kilobytes**
   (F2). With no `Options.Child`, an embedded OLE object is named, typed
   and measured, but its file is not handed to anyone. Since go-fast-core's

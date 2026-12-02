@@ -706,7 +706,7 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 	}
 	pp := paraProps{numID: -1, ilvl: -1, outline: -1}
 	if p.r.styles != nil {
-		pp.style = p.r.styles.def
+		pp.style = p.r.styles.get(nil) // the default paragraph style
 	}
 	// A paragraph can sit inside another's run, in a text box; the outer
 	// one's state is put back when this one is done.
