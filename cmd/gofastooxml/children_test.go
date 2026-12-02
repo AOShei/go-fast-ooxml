@@ -25,7 +25,7 @@ func TestChildren(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := &gofastcore.Options{Child: children(&gofastooxml.Extractor{})}
+	o := &gofastcore.Options{Child: gofastcore.PointToGofast(children(&gofastooxml.Extractor{}))}
 	for _, c := range []struct {
 		name, body, code string
 		gofast           bool

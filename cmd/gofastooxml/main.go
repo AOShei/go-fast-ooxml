@@ -238,7 +238,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		opts.Parts = gofastcore.PartRange{First: a, Last: b}
 	}
 	extractor := &gofastooxml.Extractor{MaxCells: *maxCells, MaxSpinCount: *maxSpin}
-	opts.Child = children(extractor)
+	opts.Child = gofastcore.PointToGofast(children(extractor))
 
 	// The inputs: the files named, and the Office files in the
 	// directories named.
@@ -320,7 +320,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				continue
 			}
 			if !*quiet {
-				if note := remarks(warnings); note != "" {
+				if note := gofastcore.Remarks(warnings); note != "" {
 					fmt.Fprintf(stderr, "%s: %s\n", path, note)
 				}
 			}
@@ -338,11 +338,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			continue
 		}
 		if !*quiet {
-			var all []gofastcore.Warning
-			for _, w := range doc.AllWarnings() {
-				all = append(all, w)
-			}
-			if note := remarks(all); note != "" {
+			if note := doc.Remarks(); note != "" {
 				fmt.Fprintf(stderr, "%s: %s\n", path, note)
 			}
 		}
@@ -391,32 +387,6 @@ func streamFile(ctx context.Context, e *gofastooxml.Extractor, path string, o *g
 	return streamJSON(ctx, f, w, indent)
 }
 
-// remarks sums up what a document's warnings, its own and its parts',
-// say that a person running the command would want to know without
-// reading the JSON: anything of severity error.
-func remarks(warnings []gofastcore.Warning) string {
-	counts := map[string]int{}
-	for _, w := range warnings {
-		if w.Severity == gofastcore.SeverityError {
-			counts[w.Code]++
-		}
-	}
-	if len(counts) == 0 {
-		return ""
-	}
-	codes := make([]string, 0, len(counts))
-	for code := range counts {
-		codes = append(codes, code)
-	}
-	sort.Strings(codes)
-	for i, code := range codes {
-		if n := counts[code]; n > 1 {
-			codes[i] = fmt.Sprintf("%s (%d)", code, n)
-		}
-	}
-	return "warnings: " + strings.Join(codes, ", ")
-}
-
 // moduleVersion is the version this command was built from.
 func moduleVersion() string {
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
@@ -428,10 +398,10 @@ func moduleVersion() string {
 // children reads the files embedded in a document that are Office files,
 // with this library. Anything else (a PDF, an image, an RTF file) is
 // refused with ErrUnsupported, so it is listed with child.unsupported,
-// whose message says that this command reads Office files only and that
-// the command gofast of github.com/AOShei/go-fast reads the others, as
-// does the message of a zip or a 97-2003 file the library refuses; an
-// Office file this library cannot read stays child.failed. An Office file
+// whose message says that this command reads Office files only (and,
+// through gofastcore.PointToGofast, as for a zip or a 97-2003 file the
+// library refuses, that the command gofast reads it); an Office file this
+// library cannot read stays child.failed. An Office file
 // here is what its first bytes say may be one: a zip archive, a compound
 // file (an encrypted file, or one of the 97-2003 formats, which the
 // library refuses itself) or XML (an Office document saved as XML).
@@ -440,20 +410,11 @@ func children(extractor *gofastooxml.Extractor) gofastcore.ChildFunc {
 		head := make([]byte, min(size, 512))
 		n, _ := r.ReadAt(head, 0)
 		if !officeBytes(head[:n]) {
-			return nil, fmt.Errorf("%w: not an Office file, which is all gofastooxml reads; %s", gofastcore.ErrUnsupported, readByGofast)
+			return nil, fmt.Errorf("%w: not an Office file, which is all gofastooxml reads", gofastcore.ErrUnsupported)
 		}
-		doc, err := extractor.Extract(ctx, r, size, o)
-		if errors.Is(err, gofastcore.ErrUnsupported) {
-			// A zip that is not an Office file, a 97-2003 file.
-			err = fmt.Errorf("%w; %s", err, readByGofast)
-		}
-		return doc, err
+		return extractor.Extract(ctx, r, size, o)
 	}
 }
-
-// readByGofast ends the message of an embedded file this command does
-// not read.
-const readByGofast = "the command gofast of github.com/AOShei/go-fast reads embedded files of every go-fast format"
 
 // officeBytes reports whether the start of a file may be an Office file:
 // a zip archive, a compound file, or XML (after a byte order mark and
