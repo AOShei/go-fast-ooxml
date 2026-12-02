@@ -389,8 +389,8 @@ JSON is written a part at a time, a sheet or a slide as soon as it is
 read, and within a part a block at a time and a table a row at a time, so
 the command holds about one part and not its encoding as well; the output
 is the same bytes as for the document read whole. A workbook of 64 MB of
-text (`poc-shared-strings.xlsx` in the corpus) peaks at 18 MB rather than
-1.7 GB, `large.docx` at 43 MB rather than 110. Markdown and text are
+text (`poc-shared-strings.xlsx` in the corpus) peaks at about 19 MB rather
+than 1.7 GB, `large.docx` at about 43 MB rather than 110. Markdown and text are
 written once the document is read.
 
 | Flag | |
