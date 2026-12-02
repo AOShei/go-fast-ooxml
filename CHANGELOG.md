@@ -5,7 +5,7 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-02
 
 ### Performance
 
