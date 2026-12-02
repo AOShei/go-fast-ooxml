@@ -197,7 +197,7 @@ func (s Source) Macros(ctx context.Context, pkg *opc.Package, p *Part) {
 				continue
 			}
 			if !p.Add(gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{
-				gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: p.Lost.Name(m.Name), gofastcore.AttrLanguage: "vba"}}) {
+				gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: p.Lost.Name(m.Name)}, Language: "vba"}) {
 				return
 			}
 		}

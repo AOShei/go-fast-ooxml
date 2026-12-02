@@ -116,6 +116,9 @@ func renderSlides(doc *gofastcore.Document, boxes bool) []string {
 				}
 				sb.WriteString("]")
 			}
+			if b.Language != "" {
+				fmt.Fprintf(&sb, " language=%s", b.Language) // sorts before every attribute shown
+			}
 			keys := make([]string, 0, len(b.Attrs))
 			for k := range b.Attrs {
 				keys = append(keys, k)

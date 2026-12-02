@@ -109,6 +109,9 @@ func renderSheets(doc *gofastcore.Document) []string {
 			for _, sp := range b.Spans {
 				fmt.Fprintf(&sb, " [%q %s]", b.Text[sp.Start:sp.End], sp.Display)
 			}
+			if b.Language != "" {
+				fmt.Fprintf(&sb, " language=%s", b.Language) // sorts before every attribute shown
+			}
 			keys := make([]string, 0, len(b.Attrs))
 			for k := range b.Attrs {
 				keys = append(keys, k)
