@@ -7,6 +7,11 @@ minor version may change the API.
 
 ## [Unreleased]
 
+- **Pins go-fast-core v0.2.3.** The command uses core's
+  `Document.Remarks` (the line on standard error naming a document's
+  warnings of severity error) and `PointToGofast` (the message of an
+  embedded file it does not read names `gofast`) in place of its own
+  copies; what it writes is the same.
 - **The command lists an embedded file that is not an Office file with
   `child.unsupported`**, as the other go-fast commands do, not
   `child.failed`: a PDF, an image or an RTF file embedded in a document
