@@ -8,6 +8,37 @@ minor version may change the API.
 ## [Unreleased]
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
+- **Pins go-fast-core v0.2.4; the command writes its JSON with core's
+  `AppendJSON`** (`Document.AppendJSON` for the document's own fields
+  and what follows its parts, `Part.AppendJSON` and `Block.AppendJSON`
+  for each part and block, indented to the depth they stand at), in
+  place of `encoding/json`. Core has no call for a row of a table, so
+  the cells are written as before: as they are where they need no
+  escaping, through `encoding/json` where they do. The command still
+  writes a part at a time, a block at a time and a table a row at a
+  time, never the whole document's encoding, and the output is the same
+  bytes: the command at the previous main and this one, run over 9,234
+  files (the Office files of the corpus, the .docx, .xlsx and .pptx
+  twins of go-fast-msbin's corpus, the fixtures, and the 38 Visio files
+  of the shared corpus) (one input indented; 40 inputs to a run, one
+  line each; with `-spans` and `-workers 4`; Markdown), wrote the same
+  standard output, standard error and exit status in all 19,170 runs of
+  each. The command keeps one buffer from one document to the next,
+  dropped after a document that grew it past 64 MiB; it holds about one
+  block's encoding. Whole-command instructions (every instruction of the
+  process, one worker, each batch in runs of 100 files, the fewest of 5
+  rounds), against the previous main: Word (4,240 files) −8.2%, Excel
+  (3,076) −3.7%, PowerPoint (1,758) −8.2%, Visio (63) −7.6%. Of that,
+  core v0.2.4 with the command as it was gives −2.2%, −2.7%, −3.4% and
+  −2.3%; the JSON writing alone −6.1%, −1.0%, −4.9% and −5.4%. Peak
+  resident memory, the least of 5 runs: `poc-shared-strings.xlsx` (64 MB
+  of text) from 18.4 to 20.5 MiB, `large.xlsx` 74.6 to 75.1 MiB,
+  `large.docx` 43.1 to 43.6 MiB and `large.pptx` 22.5 to 24.5 MiB with
+  one worker; with the process's transparent huge pages turned off,
+  `poc-shared-strings.xlsx` takes 14.4 to 15.1 MiB before and 15.0 to
+  15.6 MiB after, the rest being one more 2 MiB huge page in the
+  program's static data, where the larger program now places variables
+  the runtime uses.
 - **Pins go-fast-core v0.2.3.** The command uses core's
   `Document.Remarks` (the line on standard error naming a document's
   warnings of severity error) and `PointToGofast` (the message of an

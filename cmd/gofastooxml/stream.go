@@ -15,70 +15,38 @@ import (
 
 // streamJSON writes the document f holds as JSON a part at a time, as
 // each is read, so that what is held is about one part and not the whole
-// document. The bytes are those json.Encoder writes for the document read
-// whole (File.Document), with HTML left unescaped and, if indent is set,
-// two spaces to a level; the fields of a document put its parts before
-// its children and warnings, which are known only once the parts have
-// been read.
+// document. The bytes are those json.Encoder writes
+// for the document read whole (File.Document), with HTML left unescaped
+// and, if p indents, two spaces to a level; the fields of a document put
+// its parts before its children and warnings, which are known only once
+// the parts have been read. The document's own fields, the parts and the
+// blocks are encoded with AppendJSON, into p's buffer; the cells of a
+// table are written as partWriter says.
 //
 // It returns the document's warnings, its own and its parts', for the
 // remarks on standard error. written says whether any of the document has
 // been written: an error after that leaves the output cut short.
-func streamJSON(ctx context.Context, f *gofastooxml.File, w *bufio.Writer, indent bool) (warnings []gofastcore.Warning, written bool, err error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	// encode gives v as it would stand in the document at the given
-	// depth: the first line not indented, the rest indented to it.
-	encode := func(v any, depth int) ([]byte, error) {
-		buf.Reset()
-		if indent {
-			prefix := ""
-			for range depth {
-				prefix += "  "
-			}
-			enc.SetIndent(prefix, "  ")
-		}
-		if err := enc.Encode(v); err != nil {
-			return nil, err
-		}
-		return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
-	}
-	// nl gives the line break and indentation before an item at a depth.
-	nl := func(depth int) string {
-		if !indent {
-			return ""
-		}
-		s := "\n"
-		for range depth {
-			s += "  "
-		}
-		return s
-	}
-	key := func(name string) string {
-		if indent {
-			return `"` + name + `": `
-		}
-		return `"` + name + `":`
-	}
+func streamJSON(ctx context.Context, f *gofastooxml.File, p *partWriter) (warnings []gofastcore.Warning, written bool, err error) {
+	defer p.done()
+	w := p.w
 
 	// The fields before the parts, from the document with its parts
-	// empty: everything up to the [] of its parts.
+	// empty: everything up to the [] of its parts. They stay at the start
+	// of the buffer until the first part is read.
 	head := gofastcore.Document{SchemaVersion: gofastcore.SchemaVersion, Source: f.Source(), Metadata: f.Metadata(), Outline: f.Outline(), Parts: []gofastcore.Part{}}
-	b, err := encode(&head, 0)
+	b, err := head.AppendJSON(p.buf[:0], p.options(0))
+	p.buf = b
 	if err != nil {
 		return nil, false, err
 	}
 	tail := "[]}"
-	if indent {
+	if p.indent {
 		tail = "[]\n}"
 	}
 	if !bytes.HasSuffix(b, []byte(tail)) {
 		return nil, false, errors.New("the fields of a document are not in the order this command writes them")
 	}
-	head.Parts = nil
-	prefix := append([]byte(nil), b[:len(b)-len(tail)]...)
-	direct := newPartWriter(w, indent)
+	held := len(b) - len(tail)
 
 	n := 0
 	for part, err := range f.Parts(ctx) {
@@ -87,18 +55,19 @@ func streamJSON(ctx context.Context, f *gofastooxml.File, w *bufio.Writer, inden
 		}
 		warnings = append(warnings, part.Warnings...)
 		if n == 0 {
-			w.Write(prefix)
+			w.Write(p.buf[:held])
 			w.WriteByte('[')
 			written = true
+			held = 0
 		} else {
 			w.WriteByte(',')
 		}
-		w.WriteString(nl(2))
+		p.line(2)
 		// The part is written straight into the output a block at a time,
 		// and a table a row at a time, not encoded whole first: a Word
 		// document is one part, as large as the document, and a sheet can
 		// be tens of megabytes.
-		if err := direct.part(&part, 2); err != nil {
+		if err := p.part(&part, 2, held); err != nil {
 			return warnings, written, err
 		}
 		n++
@@ -109,10 +78,10 @@ func streamJSON(ctx context.Context, f *gofastooxml.File, w *bufio.Writer, inden
 	}
 	if n == 0 {
 		// No part: the document as it would be read whole.
-		w.Write(prefix)
+		w.Write(p.buf[:held])
 		w.WriteString("[]")
 	} else {
-		w.WriteString(nl(1))
+		p.line(1)
 		w.WriteByte(']')
 	}
 	written = true
@@ -123,59 +92,77 @@ func streamJSON(ctx context.Context, f *gofastooxml.File, w *bufio.Writer, inden
 	}
 	own := f.Warnings()
 	warnings = append(warnings, own...)
+	// Each list as it stands after the parts of a document that has
+	// nothing else after them, so that the one written before an error
+	// in the other is written as before.
 	if len(children) > 0 {
-		b, err := encode(children, 1)
-		if err != nil {
+		if err := p.after(&gofastcore.Document{Parts: []gofastcore.Part{}, Children: children}); err != nil {
 			return warnings, written, err
 		}
-		w.WriteByte(',')
-		w.WriteString(nl(1) + key("children"))
-		w.Write(b)
 	}
 	if len(own) > 0 {
-		b, err := encode(own, 1)
-		if err != nil {
+		if err := p.after(&gofastcore.Document{Parts: []gofastcore.Part{}, Warnings: own}); err != nil {
 			return warnings, written, err
 		}
-		w.WriteByte(',')
-		w.WriteString(nl(1) + key("warnings"))
-		w.Write(b)
 	}
-	w.WriteString(nl(0))
+	p.line(0)
 	w.WriteString("}\n")
 	return warnings, written, nil
 }
 
-// partWriter writes a part into the output as it would stand in the
-// document: the bytes json.Encoder writes for it, without holding the
-// whole of it encoded. A part is written a block at a time, and the rows
-// of a table a row at a time.
+// partWriter writes a document's JSON into the output as it would stand
+// in the document, without holding the whole of it encoded: a part a
+// block at a time, and the rows of a table a row at a time. The frames
+// of parts and blocks, and the blocks, are encoded with AppendJSON into
+// buf; the cells of a row, for which core has no AppendJSON, are written
+// as they are where they need no escaping, and through enc where they do.
 type partWriter struct {
 	w      *bufio.Writer
 	indent bool
-	buf    bytes.Buffer
-	enc    *json.Encoder // into buf
+	opts   gofastcore.JSONOptions
+	// One buffer per worker, reused across documents; dropped after a
+	// document that grew it past 64 MiB, so one huge document does not
+	// keep its memory.
+	buf []byte
+	// cell holds a cell that needs escaping, encoded; it is kept and
+	// dropped as buf is.
+	cell bytes.Buffer
+	enc  *json.Encoder // into cell
 }
+
+// maxKeptBuffer is the capacity above which the buffer is dropped after
+// a document.
+const maxKeptBuffer = 64 << 20
 
 func newPartWriter(w *bufio.Writer, indent bool) *partWriter {
 	p := &partWriter{w: w, indent: indent}
-	p.enc = json.NewEncoder(&p.buf)
+	if indent {
+		p.opts.Indent = "  "
+	}
+	p.enc = json.NewEncoder(&p.cell)
 	p.enc.SetEscapeHTML(false)
 	return p
 }
 
-// encoded returns v as it would stand in the document at the given
-// depth: the first line not indented, the rest indented to it, and no
-// line end after it. The bytes are good until the next call.
-func (p *partWriter) encoded(v any, depth int) ([]byte, error) {
-	p.buf.Reset()
-	if p.indent {
-		p.enc.SetIndent(spaces(depth), "  ")
+// done ends a document: the buffers are kept for the next unless they
+// have grown past maxKeptBuffer.
+func (p *partWriter) done() {
+	if cap(p.buf) > maxKeptBuffer {
+		p.buf = nil
 	}
-	if err := p.enc.Encode(v); err != nil {
-		return nil, err
+	if p.cell.Cap() > maxKeptBuffer {
+		p.cell = bytes.Buffer{}
 	}
-	return bytes.TrimSuffix(p.buf.Bytes(), []byte("\n")), nil
+}
+
+// options are the options of AppendJSON for a value at the given depth:
+// the first line not indented, the rest indented to it.
+func (p *partWriter) options(depth int) *gofastcore.JSONOptions {
+	if !p.indent {
+		return nil
+	}
+	p.opts.Prefix = spaces(depth)
+	return &p.opts
 }
 
 // spaces is the indentation of a level.
@@ -196,79 +183,84 @@ func (p *partWriter) line(depth int) {
 	}
 }
 
-// split encodes frame, a value in which a list has been emptied, and
-// returns what stands before the list and after it: the list is the
-// field of the given name, at the given depth, written "[]". ok is false
-// if the field is not found where it is looked for.
-func (p *partWriter) split(frame any, depth int, name string, at int) (before, after []byte, ok bool, err error) {
-	b, err := p.encoded(frame, depth)
-	if err != nil {
-		return nil, nil, false, err
-	}
+// split finds, in the frame encoded at buf[at:], a value in which a list
+// has been emptied, the list: the field of the given name, at the given
+// depth, written "[]". It returns where in buf the frame's text before
+// the list ends (after its "[") and where the text after it begins
+// (after its "]"). ok is false if the field is not found where it is
+// looked for.
+func (p *partWriter) split(at, depth int, name string) (before, after int, ok bool) {
 	// A field's name cannot stand so in a string, where its quotes
 	// would be escaped; the fields before it hold no list of this name.
-	mark := `"` + name + `":[]`
+	var mark string
 	if p.indent {
-		mark = "\n" + spaces(at) + `"` + name + `": []`
+		mark = "\n" + spaces(depth) + `"` + name + `": []`
+	} else {
+		mark = `"` + name + `":[]`
 	}
-	i := bytes.Index(b, []byte(mark))
+	i := bytes.Index(p.buf[at:], []byte(mark))
 	if i < 0 {
-		return nil, nil, false, nil
+		return 0, 0, false
 	}
-	return b[:i+len(mark)-1], b[i+len(mark):], true, nil
+	end := at + i + len(mark)
+	return end - 1, end, true
 }
 
-// part writes a part at the given depth.
-func (p *partWriter) part(part *gofastcore.Part, depth int) error {
+// part writes a part at the given depth. What buf holds before at is
+// kept; the part is encoded after it.
+func (p *partWriter) part(part *gofastcore.Part, depth, at int) error {
 	if len(part.Blocks) > 0 {
 		frame := *part
 		frame.Blocks = []gofastcore.Block{}
-		before, after, ok, err := p.split(&frame, depth, "blocks", depth+1)
+		b, err := frame.AppendJSON(p.buf[:at], p.options(depth))
+		p.buf = b
 		if err != nil {
 			return err
 		}
-		if ok {
-			// What follows the blocks is kept: the buffer is used again.
-			p.w.Write(before)
-			rest := append([]byte(nil), after...)
+		if before, after, ok := p.split(at, depth+1, "blocks"); ok {
+			// What follows the blocks stays in the buffer, and each block
+			// is encoded after it.
+			end := len(p.buf)
+			p.w.Write(p.buf[at:before])
 			for i := range part.Blocks {
 				if i > 0 {
 					p.w.WriteByte(',')
 				}
 				p.line(depth + 2)
-				if err := p.block(&part.Blocks[i], depth+2); err != nil {
+				if err := p.block(&part.Blocks[i], depth+2, end); err != nil {
 					return err
 				}
 			}
 			p.line(depth + 1)
 			p.w.WriteByte(']')
-			_, err = p.w.Write(rest)
+			_, err = p.w.Write(p.buf[after:end])
 			return err
 		}
 	}
-	b, err := p.encoded(part, depth)
+	b, err := part.AppendJSON(p.buf[:at], p.options(depth))
+	p.buf = b
 	if err != nil {
 		return err
 	}
-	_, err = p.w.Write(b)
+	_, err = p.w.Write(b[at:])
 	return err
 }
 
 // block writes a block at the given depth; of a table, its rows one
-// after another.
-func (p *partWriter) block(block *gofastcore.Block, depth int) error {
+// after another. What buf holds before at is kept.
+func (p *partWriter) block(block *gofastcore.Block, depth, at int) error {
 	if block.Table != nil && len(block.Table.Rows) > 0 {
 		frame := *block
 		table := *block.Table
 		table.Rows = [][]string{}
 		frame.Table = &table
-		before, after, ok, err := p.split(&frame, depth, "rows", depth+2)
+		b, err := frame.AppendJSON(p.buf[:at], p.options(depth))
+		p.buf = b
 		if err != nil {
 			return err
 		}
-		if ok {
-			p.w.Write(before)
-			rest := append([]byte(nil), after...)
+		if before, after, ok := p.split(at, depth+2, "rows"); ok {
+			p.w.Write(p.buf[at:before])
 			for i, row := range block.Table.Rows {
 				if i > 0 {
 					p.w.WriteByte(',')
@@ -280,15 +272,37 @@ func (p *partWriter) block(block *gofastcore.Block, depth int) error {
 			}
 			p.line(depth + 2)
 			p.w.WriteByte(']')
-			_, err = p.w.Write(rest)
+			_, err = p.w.Write(p.buf[after:])
 			return err
 		}
 	}
-	b, err := p.encoded(block, depth)
+	b, err := block.AppendJSON(p.buf[:at], p.options(depth))
+	p.buf = b
 	if err != nil {
 		return err
 	}
-	_, err = p.w.Write(b)
+	_, err = p.w.Write(b[at:])
+	return err
+}
+
+// after writes what follows the [] of the parts of doc, a document with
+// one field after its parts, as it stands at depth 0: a comma and the
+// field, without the document's closing brace.
+func (p *partWriter) after(doc *gofastcore.Document) error {
+	b, err := doc.AppendJSON(p.buf[:0], p.options(0))
+	p.buf = b
+	if err != nil {
+		return err
+	}
+	_, end, ok := p.split(0, 1, "parts")
+	closing := "}"
+	if p.indent {
+		closing = "\n}"
+	}
+	if !ok || !bytes.HasSuffix(b, []byte(closing)) {
+		return errors.New("the fields of a document are not in the order this command writes them")
+	}
+	_, err = p.w.Write(b[end : len(b)-len(closing)])
 	return err
 }
 
@@ -314,11 +328,11 @@ func (p *partWriter) row(row []string, depth int) error {
 			p.w.WriteByte('"')
 			continue
 		}
-		b, err := p.encoded(cell, 0)
-		if err != nil {
+		p.cell.Reset()
+		if err := p.enc.Encode(cell); err != nil {
 			return err
 		}
-		p.w.Write(b)
+		p.w.Write(bytes.TrimSuffix(p.cell.Bytes(), []byte("\n")))
 	}
 	p.line(depth)
 	return p.w.WriteByte(']')

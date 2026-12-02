@@ -40,7 +40,7 @@ func whole(t testing.TB, e *gofastooxml.Extractor, path string, o *gofastcore.Op
 func streamed(e *gofastooxml.Extractor, path string, o *gofastcore.Options, indent bool) ([]byte, error) {
 	var buf bytes.Buffer
 	w := bufio.NewWriter(&buf)
-	_, _, err := streamFile(context.Background(), e, path, o, w, indent)
+	_, _, err := streamFile(context.Background(), e, path, o, newPartWriter(w, indent))
 	w.Flush()
 	return buf.Bytes(), err
 }
