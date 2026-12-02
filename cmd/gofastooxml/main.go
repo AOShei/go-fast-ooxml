@@ -296,6 +296,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer w.Flush()
 	render := &gofastcore.RenderOptions{}
 	renderFlags.Apply(render)
+	direct := newPartWriter(w, len(inputs) == 1)
 
 	written := 0
 	for _, path := range inputs {
@@ -307,7 +308,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		o.Name = filepath.Base(path)
 		if *format == "json" {
 			// JSON is written a part at a time, as the parts are read.
-			warnings, started, err := streamFile(ctx, extractor, path, &o, w, len(inputs) == 1)
+			warnings, started, err := streamFile(ctx, extractor, path, &o, direct)
 			if err != nil {
 				if started {
 					// What was written of the document is cut short.
@@ -377,14 +378,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 // streamFile opens the file at path and writes it as JSON a part at a
-// time (streamJSON).
-func streamFile(ctx context.Context, e *gofastooxml.Extractor, path string, o *gofastcore.Options, w *bufio.Writer, indent bool) ([]gofastcore.Warning, bool, error) {
+// time (streamJSON), with p.
+func streamFile(ctx context.Context, e *gofastooxml.Extractor, path string, o *gofastcore.Options, p *partWriter) ([]gofastcore.Warning, bool, error) {
 	f, err := e.Open(path, o)
 	if err != nil {
 		return nil, false, err
 	}
 	defer f.Close()
-	return streamJSON(ctx, f, w, indent)
+	return streamJSON(ctx, f, p)
 }
 
 // moduleVersion is the version this command was built from.

@@ -37,6 +37,10 @@ func TestPartIsWrittenAsTheEncoderWritesIt(t *testing.T) {
 		{Kind: gofastcore.PartSlide, Number: 4, Width: 720, Height: 540, Blocks: []gofastcore.Block{{Kind: gofastcore.KindHeading, Level: 1, Text: "A title"}}},
 	}
 	for _, indent := range []bool{false, true} {
+		var got bytes.Buffer
+		w := bufio.NewWriter(&got)
+		p := newPartWriter(w, indent)
+		const held = "held"
 		for depth := 0; depth < 4; depth++ {
 			for i := range parts {
 				var want bytes.Buffer
@@ -48,16 +52,37 @@ func TestPartIsWrittenAsTheEncoderWritesIt(t *testing.T) {
 				if err := enc.Encode(&parts[i]); err != nil {
 					t.Fatal(err)
 				}
-				var got bytes.Buffer
-				w := bufio.NewWriter(&got)
-				if err := newPartWriter(w, indent).part(&parts[i], depth); err != nil {
+				got.Reset()
+				p.buf = append(p.buf[:0], held...)
+				if err := p.part(&parts[i], depth, len(held)); err != nil {
 					t.Fatal(err)
 				}
 				w.Flush()
 				if !bytes.Equal(got.Bytes(), bytes.TrimSuffix(want.Bytes(), []byte("\n"))) {
 					t.Errorf("part %d, indent %v, depth %d:\n got %s\nwant %s", parts[i].Number, indent, depth, got.Bytes(), want.Bytes())
 				}
+				if string(p.buf[:len(held)]) != held {
+					t.Errorf("part %d, indent %v, depth %d: the bytes held at the start of the buffer are now %q", parts[i].Number, indent, depth, p.buf[:len(held)])
+				}
 			}
 		}
+	}
+}
+
+// The writer keeps its buffers from one document to the next, unless a
+// document grew one past maxKeptBuffer.
+func TestPartWriterBuffers(t *testing.T) {
+	p := newPartWriter(bufio.NewWriter(&bytes.Buffer{}), false)
+	p.buf = make([]byte, 0, 1<<10)
+	p.cell.Grow(1 << 10)
+	p.done()
+	if cap(p.buf) != 1<<10 || p.cell.Cap() < 1<<10 {
+		t.Errorf("small buffers dropped: capacities %d and %d", cap(p.buf), p.cell.Cap())
+	}
+	p.buf = make([]byte, 0, maxKeptBuffer+1)
+	p.cell.Grow(maxKeptBuffer + 1)
+	p.done()
+	if p.buf != nil || p.cell.Cap() != 0 {
+		t.Errorf("large buffers kept: capacities %d and %d", cap(p.buf), p.cell.Cap())
 	}
 }
