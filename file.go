@@ -649,6 +649,11 @@ func (f *File) embedded(ctx context.Context, sess *session, tallies []*unit.Tall
 		// With a limit met, or no text left to take, the embedded files
 		// are listed and not read.
 		children, bad, equations, err := media.Embedded(ctx, sess.pkg, &f.opts, t.Rels, seen, !limited && !gofastcore.TextBudgetFrom(ctx).Spent())
+		for _, c := range children {
+			if o := c.Source.Origin; o != nil && o.Part == 0 {
+				o.Part = t.Part // the part that embeds it
+			}
+		}
 		out = append(out, children...)
 		if equations > 0 {
 			// Set, not added: the files are handed on again each time
@@ -688,6 +693,7 @@ func (f *File) Document(ctx context.Context) (*gofastcore.Document, error) {
 	sess, err := f.pass(ctx, selected, 0, func(index int, res *unit.Result) bool {
 		pictures.keep(&res.Part)
 		doc.Parts = append(doc.Parts, res.Part)
+		res.Tally.Part = res.Part.Number
 		tally, kept := res.Tally, res.Tally
 		tallies = append(tallies, &tally)
 		f.record(index, &kept)
@@ -745,6 +751,7 @@ func (f *File) Parts(ctx context.Context) iter.Seq2[gofastcore.Part, error] {
 		stopped := false
 		_, err = f.pass(ctx, selected, 4*workers, func(index int, res *unit.Result) bool {
 			pictures.keep(&res.Part)
+			res.Tally.Part = res.Part.Number
 			tally := res.Tally
 			f.record(index, &tally)
 			stopped = !yield(res.Part, nil)
@@ -770,6 +777,7 @@ func (f *File) Part(ctx context.Context, number int) (gofastcore.Part, error) {
 	var part gofastcore.Part
 	_, err := f.pass(ctx, []int{number - 1}, 1, func(index int, res *unit.Result) bool {
 		part = res.Part
+		res.Tally.Part = res.Part.Number
 		tally := res.Tally
 		f.record(index, &tally)
 		return true

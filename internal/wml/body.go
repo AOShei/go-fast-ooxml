@@ -1634,6 +1634,7 @@ func (p *parser) deletion() {
 func (p *parser) drawing(deleted bool) {
 	s := &p.s
 	var alt, target, name string
+	oleTarget := "" // the member an embedded object is (o:OLEObject)
 	var nameOver int64
 	var external, line bool
 	object := false // an object linked outside has been counted
@@ -1766,6 +1767,9 @@ func (p *parser) drawing(deleted bool) {
 			// An embedded object, which a LINK field's result may be.
 			// It is one place, however many elements name its link.
 			id, _ := s.Attr(ns.Rel, "id")
+			if rel, ok := p.rels[string(id)]; ok && !rel.External {
+				oleTarget = rel.Target
+			}
 			if object {
 				p.places.Named(p.rels, id)
 			} else {
@@ -1879,8 +1883,20 @@ func (p *parser) drawing(deleted bool) {
 	if picUnseen {
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
+	if oleTarget != "" && p.inBody() {
+		// The picture of an embedded object: it names the object's
+		// document once the objects are handed on (reader.embedded).
+		if b.Attrs == nil {
+			b.Attrs = map[string]string{}
+		}
+		b.Attrs[objectAttr] = oleTarget
+	}
 	p.picture(picAt, b)
 }
+
+// objectAttr holds, until the embedded files are handed on, the member an
+// object's picture shows; it never reaches the output.
+const objectAttr = "\x00object"
 
 // picture puts the picture of a drawing where the blocks of the shape
 // that shows it begin (at), before the text the shape holds: a shape

@@ -41,6 +41,9 @@ type Tally struct {
 	// Rels is the part's relationships, which name the files embedded
 	// in it.
 	Rels []opc.Rel
+	// Part is the number of the part read, which embeds the files its
+	// Rels name (their Source.Origin).
+	Part int
 	// Warnings are warnings about the document that the reader has
 	// made itself, and Children the embedded files it has extracted. A
 	// reader that leaves both to the caller sets neither.

@@ -86,6 +86,14 @@ func listed(name, mime string, size int64) *gofastcore.Document {
 func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, rels []opc.Rel, seen map[string]bool, read bool) (out []*gofastcore.Document, damaged []string, equations int, err error) {
 	var failure error
 	for _, rel := range rels {
+		// Each document handed on stands in the package as its member
+		// (Source.Origin; the caller gives the part that embeds it).
+		add := func(d *gofastcore.Document) {
+			if d != nil && d.Source.Origin == nil {
+				d.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{Path: pkg.Written(rel.Target)}} // as the file names it
+			}
+			out = append(out, d)
+		}
 		if rel.External || !ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk) {
 			continue
 		}
@@ -99,11 +107,11 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 		object := ns.IsRel(rel.Type, ns.RelOLEObject)
 		if opts.Child == nil && (!object || !read || failure != nil) {
 			// Listed, not read: there is nobody to read it.
-			out = append(out, opts.ExtractChild(ctx, name, mime, nil, size))
+			add(opts.ExtractChild(ctx, name, mime, nil, size))
 			continue
 		}
 		if !read || failure != nil {
-			out = append(out, listed(name, mime, size))
+			add(listed(name, mime, size))
 			continue
 		}
 		rc, err := pkg.Open(rel.Target)
@@ -122,7 +130,7 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 				if equation {
 					equations++
 				} else {
-					out = append(out, opts.ExtractChild(ctx, n, m, nil, sz))
+					add(opts.ExtractChild(ctx, n, m, nil, sz))
 				}
 				continue
 			}
@@ -134,7 +142,7 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 		if err != nil {
 			if errors.Is(err, opc.ErrBudget) {
 				failure = opc.ErrBudget
-				out = append(out, listed(name, mime, size))
+				add(listed(name, mime, size))
 				continue
 			}
 			damaged = append(damaged, rel.Target)
@@ -147,7 +155,7 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 				continue
 			}
 			if opts.Child == nil {
-				out = append(out, opts.ExtractChild(ctx, name, mime, nil, int64(len(data))))
+				add(opts.ExtractChild(ctx, name, mime, nil, int64(len(data))))
 				continue
 			}
 		}
@@ -161,7 +169,7 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 		// data was read for this object alone (io.ReadAll, lazyAt's
 		// buffer, or what unwrap took out of it), so the child is given
 		// it, not a copy.
-		out = append(out, opts.ExtractChild(ctx, name, mime, gofastcore.OwnedBytes(data), int64(len(data))))
+		add(opts.ExtractChild(ctx, name, mime, gofastcore.OwnedBytes(data), int64(len(data))))
 		if left := decoded.Left(); left < pkg.Budget() {
 			pkg.Restore(max(left, 0))
 		}

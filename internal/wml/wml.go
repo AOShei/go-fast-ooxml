@@ -622,7 +622,31 @@ func (r *reader) imageBlock(name, alt string) gofastcore.Block {
 func (r *reader) embedded(rels []opc.Rel) {
 	// With no text left to take, the embedded files are listed, not read.
 	children, damaged, equations, err := media.Embedded(r.ctx, r.pkg, r.opts, rels, r.children, !r.budget && !r.text.Spent())
+	number := map[string]int{} // a member's number among the children
+	for i, c := range children {
+		if o := c.Source.Origin; o != nil {
+			if o.Part == 0 {
+				o.Part = r.part.Number // the body
+			}
+			number[o.Loc.Path] = len(r.doc.Children) + i + 1
+		}
+	}
 	r.doc.Children = append(r.doc.Children, children...)
+	// An object's picture names its document; the mark it held goes.
+	for i := range r.part.Blocks {
+		b := &r.part.Blocks[i]
+		target, ok := b.Attrs[objectAttr]
+		if !ok {
+			continue
+		}
+		delete(b.Attrs, objectAttr)
+		if n := number[r.pkg.Written(target)]; n > 0 {
+			b.Attrs[gofastcore.AttrChild] = strconv.Itoa(n)
+		}
+		if len(b.Attrs) == 0 {
+			b.Attrs = nil
+		}
+	}
 	r.count(warn.UnreadEquation, equations)
 	for _, name := range damaged {
 		r.damage(name)
