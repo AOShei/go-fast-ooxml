@@ -5,6 +5,10 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.10.1] - 2026-12-03
+
+- **An embedded file is handed to the child extractor as bytes it may keep** (go-fast-core v0.3.1's `OwnedBytes`): the object was read for itself alone, so go-fast-pdf reads an embedded PDF in place, without a second copy. Output unchanged. `TestOwnedChild` checks it.
+
 ## [0.10.0] - 2026-12-03
 
 - **A macro's language is `Block.Language` (go-fast-core v0.3.0, schema 0.4)**, `"language"` on the block in JSON, where it was `Attrs["language"]`: VBA modules (`vba`) and Excel 4 macro sheets (`excel4`) in the stored part.
@@ -1723,6 +1727,7 @@ result: `ooxml.formula_no_value` no longer counts it.
 - Files protected by rights management.
 
 [Unreleased]: https://github.com/AOShei/go-fast-ooxml/compare/v0.10.0...HEAD
+[0.10.1]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.10.1
 [0.10.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.10.0
 [0.9.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.9.0
 [0.8.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.8.0
