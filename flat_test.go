@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -27,7 +29,7 @@ var atByte = regexp.MustCompile(`at byte [0-9]+`)
 // the two documents' JSON, the packaging note taken out of the second;
 // skip is set for a file whose package reading is not comparable (one
 // that is refused, or read by a recovery path).
-func flatSame(t *testing.T, data []byte, opts *gofastcore.Options) (want, got []byte, skip string) {
+func flatSame(t *testing.T, name string, data []byte, opts *gofastcore.Options) (want, got []byte, skip string) {
 	t.Helper()
 	ctx := context.Background()
 	zipped, err := gofastooxml.Extract(ctx, bytes.NewReader(data), int64(len(data)), opts)
@@ -74,6 +76,11 @@ func flatSame(t *testing.T, data []byte, opts *gofastcore.Options) (want, got []
 		}
 		want, _ = json.Marshal(zipped)
 	}
+	// Places differ: in the package they are in a member, in Flat OPC in
+	// the file. The bytes they point at must be the same; then they are
+	// set aside.
+	samePlaces(t, name, data, flat, zipped, doc)
+	want, _ = json.Marshal(zipped)
 	got, _ = json.Marshal(doc)
 	// Where a part's XML is malformed is said in bytes of the part, which
 	// in Flat OPC has no declaration.
@@ -125,7 +132,7 @@ func TestFlatOPCReadsAsItsPackage(t *testing.T) {
 					continue
 				}
 				name, _ := filepath.Rel(root, path)
-				want, got, skip := flatSame(t, data, opts)
+				want, got, skip := flatSame(t, name, data, opts)
 				mu.Lock()
 				switch {
 				case skip != "":
@@ -260,4 +267,83 @@ func TestFlatOPCWorstCase(t *testing.T) {
 			strings.Repeat("QUJD \r\n", n) + `</pkg:binaryData></pkg:part>`
 	}
 	costsAtMost(t, 8, "long base64", read(with("", b64(1_000_000))), read(with("", b64(4_000_000))))
+}
+
+// samePlaces checks that each block of the package and of its Flat OPC
+// form points at the same bytes (in the member its Loc.Path or its part's
+// Path names, and in the flat file), then clears the places of both.
+func samePlaces(t *testing.T, file string, data, flat []byte, zipped, doc *gofastcore.Document) {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return
+	}
+	members := map[string][]byte{}
+	member := func(name string) []byte {
+		if b, ok := members[name]; ok {
+			return b
+		}
+		var b []byte
+		for _, f := range zr.File {
+			if strings.EqualFold(strings.TrimLeft(f.Name, "/"), name) {
+				if rc, err := f.Open(); err == nil {
+					b, _ = io.ReadAll(rc)
+					rc.Close()
+				}
+				break
+			}
+		}
+		members[name] = b
+		return b
+	}
+	at := func(b []byte, l gofastcore.Location) []byte {
+		if l.Offset < 0 || l.Offset+l.Length > int64(len(b)) {
+			return nil
+		}
+		return b[l.Offset : l.Offset+l.Length]
+	}
+	same := func(where string, partPath, flatPartPath string, zl, fl *gofastcore.Location) {
+		if zl.Length > 0 || fl.Length > 0 {
+			name := zl.Path
+			if name == "" {
+				name = partPath
+			}
+			flatName := fl.Path // a Flat OPC part's Path is "": the file
+			var ok bool
+			if flatName != "" {
+				// A part Flat OPC holds in base64: the place is in the
+				// part, as in the package.
+				ok = flatName == name && fl.Offset == zl.Offset && fl.Length == zl.Length
+			} else {
+				ok = bytes.Equal(at(member(name), *zl), at(flat, *fl))
+			}
+			if !ok {
+				t.Errorf("%s: %s: the package's place %+v in %s and Flat OPC's %+v are not the same bytes", file, where, *zl, name, *fl)
+			}
+		}
+		zl.Offset, zl.Length, zl.Path = 0, 0, ""
+		fl.Offset, fl.Length, fl.Path = 0, 0, ""
+	}
+	for i := range zipped.Parts {
+		if i >= len(doc.Parts) {
+			break
+		}
+		zp, fp := &zipped.Parts[i], &doc.Parts[i]
+		for j := range zp.Blocks {
+			if j >= len(fp.Blocks) {
+				break
+			}
+			zb, fb := &zp.Blocks[j], &fp.Blocks[j]
+			where := fmt.Sprintf("part %d block %d", zp.Number, j)
+			same(where, zp.Path, fp.Path, &zb.Loc, &fb.Loc)
+			if zb.Table != nil && fb.Table != nil {
+				for r := range zb.Table.RowLocs {
+					if r < len(fb.Table.RowLocs) {
+						same(fmt.Sprintf("%s row %d", where, r), zp.Path, fp.Path, &zb.Table.RowLocs[r], &fb.Table.RowLocs[r])
+					}
+				}
+			}
+		}
+		zp.Path, fp.Path = "", ""
+	}
 }

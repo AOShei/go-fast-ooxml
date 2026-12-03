@@ -33,6 +33,17 @@ type parser struct {
 	s    xmlscan.Scanner
 	name string             // the part being read
 	rels map[string]opc.Rel // its relationships, by id
+	// at is where the element whose Start was just read begins in the
+	// part (its '<'): the scanner's Offset before the Next that read it,
+	// Word writing no white space between elements (white space it
+	// writes is a Text token of its own, read before).
+	at int64
+	// elemAt is the same for an element read in a run (a field's mark).
+	elemAt int64
+	// paraPage is the page the paragraph being read begins on; firstPage
+	// that of the first paragraph read since it was set to 0 (a table
+	// row's first).
+	paraPage, firstPage int
 
 	// The text of a paragraph is built by core's builder, one for each
 	// paragraph being read (a text box's paragraphs sit inside a run of
@@ -79,6 +90,7 @@ type parser struct {
 // field is a field being read: its code (the instruction, such as
 // MERGEFIELD Name), then its result, which is what the document shows.
 type field struct {
+	from   int64 // where its begin mark (w:fldChar) begins in the part
 	code   []byte
 	inCode bool   // its separator, or its end, has not come yet
 	nested bool   // it began in the code of the field around it
@@ -144,6 +156,8 @@ type simpleField struct {
 	word   string
 	depth  int
 	linked linkedResult
+	from   int64 // where its element begins in the part
+	note   int   // its note's index in parser.after, -1 for none
 }
 
 // linkedResult says what the result of a field holds that is counted in
@@ -185,7 +199,7 @@ func (p *parser) fieldChar() {
 			return
 		}
 		nested := p.inCode()
-		p.fields = append(p.fields, field{inCode: true, nested: nested})
+		p.fields = append(p.fields, field{inCode: true, nested: nested, from: p.elemAt})
 	case "separate":
 		if p.deep > 0 {
 			return
@@ -232,17 +246,25 @@ func (p *parser) fieldChar() {
 			}
 			at := len(p.after)
 			p.fieldNote(code)
+			if len(p.after) > at {
+				// Its place: from its begin mark to the end of its end
+				// mark, its result between, in however many paragraphs.
+				p.after[at].Loc = p.loc(f.from)
+			}
 			// A form field's note names it (w:ffData/w:name): the field
 			// whose value the result is.
 			if f.form.name != "" && len(p.after) > at {
 				p.after[at].Attrs[gofastcore.AttrField] = f.form.name
 			}
 		}
-		// A drop-down list's entries follow, or a check box's state.
+		// A drop-down list's entries follow, or a check box's state, at
+		// the field's place.
 		if b, ok := f.form.note(); ok {
+			b.Loc = p.loc(f.from)
 			p.after = append(p.after, b)
 		}
 		if b, ok := f.form.control(); ok {
+			b.Loc = p.loc(f.from)
 			p.after = append(p.after, b)
 		}
 	}
@@ -341,7 +363,12 @@ func (p *parser) endSimple(depth int) {
 	for n := len(p.simple); n > 0 && p.simple[n-1].depth > depth; n = len(p.simple) {
 		f := p.simple[n-1]
 		p.simple = p.simple[:n-1]
-		p.countField(f.word, f.linked)
+		if f.word != "" {
+			p.countField(f.word, f.linked)
+		}
+		if f.note >= 0 && f.note < len(p.after) {
+			p.after[f.note].Loc = p.loc(f.from) // the element, its result in it
+		}
 	}
 }
 
@@ -355,11 +382,12 @@ type alternate struct {
 }
 
 type paraProps struct {
-	style   *style
-	styleID string
-	numID   int  // -1 not set, 0 none
-	ilvl    int8 // -1 not set
-	outline int8 // -1 not set, 9 body text
+	pageBefore bool // w:pageBreakBefore, set on the paragraph
+	style      *style
+	styleID    string
+	numID      int  // -1 not set, 0 none
+	ilvl       int8 // -1 not set
+	outline    int8 // -1 not set, 9 body text
 }
 
 // paraState is what the runs of the paragraph being read need to know.
@@ -529,6 +557,7 @@ func (p *parser) container(emit func(gofastcore.Block)) {
 	s := &p.s
 	depth := s.Depth()
 	for {
+		at := s.Offset()
 		k := s.Next()
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			return
@@ -551,9 +580,11 @@ func (p *parser) container(emit func(gofastcore.Block)) {
 			if p.cancelled() {
 				return
 			}
+			p.at = at
 			p.paragraph(emit)
 			p.flush(emit)
 		case "tbl":
+			p.at = at
 			p.table(emit)
 			p.flush(emit)
 		case "tcPr":
@@ -660,6 +691,9 @@ func readParaProps(s *xmlscan.Scanner, pp *paraProps, p *parser) {
 			if v, ok := intAttr(s, "val"); ok && v <= 9 {
 				pp.outline = int8(v)
 			}
+		case "pageBreakBefore":
+			v, ok := s.Attr(ns.Word, "val")
+			pp.pageBefore = !ok || isOn(v)
 		case "numPr":
 			inner := s.Depth()
 			for s.Next() != xmlscan.EOF && s.Depth() >= inner {
@@ -696,6 +730,8 @@ func readParaProps(s *xmlscan.Scanner, pp *paraProps, p *parser) {
 // paragraph reads w:p and emits its block, if it has any text.
 func (p *parser) paragraph(emit func(gofastcore.Block)) {
 	s := &p.s
+	from := p.at // a text box read inside sets p.at again
+	p.paraPage = p.r.page
 	var paraID string
 	if v, ok := s.Attr(ns.Word14, "paraId"); ok {
 		if len(v) <= 32 {
@@ -716,6 +752,7 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 	p.format(&pp)
 	depth := s.Depth()
 	for {
+		at := s.Offset()
 		k := s.Next()
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
@@ -742,10 +779,15 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 					}
 				}
 				code = bytes.TrimSpace(code)
+				note := len(p.after)
 				p.fieldNote(code)
-				// Counted when it ends, by what its result holds.
-				if w != "" && len(p.simple) < maxFieldDepth {
-					p.simple = append(p.simple, simpleField{word: w, depth: s.Depth()})
+				if len(p.after) == note {
+					note = -1
+				}
+				// Counted when it ends, by what its result holds; its
+				// note is placed then.
+				if (w != "" || note >= 0) && len(p.simple) < maxFieldDepth {
+					p.simple = append(p.simple, simpleField{word: w, depth: s.Depth(), from: at, note: note})
 				}
 			}
 		}
@@ -763,8 +805,13 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 			case "pPr":
 				readParaProps(s, &pp, p)
 				p.format(&pp)
+				if pp.pageBefore {
+					p.newPage(true)
+				}
 			case "del":
+				n0 := len(p.after)
 				p.deletion()
+				p.placeAfter(n0, at) // the text removed: the w:del element
 			case "moveFrom":
 				// The text was moved, not removed: it is read where it went,
 				// and counted as a deletion here, as a .doc file records
@@ -827,8 +874,15 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		emit(brk)
 	}
 	// Word's own id for the paragraph: what a citation can point at in a
-	// format with no pages.
+	// format with no pages; and its bytes in the part.
+	b.Loc = p.loc(from)
 	b.Loc.Anchor = paraID
+	if p.inBody() {
+		b.Loc.Page = p.paraPage
+	}
+	if p.firstPage == 0 {
+		p.firstPage = p.paraPage
+	}
 	p.produced++
 	emit(b)
 }
@@ -1139,6 +1193,7 @@ func (p *parser) run(deleted bool) {
 	p.cur = i + 1
 	depth := s.Depth()
 	for {
+		at := s.Offset()
 		k := s.Next()
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
@@ -1160,6 +1215,7 @@ func (p *parser) run(deleted bool) {
 		case "rPr":
 			readRunProps(s, &p.runs[i].direct)
 		case "t":
+			p.r.explicitPage = false // text since the page began
 			if deleted || p.inCode() {
 				s.Skip()
 				continue
@@ -1174,7 +1230,12 @@ func (p *parser) run(deleted bool) {
 		case "tab", "ptab":
 			p.write(tabText)
 		case "br", "cr":
+			if t, _ := s.Attr(ns.Word, "type"); string(t) == "page" {
+				p.newPage(true)
+			}
 			p.lineBreak()
+		case "lastRenderedPageBreak":
+			p.newPage(false)
 		case "noBreakHyphen":
 			p.write(noBreakHyphen)
 		case "softHyphen":
@@ -1191,10 +1252,13 @@ func (p *parser) run(deleted bool) {
 		case "commentReference":
 			p.commentRef()
 		case "drawing", "pict", "object":
+			n0 := len(p.after)
 			p.drawing(deleted)
+			p.placeAfter(n0, at) // a picture, a line: the element that draws it
 		case "fldChar":
 			// A field: its code, then what it displays. The code of a
 			// HYPERLINK field says where the displayed text leads.
+			p.elemAt = at
 			p.fieldChar()
 		case "ffData":
 			// A form field's data, in its fldChar of type begin.
@@ -1487,7 +1551,7 @@ func (p *parser) noteRef(notes map[int]note, kind int) {
 	if n, found := notes[id]; ok && found && (n.text != "" || len(n.rest) > 0) && !p.r.usedNotes[key] {
 		p.r.usedNotes[key] = true
 		if n.text != "" {
-			p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: n.text, Spans: n.spans, Display: n.hidden})
+			p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindFootnote, Marker: marker, Text: n.text, Spans: n.spans, Display: n.hidden, Loc: n.loc})
 			p.produced++
 		}
 		p.after = append(p.after, n.rest...)
@@ -1510,7 +1574,7 @@ func (p *parser) commentRef() {
 		if n.date != "" {
 			attrs[gofastcore.AttrDate] = n.date
 		}
-		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: n.text, Spans: n.spans, Display: n.hidden, Attrs: attrs})
+		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindNote, Text: n.text, Spans: n.spans, Display: n.hidden, Attrs: attrs, Loc: n.loc})
 	}
 	p.after = append(p.after, n.rest...)
 }
@@ -1981,6 +2045,9 @@ type tableCell struct {
 // table reads w:tbl into a table block.
 func (p *parser) table(emit func(gofastcore.Block)) {
 	s := &p.s
+	from := p.at
+	page := 0                         // the page it begins on: its first row's
+	var rowLocs []gofastcore.Location // each row's place, as rows
 	p.tables++
 	savedCell, savedRow := p.cell, p.row
 	p.cell = nil
@@ -1990,6 +2057,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 	headerRows, counting := 0, true
 	depth := s.Depth()
 	for {
+		at := s.Offset()
 		k := s.Next()
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
@@ -2007,7 +2075,18 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 			s.Skip()
 			continue
 		}
+		outer := p.firstPage
+		p.firstPage = 0
 		row, props := p.tableRow()
+		rowLoc := p.loc(at)
+		if p.inBody() {
+			// The page its first paragraph begins on.
+			rowLoc.Page = p.firstPage
+			if page == 0 {
+				page = p.firstPage
+			}
+		}
+		p.firstPage = max(outer, 0)
 		if props.deleted {
 			p.r.deleted++
 			continue
@@ -2021,6 +2100,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 			hiddenRows = append(hiddenRows, len(rows))
 		}
 		rows = append(rows, row)
+		rowLocs = append(rowLocs, rowLoc)
 		before = append(before, props.gridBefore)
 	}
 	p.cell, p.row = savedCell, savedRow
@@ -2088,7 +2168,7 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 		if fit == 0 {
 			return
 		}
-		rows, before = rows[:fit], before[:fit]
+		rows, before, rowLocs = rows[:fit], before[:fit], rowLocs[:fit]
 		headerRows = min(headerRows, fit)
 		n, _ := slices.BinarySearch(hiddenRows, fit)
 		hiddenRows = hiddenRows[:n]
@@ -2193,7 +2273,11 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 		t.Merges = nil
 	}
 	p.produced++
-	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t, Display: hidden}
+	t.RowLocs = rowLocs
+	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t, Display: hidden, Loc: p.loc(from)}
+	if p.inBody() {
+		b.Loc.Page = page
+	}
 	if len(hiddenRows) == len(rows) {
 		// Every row is hidden: the reason is the table's whole.
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
@@ -2396,5 +2480,81 @@ func (p *parser) wordArt(v []byte) {
 		}
 		p.produced++
 		p.after = append(p.after, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text})
+	}
+}
+
+// loc is the place in the part being read of the element that began at
+// from and has just ended: its bytes, and the part's name where it is not
+// the Path of the document part its blocks go to (the body's is the main
+// part; the stored part, where building blocks go, has none).
+func (p *parser) loc(from int64) gofastcore.Location {
+	l := gofastcore.Location{Offset: from, Length: max(p.s.Offset()-from, 0)}
+	pkg := p.r.pkg
+	switch base, ok := pkg.FileOffset(p.name); {
+	case ok:
+		// A part read where it stands in a Flat OPC or Office 2003 file:
+		// the place is in the file itself.
+		l.Offset += base
+	case pkg.OneFile() && !pkg.Flat():
+		// A part an Office 2003 file was translated into, made in
+		// memory: its bytes are in no file.
+		return gofastcore.Location{}
+	case pkg.OneFile():
+		// A part a Flat OPC file holds in base64: the place is in the
+		// part, named.
+		l.Path = p.name
+	case p.name != p.r.part.Path:
+		l.Path = p.name
+	}
+	return l
+}
+
+// placeAfter gives the blocks added to p.after from index n0 on, that have
+// no place of their own (a text box's paragraphs have theirs), the place
+// of the element that began at from and has just ended.
+func (p *parser) placeAfter(n0 int, from int64) {
+	if n0 >= len(p.after) {
+		return
+	}
+	l := p.loc(from)
+	for i := n0; i < len(p.after); i++ {
+		if b := &p.after[i]; b.Loc.Length == 0 && b.Loc.Offset == 0 {
+			b.Loc.Offset, b.Loc.Length, b.Loc.Path = l.Offset, l.Length, l.Path
+		}
+	}
+}
+
+// inBody reports whether the parser reads the body of the document: its
+// main part, read into the body part (not a header, a note, or a
+// glossary's building blocks).
+func (p *parser) inBody() bool {
+	return p.name == p.r.main && p.r.part.Kind == gofastcore.PartBody
+}
+
+// newPage moves to the next page where Word last broke one: at an
+// explicit page break (w:br type="page", w:pageBreakBefore), or at Word's
+// mark of where its last layout broke a page (w:lastRenderedPageBreak),
+// which follows an explicit break with no text between and begins no
+// page of its own then. A paragraph that has no text yet begins on the
+// new page.
+func (p *parser) newPage(explicit bool) {
+	if !p.inBody() {
+		return
+	}
+	r := p.r
+	switch {
+	case explicit:
+		r.page++
+		r.explicitPage = true
+	case r.explicitPage:
+		r.rendered++
+		r.explicitPage = false
+		return
+	default:
+		r.rendered++
+		r.page++
+	}
+	if bt := p.para.bt; bt == nil || bt.Len() == 0 {
+		p.paraPage = r.page
 	}
 }

@@ -5,6 +5,16 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.11.0] - 2026-12-03
+
+Source traceability for Word (the audit's fix 2 and 7: `.docx` blocks had no place but Word's paragraph id, 6.9% of them). Pins go-fast-core v0.4.0.
+
+- **Every Word block has its place in its member**: `Loc.Offset`/`Length`, the bytes of its element, in the body's `Part.Path` (`word/document.xml`, new) or the member `Loc.Path` names (new): a paragraph its `w:p`, a table its `w:tbl` and **each row its `w:tr` in `Table.RowLocs`** (new), a footnote, endnote or comment its element in its part, a header or footer paragraph its `w:p` in `word/header1.xml` and the like, a picture its `w:drawing`, `w:pict` or `w:object`, a field's code note (and a form field's choices or state) its field from begin to end mark or its `w:fldSimple`, text a tracked change removed its `w:del`. Over the corpus's 195 `.docx` files, 99.3% of blocks are placed (the rest: stored data); every place begins at the element it should, and ends at its end. A start tag's place is taken from the scanner before it reads the tag, Word writing no white space between elements: no cost of spans in the scanner.
+- **Flat OPC**: places in the file itself (`Part.Path` and `Loc.Path` empty), from where the part stands in it (go-fast-core's `opc.Package.FileOffset`); a part the file holds in base64 is named, its places in the part. Every one of the 6,502 corpus files written as Flat OPC points at the same bytes as its package (`TestFlatOPCReadsAsItsPackage` now checks this, and no longer requires the same offsets). WordprocessingML 2003, translated into parts in memory, gives no byte place.
+- **`Loc.Page`: the page Word last laid the block out on**, counted from Word's marks of where it broke pages (`w:lastRenderedPageBreak`) and explicit page breaks (`w:br w:type="page"`, `w:pageBreakBefore`; a mark right after one is the same break), for body paragraphs, tables (their first row's page) and rows. **Given only where they agree with the page count Word stored** (`docProps/app.xml` `Pages`): Word writes no mark where a page breaks between the rows of a table, and a document whose marks fall short would get wrong pages after the first such break, so it gets none. Over the corpus: 38 `.docx` files have marks, 23 agree with their count and get pages.
+- Tests `TestWordPlaces` (exact bytes of paragraphs, a footnote, a table and its rows; pages; none when the count disagrees); `FuzzDocx` checks every place lies inside its member (2.25 M inputs); `FuzzFlatOPC` 150 s. Output otherwise the same over the whole corpus (Word, Excel, PowerPoint; with and without spans).
+- Cost on the corpus `.docx` files: +1.0% instructions, +2.3% bytes (the rows' places).
+
 ## [0.10.2] - 2026-12-03
 
 - **Pins go-fast-core v0.3.4; the command's `-key` is core's** (`AddKeyFlag`, `ReadKeyFile`), the reader that moved there from this command so that every command reads key files the same way. The flag, the keys it reads and what it refuses are unchanged; two messages now say "files encrypted for a certificate" where they said "Office files", and an encrypted key "is not read" where it said "which this command does not read". The library's output is unchanged.

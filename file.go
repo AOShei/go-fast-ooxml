@@ -286,7 +286,9 @@ func (f *File) open(first bool) (*session, error) {
 	sess := &session{pkg: pkg}
 	switch format {
 	case opc.Docx:
-		sess.src = wml.Open(pkg, main, opts)
+		body := wml.Open(pkg, main, opts)
+		body.Pages = meta.Pages
+		sess.src = body
 	case opc.Xlsx:
 		sess.src = sml.Open(pkg, main, opts, sml.Config{
 			MaxCells: gofastcore.ResolveLimit(f.e.MaxCells, DefaultMaxCells),

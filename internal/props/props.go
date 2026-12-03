@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -43,6 +44,11 @@ type Result struct {
 	ValuesCut, ValueBytes int64
 	NamesCut, NameBytes   int64
 	CustomPast            int64
+	// Pages is the number of pages the extended properties say the
+	// document had when it was saved (Pages), 0 if they say none. It is
+	// not metadata given in the output: a Word document's pages, as
+	// Location.Page gives them, are checked against it.
+	Pages int
 	// Custom holds the custom properties (Custom), in the order of the
 	// file: a property the author or a program defined, which
 	// go-fast-core gives as stored data (custom_property).
@@ -236,6 +242,10 @@ func readApp(s *xmlscan.Scanner, res *Result) {
 			extra(m, "manager", value(s, res))
 		case "Template":
 			extra(m, "template", value(s, res))
+		case "Pages":
+			if n, err := strconv.Atoi(strings.TrimSpace(value(s, res))); err == nil && n > 0 {
+				res.Pages = n
+			}
 		default:
 			s.Skip()
 		}
