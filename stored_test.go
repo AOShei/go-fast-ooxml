@@ -58,7 +58,10 @@ func storedBlocks(doc *gofastcore.Document) []string {
 				line += " [" + quote(b.Text[sp.Start:sp.End]) + " " + sp.Display.String() + "]"
 			}
 		}
-		for _, k := range []string{gofastcore.AttrLanguage, gofastcore.AttrName, gofastcore.AttrStored} {
+		if b.Language != "" {
+			line += " language=" + b.Language
+		}
+		for _, k := range []string{gofastcore.AttrName, gofastcore.AttrStored} {
 			if v, ok := b.Attrs[k]; ok {
 				line += " " + k + "=" + v
 			}
@@ -206,7 +209,7 @@ func TestMacrosAsOlevba(t *testing.T) {
 		ours := map[string]string{}
 		if n := len(doc.Parts); doc.Parts[n-1].Kind == gofastcore.PartStored {
 			for _, b := range doc.Parts[n-1].Blocks {
-				if b.Attrs[gofastcore.AttrLanguage] == "vba" {
+				if b.Language == "vba" {
 					ours[b.Attrs[gofastcore.AttrName]] = b.Text
 				}
 			}

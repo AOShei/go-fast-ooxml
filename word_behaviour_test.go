@@ -65,6 +65,9 @@ func render(doc *gofastcore.Document) []string {
 		if b.Loc.Anchor != "" {
 			fmt.Fprintf(&sb, " anchor=%s", b.Loc.Anchor)
 		}
+		if b.Language != "" {
+			fmt.Fprintf(&sb, " language=%s", b.Language) // sorts before every attribute shown
+		}
 		keys := make([]string, 0, len(b.Attrs))
 		for k := range b.Attrs {
 			keys = append(keys, k)
