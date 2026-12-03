@@ -85,6 +85,12 @@ func (d *FlatDamage) Message() string {
 // Flat reports whether the package is a Flat OPC package.
 func (p *Package) Flat() bool { return p.flat && !p.sections }
 
+// OneFile reports whether the package is one XML file and no archive: a
+// Flat OPC package, or the parts an Office 2003 file is translated into.
+// A place in it is in the file (FileOffset) or, for a part held in
+// base64 or made in memory, in no file a reader opens.
+func (p *Package) OneFile() bool { return p.flat }
+
 // Section is a stretch of an XML file read as a part: an element of a
 // file in one of the formats saved as XML that have no package (Office
 // 2003's), with the namespaces declared around it.
@@ -114,10 +120,12 @@ func NewSections(src io.ReaderAt, lim Limits, sections []Section) *Package {
 		}
 		m := &flatPart{src: src, off: s.Off, n: s.N}
 		bindings := s.Bindings
+		inFile := true // read where it stands: places in it are places in the file
 		if s.Data != nil {
-			m.src, m.off, m.n, bindings = bytes.NewReader(s.Data), 0, int64(len(s.Data)), nil
+			m.src, m.off, m.n, bindings, inFile = bytes.NewReader(s.Data), 0, int64(len(s.Data)), nil, false
 		}
-		parts = append(parts, opc.Part{Name: s.Name, ContentType: s.ContentType, Size: m.n, Open: m.open, Bindings: bindings})
+		parts = append(parts, opc.Part{Name: s.Name, ContentType: s.ContentType, Size: m.n, Open: m.open, Bindings: bindings,
+			InFile: inFile, Offset: m.off})
 	}
 	return &Package{Package: opc.FromParts(parts, lim), flat: true, sections: true}
 }
@@ -226,7 +234,8 @@ func OpenFlat(r io.ReaderAt, size int64, lim Limits) (*Package, error) {
 				return nil, fmt.Errorf("%w: more than %d", ErrTooManyParts, lim.MaxMembers)
 			}
 		}
-		parts = append(parts, opc.Part{Name: name, ContentType: attr(part, "contentType"), Size: size, Open: m.open, Bindings: bindings})
+		parts = append(parts, opc.Part{Name: name, ContentType: attr(part, "contentType"), Size: size, Open: m.open, Bindings: bindings,
+			InFile: !m.base64, Offset: m.off})
 	}
 	p := &Package{Package: opc.FromParts(parts, lim), flat: true}
 	n := len(seen)

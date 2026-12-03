@@ -42,7 +42,8 @@ type note struct {
 	hidden gofastcore.Display
 	author string
 	date   string
-	rest   []gofastcore.Block // pictures and notes inside it, given after it
+	rest   []gofastcore.Block  // pictures and notes inside it, given after it
+	loc    gofastcore.Location // its element's bytes in its part
 }
 
 // furnitureRef is a header or footer part, as a section names it or, with
@@ -84,18 +85,25 @@ type reader struct {
 	// say, then as each section says, in order. A note's number is known
 	// only when its section has ended, because a section's properties
 	// come after its text; noteMarks holds what is needed until then.
-	noteProps     [2]notePr
-	sections      [][2]notePr
-	noteMarks     []noteMark
-	usedNotes     map[string]bool // notes already emitted: each appears once
-	furniture     []furnitureRef  // headers and footers named by sections, in order
-	firstPage     [2]int          // the latest first-page footer and header named: index in furniture, plus one
-	evenAndOdd    bool            // the document has different odd and even pages
-	drawn         dml.Palette     // resolves the colours of drawings
-	seenFurniture map[string]bool
-	images        map[string]*gofastcore.Image // by part name, to share one read
-	delivered     map[string]bool              // image data already given once
-	children      map[string]bool              // embedded parts already handed on
+	noteProps [2]notePr
+	sections  [][2]notePr
+	noteMarks []noteMark
+	usedNotes map[string]bool // notes already emitted: each appears once
+	// The body's pages as Word last laid it out (Location.Page): the page
+	// being read, how many of Word's marks of where it broke pages
+	// (w:lastRenderedPageBreak) were met, and whether an explicit page
+	// break has just begun a page with no text since, which Word's mark
+	// that follows it does not begin again.
+	page, rendered int
+	explicitPage   bool
+	furniture      []furnitureRef // headers and footers named by sections, in order
+	firstPage      [2]int         // the latest first-page footer and header named: index in furniture, plus one
+	evenAndOdd     bool           // the document has different odd and even pages
+	drawn          dml.Palette    // resolves the colours of drawings
+	seenFurniture  map[string]bool
+	images         map[string]*gofastcore.Image // by part name, to share one read
+	delivered      map[string]bool              // image data already given once
+	children       map[string]bool              // embedded parts already handed on
 
 	inserted, deleted int  // tracked changes seen
 	removed           int  // control characters removed
@@ -121,11 +129,19 @@ type reader struct {
 // It does not return an error for a damaged or over-budget document: what
 // could be read is in the part, and warnings say what could not.
 func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active int, damaged []string) {
+	return extract(ctx, pkg, main, opts, doc, 0)
+}
+
+// extract is Extract, with the page count the document's extended
+// properties give (0 for none), which the pages of Word's last layout must
+// agree with to be given (Location.Page).
+func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document, pages int) (unread map[string]int, active int, damaged []string) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
 		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
-		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1},
+		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1, Path: partPath(pkg, main)},
 		seenFurniture: map[string]bool{},
 		usedNotes:     map[string]bool{},
+		page:          1,
 		images:        map[string]*gofastcore.Image{},
 		delivered:     map[string]bool{},
 		children:      map[string]bool{},
@@ -206,6 +222,21 @@ func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 		c.Close()
 		if err := p.s.Err(); err != nil {
 			r.bodyErr(err)
+		}
+		if r.rendered == 0 || r.page != pages {
+			// Word's last layout is not recorded, or not wholly: its marks
+			// of where it broke pages give a page count other than the
+			// one it stored (it writes no mark where a page breaks
+			// between the rows of a table, for one). No page is known,
+			// the first's included.
+			for i := range body {
+				body[i].Loc.Page = 0
+				if t := body[i].Table; t != nil {
+					for j := range t.RowLocs {
+						t.RowLocs[j].Page = 0
+					}
+				}
+			}
 		}
 	}
 	r.external += p.places.Total(byID)
@@ -365,7 +396,11 @@ func (r *reader) readNotes(name, element string) map[int]note {
 	p := r.newParser(name, byID)
 	r.loadWith(name, &p.s, func() {
 		s := &p.s
-		for s.Next() != xmlscan.EOF {
+		for {
+			at := s.Offset()
+			if s.Next() == xmlscan.EOF {
+				break
+			}
 			if s.Kind() != xmlscan.Start || s.Depth() != 2 {
 				continue
 			}
@@ -399,6 +434,7 @@ func (r *reader) readNotes(name, element string) map[int]note {
 				}
 			})
 			n.text, n.spans, n.hidden = join(blocks)
+			n.loc = p.loc(at)
 			p.after = p.after[:0]
 			notes[id] = n
 		}
@@ -449,7 +485,7 @@ func (r *reader) readFurniture(name string, kind gofastcore.Kind, off bool) []go
 		if text == "" {
 			return
 		}
-		out = append(out, gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: hidden})
+		out = append(out, gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: hidden, Loc: b.Loc})
 	}
 	r.loadWith(name, &p.s, func() {
 		// Up to the root element; a line end after the XML declaration
@@ -664,6 +700,9 @@ type Body struct {
 	settings string        // the settings part, if it has document variables
 	extra    stored.Source // the VBA project and custom XML data
 	glossary string        // the glossary document, if a building block has text
+	// Pages is the page count the extended properties give (props.Result),
+	// which the pages of Word's last layout must agree with to be given.
+	Pages int
 }
 
 // Open prepares the Word document whose main part is named main. Only
@@ -710,7 +749,7 @@ func (b *Body) Read(ctx context.Context, index int) *unit.Result {
 		return b.readStored(ctx)
 	}
 	doc := &gofastcore.Document{}
-	unread, active, damaged := Extract(ctx, b.pkg, b.main, b.opts, doc)
+	unread, active, damaged := extract(ctx, b.pkg, b.main, b.opts, doc, b.Pages)
 	res := &unit.Result{Part: doc.Parts[0]}
 	res.Unread, res.Programs, res.Damaged = unread, active, damaged
 	res.Warnings, res.Children = doc.Warnings, doc.Children
@@ -745,4 +784,14 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		out = append(out, gofastcore.Warning{Code: gofastcore.WarnInputStreamDamaged, Severity: gofastcore.SeverityWarning, Message: msg})
 	}
 	return append(out, warn.Package(b.pkg)...)
+}
+
+// partPath is the body's Part.Path: the main part's name, whose bytes its
+// blocks' offsets are in; "" for a file that is no archive (Flat OPC,
+// Office 2003), whose places are in the file itself or name their part.
+func partPath(pkg *opc.Package, main string) string {
+	if pkg.OneFile() {
+		return ""
+	}
+	return main
 }

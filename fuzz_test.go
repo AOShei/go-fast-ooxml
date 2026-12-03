@@ -119,6 +119,33 @@ func FuzzDocx(f *testing.F) {
 		data := pkg.Bytes()
 		doc, err := gofastooxml.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), opts)
 		checkOutcome(t, "fuzz input", doc, err)
+		if err != nil {
+			return
+		}
+		// Every place is in a member of the package, inside it.
+		inMember := func(partPath string, l gofastcore.Location) {
+			if l.Length == 0 && l.Offset == 0 {
+				return
+			}
+			name := l.Path
+			if name == "" {
+				name = partPath
+			}
+			b, err := pkg.Part(name)
+			if err != nil || l.Offset < 0 || l.Length <= 0 || l.Offset+l.Length > int64(len(b)) {
+				t.Fatalf("place %+v outside member %q of %d bytes (%v)", l, name, len(b), err)
+			}
+		}
+		for _, p := range doc.Parts {
+			for _, b := range p.Blocks {
+				inMember(p.Path, b.Loc)
+				if b.Table != nil {
+					for _, l := range b.Table.RowLocs {
+						inMember(p.Path, l)
+					}
+				}
+			}
+		}
 	})
 }
 
