@@ -5,6 +5,10 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.10.2] - 2026-12-03
+
+- **Pins go-fast-core v0.3.4; the command's `-key` is core's** (`AddKeyFlag`, `ReadKeyFile`), the reader that moved there from this command so that every command reads key files the same way. The flag, the keys it reads and what it refuses are unchanged; two messages now say "files encrypted for a certificate" where they said "Office files", and an encrypted key "is not read" where it said "which this command does not read". The library's output is unchanged.
+
 ## [0.10.1] - 2026-12-03
 
 - **An embedded file is handed to the child extractor as bytes it may keep** (go-fast-core v0.3.1's `OwnedBytes`): the object was read for itself alone, so go-fast-pdf reads an embedded PDF in place, without a second copy. Output unchanged. `TestOwnedChild` checks it.
