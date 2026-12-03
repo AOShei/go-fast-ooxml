@@ -524,3 +524,35 @@ func TestOfficeXML(t *testing.T) {
 		t.Errorf("status %d, standard error %q", status, stderr)
 	}
 }
+
+// -children=separate writes each embedded file as a document of its own
+// after its document, traced to its part and member; the object's picture
+// in a Word body names it.
+func TestChildrenSeparate(t *testing.T) {
+	inner := ooxmltest.Docx(ooxmltest.Para("Inside.")).Bytes()
+	docx := ooxmltest.Docx(ooxmltest.Para("Outside.") +
+		`<w:p><w:r><w:object><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:imagedata xmlns:o="urn:schemas-microsoft-com:office:office" r:id="rIdPic" o:title="An object"/></v:shape>` +
+		`<o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" Type="Embed" ProgID="Word.Document.12" r:id="rIdObj"/></w:object></w:r></w:p>`)
+	docx.RelID("word/document.xml", "rIdObj", ooxmltest.RelPackage, "embeddings/Inner.docx")
+	docx.AddBytes("word/embeddings/Inner.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", inner)
+	docx.RelID("word/document.xml", "rIdPic", ooxmltest.RelImage, "media/image1.png")
+	docx.AddBytes("word/media/image1.png", "image/png", []byte("\x89PNG\r\n\x1a\n"))
+	path := filepath.Join(t.TempDir(), "outer.docx")
+	os.WriteFile(path, docx.Bytes(), 0o600)
+	stdout, stderr, status := command(t, "-children=separate", path)
+	docs := documents(t, stdout)
+	if status != 0 || len(docs) != 2 {
+		t.Fatalf("status %d, %d documents: %s", status, len(docs), stderr)
+	}
+	o := docs[1].Source.Origin
+	if o == nil || o.Path != "1" || o.Parent != "outer.docx" || o.Part != 1 || o.Loc.Path != "word/embeddings/Inner.docx" {
+		t.Errorf("child origin %+v", o)
+	}
+	named := false
+	for _, b := range docs[0].Parts[0].Blocks {
+		named = named || b.Kind == gofastcore.KindImage && b.Attrs[gofastcore.AttrChild] == "1"
+	}
+	if !named {
+		t.Errorf("the object's picture does not name its document: %+v", docs[0].Parts[0].Blocks)
+	}
+}

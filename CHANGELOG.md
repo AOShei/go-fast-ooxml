@@ -5,6 +5,11 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.12.0] - 2026-12-03
+
+- **Every embedded file says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the part that embeds it (the Word body, a slide, a sheet, a page) and the package member it is, as the file names it (`Loc.Path`, `word/embeddings/Book1.xlsx`). **In a Word body, an embedded object's picture names its document** (`Attrs["child"]`, its number among the children). Every embedded file of the corpus (20 in Word, 39 in PowerPoint, 13 in Excel) has its part and member; 11 Word object pictures name theirs. A slide's or sheet's picture does not yet: their parts may be written before the embedded files are handed on. Output otherwise the same over the corpus.
+- **The command writes embedded files as documents of their own with `-children=separate`**, each after its document, its `source.origin` giving its path, parent, part and member; JSON is then a document a line rather than a part at a time. `TestChildrenSeparate`.
+
 ## [0.11.0] - 2026-12-03
 
 Source traceability for Word (the audit's fix 2 and 7: `.docx` blocks had no place but Word's paragraph id, 6.9% of them). Pins go-fast-core v0.4.0.

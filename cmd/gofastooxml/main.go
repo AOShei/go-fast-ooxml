@@ -213,7 +213,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		o := opts
 		o.Name = filepath.Base(path)
-		if *format == "json" {
+		if *format == "json" && !renderFlags.Separate() {
 			// JSON is written a part at a time, as the parts are read.
 			warnings, started, err := streamFile(ctx, extractor, path, &o, direct)
 			if err != nil {
@@ -250,26 +250,49 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "%s: %s\n", path, note)
 			}
 		}
-		switch *format {
-		case "markdown":
-			if len(inputs) > 1 {
-				if written > 0 {
+		// With -children=separate, each embedded file is a document of its
+		// own after its document, traced to where it stands; JSON is then
+		// written a document a line, not a part at a time.
+		docs := []*gofastcore.Document{doc}
+		if renderFlags.Separate() {
+			docs = doc.Separate()
+		}
+		for i, d := range docs {
+			if err != nil {
+				break
+			}
+			switch *format {
+			case "json":
+				var buf []byte
+				if buf, err = d.AppendJSON(nil, nil); err == nil {
+					_, err = w.Write(append(buf, '\n'))
+				}
+			case "markdown":
+				if len(inputs) > 1 && i == 0 {
+					if written > 0 {
+						fmt.Fprintln(w)
+					}
+					fmt.Fprintf(w, "<!-- %s -->\n\n", strings.ReplaceAll(path, "--", "- -"))
+				}
+				if i > 0 {
 					fmt.Fprintln(w)
 				}
-				fmt.Fprintf(w, "<!-- %s -->\n\n", strings.ReplaceAll(path, "--", "- -"))
-			}
-			if err = doc.WriteMarkdown(w, render); err == nil {
-				_, err = fmt.Fprintln(w)
-			}
-		default:
-			if len(inputs) > 1 {
-				if written > 0 {
+				if err = d.WriteMarkdown(w, render); err == nil {
+					_, err = fmt.Fprintln(w)
+				}
+			default:
+				if len(inputs) > 1 && i == 0 {
+					if written > 0 {
+						fmt.Fprintln(w)
+					}
+					fmt.Fprintf(w, "==> %s <==\n", path)
+				}
+				if i > 0 {
 					fmt.Fprintln(w)
 				}
-				fmt.Fprintf(w, "==> %s <==\n", path)
-			}
-			if err = doc.WriteText(w, render); err == nil {
-				_, err = fmt.Fprintln(w)
+				if err = d.WriteText(w, render); err == nil {
+					_, err = fmt.Fprintln(w)
+				}
 			}
 		}
 		if err == nil {
