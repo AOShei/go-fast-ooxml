@@ -158,7 +158,10 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 		// package may still read.
 		decoded := gofastcore.DecodeBudgetFrom(ctx)
 		decoded.Settle(pkg.Budget())
-		out = append(out, opts.ExtractChild(ctx, name, mime, bytes.NewReader(data), int64(len(data))))
+		// data was read for this object alone (io.ReadAll, lazyAt's
+		// buffer, or what unwrap took out of it), so the child is given
+		// it, not a copy.
+		out = append(out, opts.ExtractChild(ctx, name, mime, gofastcore.OwnedBytes(data), int64(len(data))))
 		if left := decoded.Left(); left < pkg.Budget() {
 			pkg.Restore(max(left, 0))
 		}
