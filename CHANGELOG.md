@@ -5,6 +5,11 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.13.2] - 2026-12-04
+
+- Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.13.1 over 250 corpus files).
+- The README states how a workbook table's rows are placed: row *i* is the first row of its `loc.range` plus *i* (all 10,869 sheet tables of 300 corpus workbooks have a row for each row of their range), and so `Table.RowLocs` is left empty for workbooks, as in go-fast-msbin.
+
 ## [0.13.1] - 2026-12-04
 
 - **A large Word document's body is collected with half the memory**: its blocks go into chunks of 1,024 copied once into a slice of the exact length, where a slice grown by append allocated about five times its size (it grows a quarter at a time). Since go-fast-core v0.4 gave every block its places (40 bytes more each), reading the generated 50 MB `large.docx` allocated 50 MB, over the 48 MB ceiling of `TestLargeFileBudgets` (a local test: the generated files are not in the repository); now 25 MB. In process, one CPU, five passes: `large.docx` 272 to 146 MiB allocated, instructions 0.1% fewer; the corpus's 195 `.docx` files the same (they fit one chunk, which is used as it is). Output unchanged: JSON and Markdown byte for byte the same over the corpus (788 files), the shared corpus's Office files and the generated files. `TestBlockList`.

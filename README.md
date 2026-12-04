@@ -774,7 +774,10 @@ always the note's own cell or cells.
 header row. The other cells are grouped into blocks separated by empty rows
 and columns; those boundaries are a reading of the layout, so such tables
 have `origin: inferred`. Every block has its place on the sheet in
-`loc.range`. An area whose cells are so scattered that the rectangle around
+`loc.range`, and a row for each row of it: row *i* of a table (from 0) is
+the first row of its `loc.range` plus *i*, and so `Table.RowLocs` is left
+empty for a workbook's tables (go-fast-msbin gives a `.xls` sheet's the
+same way). An area whose cells are so scattered that the rectangle around
 them is nearly all empty is written as one table per run of adjacent cells,
 with `table.region_split`. A table is one block however large: nothing is
 cut into pieces by size (go-fast is not a text splitter or chunker, as
