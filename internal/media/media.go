@@ -1,6 +1,6 @@
 // Package media reads what a document carries besides its text: pictures
-// and embedded files. Word, Excel and PowerPoint packages hold both the
-// same way.
+// and embedded files. Word, Excel, PowerPoint and Visio packages hold both
+// the same way.
 package media
 
 import (

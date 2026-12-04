@@ -52,9 +52,14 @@ const (
 //	                          INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK
 //	                          or IMPORT field (one with the linked
 //	                          picture or object of its result)
-//	input.repaired            the archive's directory could not be read (the
-//	                          file is cut short); the members were found
-//	                          by their own headers, as far as they go
+//	input.repaired            the file was read past damage: an archive
+//	                          whose directory could not be read (the file
+//	                          is cut short), its members found by their
+//	                          own headers, as far as they go; an Office
+//	                          file saved as XML that breaks off; the
+//	                          damaged compound file of an encrypted file
+//	                          or of a VBA project; a Visio package with no
+//	                          table of content types (severity info)
 //	input.ambiguous           the archive names a member twice, in two ways,
 //	                          or has two members with one name; each member
 //	                          is read under the name in its header, and the
@@ -68,8 +73,11 @@ const (
 //	                          were removed from extracted strings
 //	input.unread_content      the document holds content of a kind this
 //	                          version does not read: a sound or video
-//	                          clip, an Excel dialog sheet, a formula of a
-//	                          binary workbook that cannot be read back
+//	                          clip, an equation object (Equation Editor,
+//	                          MathType), what a PowerPoint notes page
+//	                          holds besides text and tables, programmable
+//	                          tag lists, an Excel dialog sheet, a formula
+//	                          of a binary workbook that cannot be read back
 //	input.stream_damaged      a supporting part (styles, numbering, notes, a
 //	                          header), the document properties or an
 //	                          embedded file could not be read to the end,
@@ -166,8 +174,8 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 //
 //   - ErrMalformed: neither a zip archive nor XML, or a package too
 //     damaged to identify.
-//   - ErrUnsupported: a zip archive or package that is not a Word, Excel
-//     or PowerPoint file; XML that is not one of the Office formats saved
+//   - ErrUnsupported: a zip archive or package that is not a Word, Excel,
+//     PowerPoint or Visio file; XML that is not one of the Office formats saved
 //     as XML; a legacy binary Office file; a file encrypted in a way other
 //     than with a password or for a certificate.
 //   - ErrPasswordRequired, ErrWrongPassword: the file is encrypted, and

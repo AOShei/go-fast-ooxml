@@ -1,4 +1,4 @@
-// Package stored reads what an Office package of any of the three formats
+// Package stored reads what an Office package of any of the four formats
 // keeps for the file as a whole and shows on no page: the code of its VBA
 // project, its custom XML data, and data that follows the end of the zip
 // archive. Each format gives them in its stored

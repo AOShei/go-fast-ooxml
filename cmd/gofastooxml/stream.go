@@ -13,9 +13,9 @@ import (
 
 // streamJSON writes the document f holds as JSON a part at a time, as
 // each is read, so that what is held is about one part and not the whole
-// document. The bytes are those json.Encoder writes
-// for the document read whole (File.Document), with HTML left unescaped
-// and, if p indents, two spaces to a level; the fields of a document put
+// document. The bytes are those Document.AppendJSON writes for the
+// document read whole (File.Document), two spaces to a level if p
+// indents; the fields of a document put
 // its parts before its children and warnings, which are known only once
 // the parts have been read. The document's own fields, the parts and the
 // blocks are encoded with AppendJSON, into p's buffer; the cells of a

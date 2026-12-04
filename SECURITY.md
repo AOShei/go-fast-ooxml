@@ -180,11 +180,13 @@ that feeds a model decides what to do with each.
 - Fuzz targets for the archive and the recovery of one cut short, each
   format's main part, the records and formulas of binary workbooks and
   the parts their formulas and pivot tables name (links to other
-  workbooks, tables, pivot caches), number formats, the encryption
+  workbooks, tables, pivot caches), charts, SmartArt diagrams,
+  equations, shared formulas moved to other cells, the encryption
   information, the Office formats saved as XML (Flat OPC,
   WordprocessingML and SpreadsheetML 2003) and formulas in R1C1 notation;
-  all run in CI on every pull request. The XML reader and the
-  compound-file container are go-fast-core's now, and fuzzed there.
+  all run in CI on every pull request. The XML reader, the compound-file
+  container and the number-format engine are go-fast-core's now, and
+  fuzzed there.
   Before the first release, all nineteen targets ran
   for five to forty-five minutes each. The five findings, none a crash, a
   hang or a way past a limit, are fixed and kept as seeds.

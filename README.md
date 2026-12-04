@@ -8,7 +8,7 @@ and Office 2003's XML formats, WordprocessingML 2003 and SpreadsheetML
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.13.1 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** What changed in each release is in
+**Status: v0.13.3 (2026-12-04), on go-fast-core v0.4.6 (schema 0.4).** What changed in each release is in
 [`CHANGELOG.md`](CHANGELOG.md).
 What it promises about files from strangers is in [`SECURITY.md`](SECURITY.md).
 
@@ -262,7 +262,7 @@ with warnings that say what could not.
   (Limits.MaxTextBytes) was reached; the sheet is cut off there").
 - **`input.unread_content` is worded by core** (`UnreadContentMessage`),
   as in every go-fast library: each kind with its number, named for one
-  or for more ("2 text boxes drawn on a chart, 1 equation"), the most
+  or for more ("2 audio or video clips, 1 equation"), the most
   numerous first. The kinds of speaker notes are go-fast-msbin's word
   for word.
 - **An event every go-fast library can meet has the shared code.**
@@ -395,15 +395,16 @@ written once the document is read.
 
 | Flag | |
 |---|---|
-| `-format json\|markdown\|text` | What to print. JSON is the shared document; with several inputs each document is one line |
+| `-format json\|markdown\|text` | What to print. JSON is the shared document; with several inputs, or with `-children=separate`, each document is one line |
 | `-o file` | Write there instead of standard output |
 | `-parts 3`, `-parts 2-5` | Only those parts: sheets, slides or pages by number |
 | `-images meta\|data\|none` | Pictures: a block for each, with its place, size and alternative text (the default); their bytes too; or not at all |
 | `-spans` | Bold, italic and the like, and links, as spans |
 | `-exclude-display`, `-exclude-display=hidden` | In Markdown and text, leave out text the file declares not shown or drawn with no ink: all of it (also `=true`, `=all`), or what has the reasons named (`hidden`, `no_ink`, joined by `,` or `+`); `=false` or `=` leaves nothing out. JSON always has everything |
 | `-furniture`, `-part-markers` | In Markdown and text: include running headers and footers; put a line before each part saying which it is |
+| `-loc-markers` | In Markdown and text, put a line before each block saying where it is in the source (its part, then page, box, cell range, member, byte offset and length, characters, anchor), as the JSON's `loc` gives them |
 | `-stored`, `-stored=field_code,macro` | In Markdown and text, include what the file stores and shows nowhere: all of it (also `=true`, `=all`), or only the kinds named (joined by `,` or `+`; see [What a file stores](#what-a-file-stores-and-shows-nowhere)); `=false` or `=` leaves it out |
-| `-children` | In Markdown and text, the documents a file embeds, each after a line naming it (`[child 1: book.xlsx]`); on by default, `-children=false` leaves them out |
+| `-children` | In Markdown and text, the documents a file embeds, each after a line naming it (`[child 1: book.xlsx]`); on by default, `-children=false` leaves them out; `-children=separate` writes each, in every format, as a document of its own after its parent, its `source.origin` saying where it stands (JSON then a document a line) |
 | `-workers n` | Sheets, slides or pages read at a time |
 | `-max-cells n`, `-max-decoded-bytes n`, `-max-text-bytes n` | The limits; `-1` for none |
 | `-password p` | The password of an encrypted file, and of encrypted files embedded in it |
@@ -1247,7 +1248,7 @@ there too; attribute values of custom XML data.
 |---|---|
 | `extract.go`, `file.go` | The public entry points: `Extract`, `ExtractFile`, `Extractor`; `Open` and `File`, for reading a part at a time |
 | `cmd/gofastooxml` | The command |
-| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `hidden` (placing display reasons on blocks and spans), `numfmt`, `fieldcode` (the type of a Word field) and `order` (the reading order of the shapes of a slide, a notes page or a Visio page, which go-fast-msbin sorts a `.ppt` file's shapes with too) |
+| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `blocktext` (building a block's text and placing display reasons on blocks and spans), `numfmt`, `fieldcode` (the type of a Word field) and `order` (the reading order of the shapes of a slide, a notes page or a Visio page, which go-fast-msbin sorts a `.ppt` file's shapes with too) |
 | `internal/opc` | What is Office's own about a package, on go-fast-core's `opc` (the zip archive, content types, relationships, decompression budget; an archive that has lost its directory is read through `ziprecover`): which part is the document, a Visio package without content types, and a package written as XML (Flat OPC) or made of an Office 2003 file's elements, read by the same interface |
 | `internal/wordml` | WordprocessingML 2003 translated into the parts of a `.docx` |
 | `internal/xmlroot`, `internal/xmlindex` | Telling the Office formats saved as XML by their root element; finding where the elements of such a file are, without reading those not gone into |
@@ -1255,6 +1256,8 @@ there too; attribute values of custom XML data.
 | `internal/sml` | The Excel reader: workbook, shared strings, cell styles, the streaming sheet reader, finding tables on a sheet, comments, shapes; the records of a binary workbook, and the elements of a SpreadsheetML 2003 workbook, read into the same |
 | `internal/xlsb` | The records of a binary workbook (`.xlsb`): splitting a part into records, reading their fields, and turning a compiled formula back into its text |
 | `internal/crypt` | The two encryption schemes of Office: reading the encryption information, verifying a password or a private key for a certificate, decrypting the package as it is read |
+| `internal/vsd` | The Visio reader: pages, masters and stencils, the text of shapes, shape data, background pages, data recordsets |
+| `internal/outside` | Counting the places in a file that refer outside it (`input.external_reference`) |
 | `internal/pml` | The PowerPoint reader: presentation, layouts and masters, the shape tree of a slide, placeholders and what they inherit, tables, reading order, notes and comments |
 | `internal/dml` | DrawingML, which all three formats use for what is drawn: colours and fills, where a shape lies, and the text of shapes with its list styles |
 | `internal/chart`, `internal/diagram` | Charts, of both kinds, as tables of their data; SmartArt diagrams, from their data model and the drawing Office made of them. Shared by the three readers |
