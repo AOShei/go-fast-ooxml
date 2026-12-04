@@ -5,6 +5,12 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## v0.13.0 (2026-12-04)
+
+- **Each column of a chart's table says which cells it is taken from** (`Table.ColLocs`, go-fast-core v0.4.2; the source-traceability audit's fix 10): its series' reference as the file writes it (`c:f`, `cx:f`), with its sheet: `Sheet1!$B$2:$B$9` for a series' values, the categories' range for each category column. A chart of a workbook names the workbook's own cells; a chart of a document or presentation names the cells of the workbook embedded with it, whose member `Loc.Path` gives (`word/embeddings/Microsoft_Excel_Worksheet.xlsx`). None where the cells are in no workbook of the file (a chart linked to a workbook outside it, or with no workbook), and none for a reference that is not one range of one sheet (a defined name, a union, another workbook's cells). `TestChartColumnRanges`, `TestIsRange`.
+- **The command has `-loc-markers`** (go-fast-core v0.4.2): in Markdown and text, a line before each block with its place.
+- Pins go-fast-core v0.4.2. Over the corpus (788 files and the shared corpus's Office files, held-out run and counted only): output the same but for the column places; 181 chart columns gained one (charts of Word and Excel files; most presentation charts in the corpus are linked to workbooks outside their file).
+
 ## [0.12.0] - 2026-12-03
 
 - **Every embedded file says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the part that embeds it (the Word body, a slide, a sheet, a page) and the package member it is, as the file names it (`Loc.Path`, `word/embeddings/Book1.xlsx`). **In a Word body, an embedded object's picture names its document** (`Attrs["child"]`, its number among the children). Every embedded file of the corpus (20 in Word, 39 in PowerPoint, 13 in Excel) has its part and member; 11 Word object pictures name theirs. A slide's or sheet's picture does not yet: their parts may be written before the embedded files are handed on. Output otherwise the same over the corpus.

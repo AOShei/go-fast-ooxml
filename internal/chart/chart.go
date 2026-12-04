@@ -84,6 +84,14 @@ type Chart struct {
 	// (c:externalData) or a picture that fills a part of it, and each
 	// such relationship that nothing read names, once.
 	External int
+	// Data is the member of the workbook embedded with a chart of a
+	// document or presentation (c:externalData), whose cells its series
+	// name; DataOutside says the workbook is outside the file. InWorkbook
+	// is set by the caller for a chart of a workbook, whose series name
+	// the workbook's own cells (Blocks).
+	Data        string
+	DataOutside bool
+	InWorkbook  bool
 }
 
 // count notes content of a kind that is not read.
@@ -102,6 +110,11 @@ func (c *Chart) count(kind string, n int) {
 // column of values for each series.
 type Table struct {
 	Rows [][]string
+	// Refs are the cells each column's data is taken from, as the file
+	// writes them ("Sheet1!$B$2:$B$5"): the categories' for each column
+	// of categories, the series' values for each other; "" where none is
+	// given.
+	Refs []string
 	// Filtered: the file declares the series filtered out of the chart.
 	Filtered bool
 }
@@ -110,6 +123,7 @@ type Table struct {
 // levels, innermost first) or its values (one level).
 type dim struct {
 	levels [][]string
+	ref    string // the cells it is taken from (c:f), as written
 }
 
 func (d *dim) len() int {
@@ -160,6 +174,12 @@ type reader struct {
 	// relationships by id if any of them counts (nil if none does).
 	places outside.Places
 	rels   map[string]opc.Rel
+	// all are the part's relationships, and data what c:externalData
+	// names: the target of the workbook embedded with the chart, or
+	// dataOut for one outside the file (Chart.Data).
+	all     []opc.Rel
+	data    string
+	dataOut bool
 }
 
 // relsByID returns rels by id if any of them counts (outside.Counts),
@@ -184,6 +204,15 @@ func (r *reader) skip() { r.places.Skip(&r.s, r.rels) }
 func (r *reader) external() {
 	id, _ := r.s.Attr(ns.Rel, "id")
 	r.places.Use(r.rels, id)
+	for _, rel := range r.all {
+		if rel.ID == string(id) {
+			if rel.External {
+				r.dataOut = true
+			} else {
+				r.data = rel.Target
+			}
+		}
+	}
 	r.s.Skip()
 }
 
@@ -196,7 +225,7 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	if err == nil {
 		c.Rels = rels
 	}
-	r := &reader{formats: map[string]*numfmt.Format{}, lost: &c.Lost, rels: relsByID(c.Rels)}
+	r := &reader{formats: map[string]*numfmt.Format{}, lost: &c.Lost, rels: relsByID(c.Rels), all: c.Rels}
 	closer, err := pkg.Scan(name, &r.s, scanOptions)
 	if err != nil {
 		return nil, err
@@ -219,6 +248,10 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	}
 	c.Removed = r.removed
 	c.External = r.places.Total(r.rels)
+	if r.data != "" {
+		c.Data = pkg.Written(r.data) // as the file names it
+	}
+	c.DataOutside = r.dataOut
 	c.Texts = r.labels
 	c.userShapes(pkg, shapes)
 	c.Tables = tables(list, &r.cut)
@@ -450,7 +483,18 @@ func table(group []*series, hidden bool, cut *bool) Table {
 		}
 		rows = append(rows, row)
 	}
-	return Table{Rows: rows, Filtered: hidden}
+	refs := make([]string, cols)
+	for l := 0; l < levels; l++ {
+		refs[l] = cats.ref
+	}
+	c = levels
+	for _, s := range group {
+		for k := range s.vals {
+			refs[c] = s.vals[k].ref
+			c++
+		}
+	}
+	return Table{Rows: rows, Refs: refs, Filtered: hidden}
 }
 
 // Blocks returns the chart as blocks: a caption with its title, if it has
@@ -523,6 +567,14 @@ func (c *Chart) Blocks(budget *gofastcore.TextBudget, name string) (blocks []gof
 			cut = true
 		}
 		b := gofastcore.Block{Kind: gofastcore.KindTable, Table: &gofastcore.Table{Rows: rows, HeaderRows: 1}, Attrs: make(map[string]string, len(attrs))}
+		if locs, n := c.colLocs(t.Refs); locs != nil {
+			if budget.Take(n) {
+				taken += int64(n)
+				b.Table.ColLocs = locs
+			} else {
+				cut = true
+			}
+		}
 		for key, v := range attrs {
 			b.Attrs[key] = v
 		}
@@ -619,4 +671,87 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 		}
 	}
 	c.ShapesErr = s.Err()
+}
+
+// colLocs returns the places of a table's columns (Table.ColLocs): the
+// cells each is taken from, where they are cells of this file: of the
+// workbook itself, for a chart of a workbook, or of the workbook
+// embedded with the chart (Loc.Path). A reference that is not one range
+// of cells of one sheet (a defined name, a union, a cell of another
+// workbook) gives none. n is the bytes of text they hold, for the
+// budget. Nil when no column has one.
+func (c *Chart) colLocs(refs []string) (locs []gofastcore.Location, n int) {
+	path := ""
+	switch {
+	case c.DataOutside:
+		return nil, 0
+	case c.Data != "":
+		path = c.Data
+	case !c.InWorkbook:
+		return nil, 0 // the cells of no workbook in the file
+	}
+	for i, ref := range refs {
+		if !isRange(ref) {
+			continue
+		}
+		if locs == nil {
+			locs = make([]gofastcore.Location, len(refs))
+		}
+		locs[i] = gofastcore.Location{Range: ref, Path: path}
+		n += len(ref) + len(path)
+	}
+	return locs, n
+}
+
+// isRange reports whether a reference is one range of cells of a named
+// sheet in A1 notation, as a chart's c:f writes it: "Sheet1!$B$2:$B$5",
+// "'Q1 data'!A2", with or without the "$" of absolute references.
+func isRange(ref string) bool {
+	sheet, cells, ok := strings.Cut(ref, "!")
+	if strings.HasPrefix(ref, "'") {
+		// A quoted name, in which "''" is a quote and "!" may stand.
+		i := 1
+		for i < len(ref) {
+			if ref[i] == '\'' {
+				if i+1 < len(ref) && ref[i+1] == '\'' {
+					i += 2
+					continue
+				}
+				break
+			}
+			i++
+		}
+		if i >= len(ref) || i+1 >= len(ref) || ref[i+1] != '!' || i == 1 {
+			return false
+		}
+		sheet, cells, ok = ref[1:i], ref[i+2:], true
+	}
+	if !ok || sheet == "" || strings.ContainsAny(sheet, "[]") {
+		return false // no sheet, or another workbook's ([1]Sheet1)
+	}
+	from, to, two := strings.Cut(cells, ":")
+	return isCell(from) && (!two || isCell(to))
+}
+
+// isCell reports an A1 cell reference: letters, then digits, each
+// optionally after "$".
+func isCell(s string) bool {
+	s = strings.TrimPrefix(s, "$")
+	i := 0
+	for i < len(s) && i < 3 && (s[i] >= 'A' && s[i] <= 'Z' || s[i] >= 'a' && s[i] <= 'z') {
+		i++
+	}
+	if i == 0 {
+		return false
+	}
+	s = strings.TrimPrefix(s[i:], "$")
+	if s == "" || len(s) > 7 || s[0] == '0' {
+		return false
+	}
+	for j := 0; j < len(s); j++ {
+		if s[j] < '0' || s[j] > '9' {
+			return false
+		}
+	}
+	return true
 }

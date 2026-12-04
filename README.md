@@ -8,7 +8,7 @@ and Office 2003's XML formats, WordprocessingML 2003 and SpreadsheetML
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.12.0 (2026-12-03), on go-fast-core v0.4.1 (schema 0.4).** What changed in each release is in
+**Status: v0.13.0 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** What changed in each release is in
 [`CHANGELOG.md`](CHANGELOG.md).
 What it promises about files from strangers is in [`SECURITY.md`](SECURITY.md).
 
