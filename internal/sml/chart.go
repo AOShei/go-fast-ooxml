@@ -25,6 +25,7 @@ func (sh *sheet) chart(name string, out []placed, row, col int32, frame string, 
 	}
 	sh.charts = append(sh.charts, c.Rels...)
 	sh.lost.Merge(&c.Lost)
+	c.InWorkbook = true // its series name this workbook's cells
 	blocks, _, cut := c.Blocks(sh.room, frame)
 	for _, b := range blocks {
 		if unseen {

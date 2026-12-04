@@ -246,3 +246,25 @@ func FuzzChart(f *testing.F) {
 		c.Blocks(budget, "n")
 	})
 }
+
+func TestIsRange(t *testing.T) {
+	for ref, want := range map[string]bool{
+		"Sheet1!$B$2:$B$9":      true,
+		"Sheet1!A2":             true,
+		"'Q1 data'!A2:A9":       true,
+		"'It''s here'!$C$4":     true,
+		"'a!b'!A1:B2":           true,
+		"SalesData":             false, // a defined name
+		"[1]Sheet1!$A$1":        false, // another workbook
+		"(Sheet1!A1,Sheet1!A3)": false,
+		"Sheet1!A0":             false,
+		"!A1":                   false,
+		"''!A1":                 false,
+		"Sheet1!AAAA1":          false,
+		"Sheet1!A1:":            false,
+	} {
+		if got := isRange(ref); got != want {
+			t.Errorf("isRange(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}

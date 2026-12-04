@@ -363,12 +363,27 @@ func (r *reader) dim() dim {
 					}
 				}
 			}
-		case s.Is(ns.Chart, "f"), s.Is(ns.Chart, "extLst"):
+		case s.Is(ns.Chart, "f"):
+			d.ref = r.ref()
+		case s.Is(ns.Chart, "extLst"):
 			r.skip()
 		}
 	}
 	return d
 }
+
+// ref reads the text of a reference (c:f, cx:f), whose Start token is
+// current, as written: at most maxRef bytes, else none.
+func (r *reader) ref() string {
+	r.buf = r.s.AppendText(r.buf[:0])
+	if len(r.buf) > maxRef {
+		return ""
+	}
+	return strings.TrimSpace(string(r.buf))
+}
+
+// maxRef bounds a reference kept: a range of a sheet with a long name.
+const maxRef = 300
 
 // newer reads a cx:chartSpace, whose Start token is current. Its data is
 // kept apart from its series, which name it by id.
@@ -404,8 +419,13 @@ func (r *reader) newer(c *Chart) []series {
 				typ, _ := s.Attr(xmlscan.NoSpace, "type")
 				cat := string(typ) == "cat" // told now: the levels are read first
 				var levels [][]string
+				ref := ""
 				ld := s.Depth()
 				for s.Next() != xmlscan.EOF && s.Depth() >= ld {
+					if s.Kind() == xmlscan.Start && s.Is(ns.ChartEx, "f") {
+						ref = r.ref()
+						continue
+					}
 					if s.Kind() == xmlscan.Start && s.Is(ns.ChartEx, "lvl") {
 						if len(levels) < maxLevels {
 							levels = append(levels, r.points(ns.ChartEx, numeric, ""))
@@ -416,9 +436,9 @@ func (r *reader) newer(c *Chart) []series {
 					}
 				}
 				if cat && !numeric {
-					d.cats = dim{levels: levels}
+					d.cats = dim{levels: levels, ref: ref}
 				} else if len(d.vals) < maxValues {
-					d.vals = append(d.vals, dim{levels: levels})
+					d.vals = append(d.vals, dim{levels: levels, ref: ref})
 				} else {
 					r.lost.Add(warn.CapChartValues, 1)
 				}
