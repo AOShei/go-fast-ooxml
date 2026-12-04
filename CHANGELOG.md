@@ -5,6 +5,10 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.13.1] - 2026-12-04
+
+- **A large Word document's body is collected with half the memory**: its blocks go into chunks of 1,024 copied once into a slice of the exact length, where a slice grown by append allocated about five times its size (it grows a quarter at a time). Since go-fast-core v0.4 gave every block its places (40 bytes more each), reading the generated 50 MB `large.docx` allocated 50 MB, over the 48 MB ceiling of `TestLargeFileBudgets` (a local test: the generated files are not in the repository); now 25 MB. In process, one CPU, five passes: `large.docx` 272 to 146 MiB allocated, instructions 0.1% fewer; the corpus's 195 `.docx` files the same (they fit one chunk, which is used as it is). Output unchanged: JSON and Markdown byte for byte the same over the corpus (788 files), the shared corpus's Office files and the generated files. `TestBlockList`.
+
 ## [0.13.0] - 2026-12-04
 
 - **Each column of a chart's table says which cells it is taken from** (`Table.ColLocs`, go-fast-core v0.4.2; the source-traceability audit's fix 10): its series' reference as the file writes it (`c:f`, `cx:f`), with its sheet: `Sheet1!$B$2:$B$9` for a series' values, the categories' range for each category column. A chart of a workbook names the workbook's own cells; a chart of a document or presentation names the cells of the workbook embedded with it, whose member `Loc.Path` gives (`word/embeddings/Microsoft_Excel_Worksheet.xlsx`). None where the cells are in no workbook of the file (a chart linked to a workbook outside it, or with no workbook), and none for a reference that is not one range of one sheet (a defined name, a union, another workbook's cells). `TestChartColumnRanges`, `TestIsRange`.

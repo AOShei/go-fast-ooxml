@@ -218,7 +218,9 @@ func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 		r.noteErr(main, err)
 		r.part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the main part could not be opened")
 	} else {
-		p.document(&body)
+		var list blockList
+		p.document(&list)
+		body = list.blocks()
 		c.Close()
 		if err := p.s.Err(); err != nil {
 			r.bodyErr(err)

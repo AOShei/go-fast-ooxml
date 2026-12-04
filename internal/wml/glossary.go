@@ -145,7 +145,7 @@ func (p *parser) docParts(out *[]gofastcore.Block) {
 			case s.Is(ns.Word, "docPartBody"):
 				// The block's own: code paragraphs one after another are
 				// joined within a building block, not across two.
-				var blocks []gofastcore.Block
+				var blocks blockList
 				emit := func(b gofastcore.Block) {
 					if b.Attrs[gofastcore.AttrStored] != "" {
 						// Stored data of its own (a field's code) stays
@@ -167,7 +167,7 @@ func (p *parser) docParts(out *[]gofastcore.Block) {
 				}
 				p.container(emit)
 				p.flush(emit)
-				*out = append(*out, blocks...)
+				*out = append(*out, blocks.blocks()...)
 			default:
 				s.Skip()
 			}
