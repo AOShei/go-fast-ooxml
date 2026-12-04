@@ -89,8 +89,8 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 		// Each document handed on stands in the package as its member
 		// (Source.Origin; the caller gives the part that embeds it).
 		add := func(d *gofastcore.Document) {
-			if d != nil && d.Source.Origin == nil {
-				d.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{Path: pkg.Written(rel.Target)}} // as the file names it
+			if path := pkg.Written(rel.Target); d != nil && d.Source.Origin == nil && gofastcore.PathOK(path) {
+				d.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{Path: path}} // as the file names it
 			}
 			out = append(out, d)
 		}

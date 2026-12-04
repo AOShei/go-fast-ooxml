@@ -685,6 +685,8 @@ func (c *Chart) colLocs(refs []string) (locs []gofastcore.Location, n int) {
 	switch {
 	case c.DataOutside:
 		return nil, 0
+	case c.Data != "" && !gofastcore.PathOK(c.Data):
+		return nil, 0 // a workbook whose name is no path
 	case c.Data != "":
 		path = c.Data
 	case !c.InWorkbook:

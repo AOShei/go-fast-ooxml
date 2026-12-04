@@ -816,7 +816,9 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 // blocks' offsets are in; "" for a file that is no archive (Flat OPC,
 // Office 2003), whose places are in the file itself or name their part.
 func partPath(pkg *opc.Package, main string) string {
-	if pkg.OneFile() {
+	if pkg.OneFile() || !gofastcore.PathOK(main) {
+		// A main part whose name is no path: its blocks have no place
+		// (parser.loc).
 		return ""
 	}
 	return main
