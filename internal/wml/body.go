@@ -64,7 +64,7 @@ type parser struct {
 	// which is codeIn's block codeAt: each paragraph is appended, not the
 	// whole block copied again.
 	code   strings.Builder
-	codeIn *[]gofastcore.Block
+	codeIn *blockList
 	codeAt int
 
 	href      string     // target of the hyperlink being read, when links are asked for
@@ -438,7 +438,7 @@ func (p *parser) cancelled() bool {
 }
 
 // document reads w:document: it finds the body and reads it.
-func (p *parser) document(out *[]gofastcore.Block) {
+func (p *parser) document(out *blockList) {
 	s := &p.s
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start {
@@ -466,10 +466,10 @@ func (p *parser) document(out *[]gofastcore.Block) {
 // whether spans are asked for or not. The block's text is built in
 // p.code, so a run of n paragraphs costs time in proportion to its
 // length, not to n times it.
-func (p *parser) emitBody(out *[]gofastcore.Block, b gofastcore.Block) {
-	if n := len(*out); n > 0 && b.Kind == gofastcore.KindCode && (*out)[n-1].Kind == gofastcore.KindCode &&
-		b.Display == 0 && (*out)[n-1].Display == 0 {
-		last := &(*out)[n-1]
+func (p *parser) emitBody(out *blockList, b gofastcore.Block) {
+	if last := out.last(); last != nil && b.Kind == gofastcore.KindCode && last.Kind == gofastcore.KindCode &&
+		b.Display == 0 && last.Display == 0 {
+		n := out.len()
 		at := len(last.Text) + 1
 		if p.codeIn != out || p.codeAt != n-1 || p.code.Len() != len(last.Text) {
 			// A new run: what the builder holds is another block's.
@@ -483,7 +483,7 @@ func (p *parser) emitBody(out *[]gofastcore.Block, b gofastcore.Block) {
 		last.Spans = gofastcore.AppendSpansShifted(last.Spans, b.Spans, at)
 		return
 	}
-	*out = append(*out, b)
+	out.add(b)
 }
 
 // flush emits the blocks that were waiting for the current paragraph or
