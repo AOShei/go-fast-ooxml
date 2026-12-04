@@ -5,7 +5,7 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
-## v0.13.0 (2026-12-04)
+## [0.13.0] - 2026-12-04
 
 - **Each column of a chart's table says which cells it is taken from** (`Table.ColLocs`, go-fast-core v0.4.2; the source-traceability audit's fix 10): its series' reference as the file writes it (`c:f`, `cx:f`), with its sheet: `Sheet1!$B$2:$B$9` for a series' values, the categories' range for each category column. A chart of a workbook names the workbook's own cells; a chart of a document or presentation names the cells of the workbook embedded with it, whose member `Loc.Path` gives (`word/embeddings/Microsoft_Excel_Worksheet.xlsx`). None where the cells are in no workbook of the file (a chart linked to a workbook outside it, or with no workbook), and none for a reference that is not one range of one sheet (a defined name, a union, another workbook's cells). `TestChartColumnRanges`, `TestIsRange`.
 - **The command has `-loc-markers`** (go-fast-core v0.4.2): in Markdown and text, a line before each block with its place.
