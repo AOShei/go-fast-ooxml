@@ -48,29 +48,31 @@ Every tool reads the same lists:
 | python-docx, docx2txt | 1.2.0, 0.9 | Word |
 | python-pptx | 1.0.2 | PowerPoint |
 
-The machine is a 12-core Ryzen 9 9900X. It was shared during the runs: the
-load from other work was 1.5 to 4 at the times most runs began. Every run
-in the tables was made within the same 7 minutes, so they share those
-conditions; the one exception is markitdown with one worker, which takes 13
-minutes and was run earlier the same day. Compare tools within these
-tables, not with runs of another day.
+The machine is a 12-core Ryzen 9 9900X. The runs of 2026-12-04 were made in
+one session on a quiet machine (`measure.py` waits for quiet and repeats a
+run that other work disturbed). Compare tools within these tables, not
+with runs of another day.
 
 ## What the tables say
 
 **Speed.** This library is the fastest on the mixed batch and on Word and
-Excel, with one worker or 24. On the 70 presentations, kreuzberg is faster
-with one worker (0.10 s against 0.12 s); with 24 workers the three fastest
-tools take 0.03 to 0.04 s.
+Excel, with one worker or 24. On the 70 presentations it and kreuzberg take
+0.10 s with one worker; with 24 workers the three fastest tools take 0.03
+to 0.04 s.
 
 | Batch, one worker | This library | Fastest other tool |
 |---|---|---|
-| All 1,980 files | 4.31 s, 111 MB | kreuzberg: 11.3 s, 2.9 GB |
-| Word | 1.69 s, 35 MB | kreuzberg: 1.75 s, 116 MB |
-| Excel | 2.44 s, 105 MB | calamine: 4.30 s, 1.6 GB |
-| PowerPoint | 0.12 s, 52 MB | kreuzberg: 0.10 s, 27 MB |
+| All 1,980 files | 3.57 s, 67 MB | kreuzberg: 10.2 s, 2.9 GB |
+| Word | 1.57 s, 34 MB | kreuzberg: 1.67 s, 117 MB |
+| Excel | 1.85 s, 71 MB | calamine: 4.30 s, 1.6 GB |
+| PowerPoint | 0.10 s, 53 MB | kreuzberg: 0.10 s, 26 MB |
+
+Against the runs of 2026-11-23 (after #44): the mixed batch 4.31 to 3.57 s
+with one worker and 0.58 to 0.46 s with 24, Excel 2.44 to 1.85 s, and the
+peak with one worker 111 to 67 MB (with 24 workers, 275 to 348 MB).
 
 **Memory.** This library keeps a file's text, not a grid of its cells: the
-mixed batch peaks at 111 MB with one worker and 275 MB with 24. calamine
+mixed batch peaks at 67 MB with one worker and 348 MB with 24. calamine
 and kreuzberg build each sheet's range of cells, and use 1.6 to 11.7 GB.
 
 **Text.** The other tools give more characters, and none of the difference
@@ -96,9 +98,9 @@ it. Here is the trade on the mixed batch:
 
 | GOGC | One worker | 24 workers |
 |---|---|---|
-| 100 (default) | 4.31 s, 111 MB | 0.58 s, 275 MB |
-| 200 | 4.06 s (6% less), 112 MB | 0.50 s (14% less), 466 MB (1.7 times) |
-| 400 | 3.94 s (9% less), 141 MB (1.3 times) | 0.47 s (19% less), 790 MB (2.9 times) |
+| 100 (default) | 3.57 s, 67 MB | 0.46 s, 348 MB |
+| 200 | 3.39 s (5% less), 89 MB (1.3 times) | 0.40 s (13% less), 498 MB (1.4 times) |
+| 400 | 3.27 s (8% less), 153 MB (2.3 times) | 0.39 s (15% less), 893 MB (2.6 times) |
 
 With many workers the collector has more to do, and a larger `GOGC` saves
 more time for more memory. On one of the large generated files, read with

@@ -29,20 +29,20 @@ the method and the versions are in [`bench/comparison.md`](bench/comparison.md).
 <!-- comparison:begin -->
 | File | Tool | Time | Peak memory | Time against this library |
 |---|---|---|---|---|
-| `large.docx`: 1.5 million words | **this library**, all workers | 0.076 s | 39 MB |  |
-|  | **this library**, one worker | 0.104 s | 43 MB | 1.4 times |
-|  | docx2txt | 0.158 s | 152 MB | 2.1 times |
-|  | markitdown | 3.75 s | 325 MB | 49 times |
-|  | python-docx | 4.12 s | 199 MB | 54 times |
-| `large.xlsx`: 2 million cells | **this library**, all workers | 0.249 s | 194 MB |  |
-|  | **this library**, one worker | 0.710 s | 140 MB | 2.9 times |
-|  | openpyxl-readonly | 9.44 s | 307 MB | 38 times |
-|  | openpyxl | 12.31 s | 1,136 MB | 49 times |
-|  | markitdown | 63.33 s | 1,392 MB | 254 times |
-| `large.pptx`: 1,500 slides | **this library**, all workers | 0.020 s | 43 MB |  |
-|  | **this library**, one worker | 0.056 s | 33 MB | 2.8 times |
-|  | python-pptx | 0.366 s | 114 MB | 18 times |
-|  | markitdown | 1.78 s | 214 MB | 89 times |
+| `large.docx`: 1.5 million words | **this library**, all workers | 0.074 s | 43 MB |  |
+|  | **this library**, one worker | 0.087 s | 41 MB | 1.2 times |
+|  | docx2txt | 0.154 s | 154 MB | 2.1 times |
+|  | markitdown | 3.74 s | 329 MB | 50 times |
+|  | python-docx | 4.03 s | 202 MB | 54 times |
+| `large.xlsx`: 2 million cells | **this library**, all workers | 0.217 s | 165 MB |  |
+|  | **this library**, one worker | 0.549 s | 113 MB | 2.5 times |
+|  | openpyxl-readonly | 9.37 s | 311 MB | 43 times |
+|  | openpyxl | 12.34 s | 1,139 MB | 57 times |
+|  | markitdown | 63.51 s | 1,395 MB | 293 times |
+| `large.pptx`: 1,500 slides | **this library**, all workers | 0.020 s | 47 MB |  |
+|  | **this library**, one worker | 0.050 s | 34 MB | 2.5 times |
+|  | python-pptx | 0.367 s | 117 MB | 18 times |
+|  | markitdown | 1.74 s | 220 MB | 87 times |
 <!-- comparison:end -->
 
 The time for this library is the whole run of its command, writing text;
@@ -73,15 +73,15 @@ from other projects' test suites ([`bench/README.md`](bench/README.md)).
 
 On 1,980 Word, Excel and PowerPoint files from Common Crawl, read in one
 process against the Rust and Python libraries for these formats
-([`bench/batch`](bench/batch/README.md)):
+([`bench/batch`](bench/batch/README.md), measured with v0.13.1 on 2026-12-04):
 
 | Batch | Workers | This library | Fastest other |
 |---|---|---|---|
-| All 1,980 files | 1 | 4.31 s, 111 MB | kreuzberg: 11.3 s, 2.9 GB |
-|  | 24 | 0.58 s, 275 MB | kreuzberg: 3.81 s, 11.7 GB |
-| 1,411 Word files | 1 | 1.69 s, 35 MB | kreuzberg: 1.75 s, 116 MB |
-| 499 Excel files | 1 | 2.44 s, 105 MB | calamine: 4.30 s, 1.6 GB |
-| 70 PowerPoint files | 1 | 0.12 s, 52 MB | kreuzberg: 0.10 s, 27 MB |
+| All 1,980 files | 1 | 3.57 s, 67 MB | kreuzberg: 10.2 s, 2.9 GB |
+|  | 24 | 0.46 s, 348 MB | kreuzberg: 3.59 s, 11.3 GB |
+| 1,411 Word files | 1 | 1.57 s, 34 MB | kreuzberg: 1.67 s, 117 MB |
+| 499 Excel files | 1 | 1.85 s, 71 MB | calamine: 4.30 s, 1.6 GB |
+| 70 PowerPoint files | 1 | 0.10 s, 53 MB | kreuzberg: 0.10 s, 26 MB |
 
 ### Memory against speed: GOGC
 
@@ -92,9 +92,9 @@ environment variable or `debug.SetGCPercent`, and bound the heap with
 
 | GOGC | One worker | 24 workers |
 |---|---|---|
-| 100 (Go's default) | 4.31 s, 111 MB | 0.58 s, 275 MB |
-| 200 | 4.06 s, 112 MB | 0.50 s, 466 MB |
-| 400 | 3.94 s, 141 MB | 0.47 s, 790 MB |
+| 100 (Go's default) | 3.57 s, 67 MB | 0.46 s, 348 MB |
+| 200 | 3.39 s, 89 MB | 0.40 s, 498 MB |
+| 400 | 3.27 s, 153 MB | 0.39 s, 893 MB |
 
 The more workers, the more a larger setting saves, and the more memory it
 costs. On one of the large generated files, `GOGC=400` saves 6 to 8%.
