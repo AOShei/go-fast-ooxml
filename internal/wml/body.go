@@ -2522,6 +2522,11 @@ func (p *parser) loc(from int64) gofastcore.Location {
 	case p.name != p.r.part.Path:
 		l.Path = p.name
 	}
+	if l.Path != "" && !gofastcore.PathOK(l.Path) {
+		// A part whose name is no path (gofastcore.PathOK): its bytes
+		// cannot be named, and the block has no place.
+		return gofastcore.Location{}
+	}
 	return l
 }
 

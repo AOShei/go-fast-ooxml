@@ -5,6 +5,11 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.13.3] - 2026-12-04
+
+- **A part whose name holds a control character gives no path** (go-fast-core v0.4.6's `PathOK`): the body's `Part.Path`, a block's `Loc.Path` in another part (notes, comments, headers), an embedded file's `Source.Origin`, a chart column's embedded workbook. Such a name (U+0080, or U+0000 through a `%00` in a relationship's target) gave a path that go-fast-core's `Validate` refuses. The part is read all the same; its blocks have no byte place, as a part made in memory has none. `TestPartNamesWithControls` (fails on v0.13.2 at the part's path, the note's place and the child's).
+- Pins go-fast-core v0.4.6.
+
 ## [0.13.2] - 2026-12-04
 
 - Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.13.1 over 250 corpus files).
