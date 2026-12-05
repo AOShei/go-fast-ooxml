@@ -68,8 +68,8 @@ in it.
 
 `comparison.md` has the tables; this is what they say.
 
-On the large files, as whole processes, the other tools take 49 to 54
-times as long on Word, 38 to 254 times on Excel and 18 to 89 times on
+On the large files, as whole processes, the other tools take 49 to 52
+times as long on Word, 42 to 286 times on Excel and 19 to 93 times on
 PowerPoint, and each uses more memory. The exception is docx2txt, which
 gives the text of a Word file and nothing else: it takes twice as long.
 
@@ -79,15 +79,15 @@ On the 788 files of the corpus:
 |---|---|---|---|
 | This library: read, refused with a reason | 191, 4 | 466, 11 | 116, 0 |
 | Best other tool: read, failed with an exception | 176, 19 (docx2txt) | 444, 33 (openpyxl, read-only) | 100, 16 (python-pptx) |
-| This library: time for all it read | 0.6 s | 3.9 s | 0.5 s |
-| Fastest other tool | 1.2 s | 37.2 s | 0.7 s |
+| This library: time for all it read | 0.4 s | 3.1 s | 0.4 s |
+| Fastest other tool | 1.2 s | 38.9 s | 0.7 s |
 
-A fifth of the Excel time is two large workbooks from data.gov.uk, about
-half a second each. The hostile file that repeats one shared string in
-millions of cells (`poc-shared-strings.xlsx`) is cut off at the limit on
-text in a sixth of a second. Small files are where the tools are closest:
-the median Word file takes this library 2.5 ms as a process, most of which
-is starting it.
+Read one at a time, the 477 workbooks take 2.0 s, of which two large
+workbooks from data.gov.uk take 0.43 and 0.33 s. The hostile file that
+repeats one shared string in millions of cells (`poc-shared-strings.xlsx`)
+is cut off at the limit on text in 0.05 s. Small files are where the
+tools are closest: the median Word file takes this library 1.8 ms as a
+process, most of which is starting it.
 
 The measurement favours the other tools in one way: their time does not
 count importing the library, this library's counts the whole process.
