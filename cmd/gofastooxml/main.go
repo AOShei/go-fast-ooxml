@@ -11,7 +11,8 @@
 // other .xml files are passed over without a word. A file named on the
 // command line is read whatever its name, and one that is not an Office
 // file is refused. With one
-// input the JSON is indented; with several, each document is one line.
+// input the JSON is indented; with several, or with -children=separate,
+// each document is one line.
 // JSON is written a part at a time, as the parts are read, so that what
 // is held is about one part (a sheet, a slide, a Word document's body);
 // the bytes are those of the document read whole. Should reading stop

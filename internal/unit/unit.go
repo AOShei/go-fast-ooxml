@@ -1,6 +1,6 @@
-// Package unit is what the readers of the three formats have in common
+// Package unit is what the readers of the four formats have in common
 // when a document is read a part at a time: a Word document's one body,
-// a workbook's sheets, a presentation's slides.
+// a workbook's sheets, a presentation's slides, a drawing's pages.
 package unit
 
 import (
