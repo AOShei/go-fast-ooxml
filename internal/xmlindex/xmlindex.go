@@ -471,7 +471,7 @@ func isXMLSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c ==
 // unescape decodes the references of an attribute value. One it does not
 // know is kept as written.
 func unescape(v []byte) string {
-	if bytes.IndexByte(v, '&') < 0 && bytes.IndexAny(v, "\t\r\n") < 0 {
+	if bytes.IndexByte(v, '&') < 0 && !bytes.ContainsAny(v, "\t\r\n") {
 		return string(v)
 	}
 	var b strings.Builder

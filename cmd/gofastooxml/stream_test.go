@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
@@ -150,6 +149,6 @@ func TestCommandJSONIsTheSame(t *testing.T) {
 		t.Errorf("one file:\n%s\nwant:\n%s", got, want(a, true))
 	}
 	if got, _, _ := command(t, "-quiet", a, b); got != want(a, false)+want(b, false) {
-		t.Error(fmt.Sprintf("two files: %d bytes, want %d", len(got), len(want(a, false)+want(b, false))))
+		t.Errorf("two files: %d bytes, want %d", len(got), len(want(a, false)+want(b, false)))
 	}
 }

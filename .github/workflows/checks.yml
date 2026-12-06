@@ -1,0 +1,80 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Weekly, so that a vulnerability published in the Go toolchain or a
+  # dependency is seen without waiting for a change here.
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staticcheck:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
+  # Known vulnerabilities in the code this module calls, in the standard
+  # library of the latest Go release and in its dependencies.
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  # The exported API compared with the last release. A release the
+  # CHANGELOG names but that is not tagged yet must raise the minor
+  # version if the API changed incompatibly; with no such release named,
+  # an incompatible change is a warning for the next one.
+  api:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Compare with the last release
+        run: |
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          if [ -z "$last" ]; then
+            echo "No release yet."
+            exit 0
+          fi
+          named=v$(sed -nE 's/^## \[?v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | head -1)
+          status=0
+          go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261206190424-7640f1e0f9bf -base="$last" > "$RUNNER_TEMP/api.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/api.txt"
+          { echo "### API compared with $last"; echo '```'; cat "$RUNNER_TEMP/api.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ $status -ne 0 ]; then
+            exit $status
+          fi
+          if ! grep -q '^## incompatible changes' "$RUNNER_TEMP/api.txt"; then
+            exit 0
+          fi
+          if [ "$named" = "$last" ]; then
+            echo "::warning::The API changed incompatibly since $last: the next release must raise the minor version."
+          elif [ "$(printf '%s\n%s\n' "$last" "$named" | sort -V | head -1)" != "$last" ]; then
+            echo "::error::The CHANGELOG names $named, older than the last release, $last."
+            exit 1
+          elif [ "${named%.*}" = "${last%.*}" ]; then
+            echo "::error::The API changed incompatibly since $last, but the CHANGELOG names $named: raise the minor version."
+            exit 1
+          fi

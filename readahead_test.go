@@ -91,7 +91,7 @@ func TestLargePartsTheSameWithAnyWorkers(t *testing.T) {
 		return
 	}
 	checked := 0
-	filepath.WalkDir(filepath.Join(ooxmltest.Root(t), "testdata", "corpus"), func(path string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(filepath.Join(ooxmltest.Root(t), "testdata", "corpus"), func(path string, d fs.DirEntry, _ error) error {
 		switch strings.ToLower(filepath.Ext(path)) {
 		case ".docx", ".docm", ".xlsx", ".xlsm", ".xlsb":
 		default:

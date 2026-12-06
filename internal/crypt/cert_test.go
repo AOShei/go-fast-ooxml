@@ -133,6 +133,7 @@ func TestOAEPThatReadsAsPKCS1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		//lint:ignore SA1019 finds OAEP keys that read as PKCS #1 v1.5, as the reader would
 		if _, err := rsa.DecryptPKCS1v15(nil, p["Bob"].key, encrypted); err != nil {
 			continue
 		}

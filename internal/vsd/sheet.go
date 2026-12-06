@@ -130,19 +130,6 @@ func (s *section) byIX(ix int32) *row {
 	return nil
 }
 
-// byName returns the row with the given name, or nil.
-func (s *section) byName(name string) *row {
-	if s == nil {
-		return nil
-	}
-	for i := range s.rows {
-		if s.rows[i].name == name {
-			return &s.rows[i]
-		}
-	}
-	return nil
-}
-
 // tokKind is a kind of piece of a shape's text.
 type tokKind uint8
 

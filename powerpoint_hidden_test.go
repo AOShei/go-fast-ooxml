@@ -97,10 +97,6 @@ func TestPowerPointTextWithNoFill(t *testing.T) {
 	)
 }
 
-// textOnly asks for no picture blocks, for tests about text that have
-// pictures in them only as scenery.
-var textOnly = &gofastcore.Options{Images: gofastcore.ImagesNone}
-
 func TestPowerPointHiddenTextInTables(t *testing.T) {
 	const style = "{11111111-2222-3333-4444-555555555555}"
 	styles := `<a:tblStyleLst` + ooxmltest.PresNS + ` def="` + style + `"><a:tblStyle styleId="` + style + `" styleName="Test">` +

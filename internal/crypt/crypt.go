@@ -541,6 +541,7 @@ func (in *Info) CertificateKey(keys []crypto.Decrypter) (key []byte, subject str
 			// key. The verifier decides either way. A key padded with OAEP
 			// reads as PKCS #1 v1.5 padding about once in 256, so padding
 			// that reads is no sign of which one was used.
+			//lint:ignore SA1019 Office pads keys with PKCS #1 v1.5 by default; those documents must open
 			for _, opts := range []crypto.DecrypterOpts{&rsa.PKCS1v15DecryptOptions{}, &rsa.OAEPOptions{Hash: crypto.SHA1}} {
 				if tried == maxDecrypts {
 					return nil, "", fmt.Errorf("%w: %d decryptions tried, the most allowed", ErrNoKey, maxDecrypts)
