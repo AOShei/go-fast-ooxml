@@ -340,11 +340,6 @@ func (d *Diagram) drawing(pkg *opc.Package, name string, pal *dml.Palette) (map[
 	return out, s.Err()
 }
 
-func attr(s *xmlscan.Scanner, name string) []byte {
-	v, _ := s.Attr(xmlscan.NoSpace, name)
-	return v
-}
-
 // arrange walks the model from the document down, children in their
 // order, and gives each node's paragraphs as items, with any text on the
 // connectors between them.

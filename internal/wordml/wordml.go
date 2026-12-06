@@ -84,9 +84,6 @@ type Result struct {
 	Cuts xmlscan.Stats
 }
 
-// scanOptions maps the namespaces the translation tells apart.
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
-
 // Translate translates the document x indexes, within budget bytes of
 // pictures and parts.
 func Translate(x *xmlindex.Index, budget int64) (*Result, error) {

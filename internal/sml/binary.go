@@ -106,11 +106,11 @@ func (b *Book) readBinaryBook(r *xlsb.Reader, byID map[string]opc.Rel) []binName
 			state := f.U32()
 			f.U32() // the sheet's id
 			buf = f.String(buf[:0])
-			id := string(buf)
+			rel, found := byID[string(buf)]
 			buf = f.String(buf[:0])
 			ref := sheetRef{hidden: state == 1 || state == 2}
 			ref.name, _ = clean.String(buf, clean.Prose)
-			if rel, found := byID[id]; found && !rel.External {
+			if found && !rel.External {
 				ref.target = rel.Target
 				if i := strings.LastIndexByte(rel.Type, '/'); i >= 0 {
 					ref.kind = rel.Type[i+1:]

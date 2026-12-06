@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	"image/png"
 	"io"
 	"sort"
 	"strconv"
@@ -379,16 +378,6 @@ func TestPowerPointTableName(t *testing.T) {
 		`  table name=Sales & costs [["Named"]]`,
 		`  table [["Unnamed"]]`,
 	)
-}
-
-func opaquePNG(t testing.TB, w, h int) []byte {
-	t.Helper()
-	img := image.NewGray(image.Rect(0, 0, w, h))
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
 }
 
 func jpegBytes(t testing.TB, w, h int) []byte {

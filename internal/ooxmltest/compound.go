@@ -275,6 +275,7 @@ func EncryptStreams(pkg []byte, password string, how Encryption) (info, encrypte
 		if r.OAEP {
 			encrypted, err = rsa.EncryptOAEP(sha1.New(), crand.Reader, pub, plain, nil)
 		} else {
+			//lint:ignore SA1019 keys padded as Office pads them by default
 			encrypted, err = rsa.EncryptPKCS1v15(crand.Reader, pub, plain)
 		}
 		if err != nil {

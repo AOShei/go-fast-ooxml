@@ -267,7 +267,6 @@ type props struct {
 	xfrm     dml.Xfrm
 	font     dml.Color
 	blip     string // a picture: the relationship of its image
-	linked   bool   // the image is outside the file
 	hasBlip  bool
 	// href is where the shape links to when clicked (media.Links): a
 	// picture's is its Image.Href. Not an action that starts a

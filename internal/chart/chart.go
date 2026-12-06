@@ -94,17 +94,6 @@ type Chart struct {
 	InWorkbook  bool
 }
 
-// count notes content of a kind that is not read.
-func (c *Chart) count(kind string, n int) {
-	if n <= 0 {
-		return
-	}
-	if c.Unread == nil {
-		c.Unread = map[string]int{}
-	}
-	c.Unread[kind] += n
-}
-
 // Table is a table of a chart's data: a header row with the names of the
 // series, a column for each level of categories, outermost first, and a
 // column of values for each series.
@@ -262,14 +251,6 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 		return c, err
 	}
 	return c, nil
-}
-
-// text returns the text of the current element, cleaned.
-func (r *reader) text() string {
-	r.buf = r.s.AppendText(r.buf[:0])
-	t, n := clean.String(r.buf, clean.Prose)
-	r.removed += n
-	return t
 }
 
 // kind adds a type of plot to the chart, once.

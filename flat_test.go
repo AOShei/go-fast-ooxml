@@ -74,7 +74,6 @@ func flatSame(t *testing.T, name string, data []byte, opts *gofastcore.Options) 
 				}
 			}
 		}
-		want, _ = json.Marshal(zipped)
 	}
 	// Places differ: in the package they are in a member, in Flat OPC in
 	// the file. The bytes they point at must be the same; then they are
