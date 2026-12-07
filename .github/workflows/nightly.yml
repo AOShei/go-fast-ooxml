@@ -12,6 +12,10 @@ on:
   schedule:
     - cron: '37 4 * * *'
   workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: How long each target is fuzzed (-fuzztime, such as 1m)
+        default: '20m'
 
 permissions:
   contents: read
@@ -54,8 +58,10 @@ jobs:
           path: ~/fuzz-corpus
           key: ${{ env.CACHE_KEY }}
           restore-keys: ${{ env.CACHE_PREFIX }}
-      - name: Fuzz for 20 minutes
-        run: .github/scripts/fuzz.sh "${{ matrix.pkg }}" "${{ matrix.target }}" 20m ~/fuzz-corpus "${{ matrix.tags }}"
+      - name: Fuzz
+        env:
+          FUZZTIME: ${{ inputs.fuzztime || '20m' }}
+        run: .github/scripts/fuzz.sh "${{ matrix.pkg }}" "${{ matrix.target }}" "$FUZZTIME" ~/fuzz-corpus "${{ matrix.tags }}"
       - name: Collect the failing input
         if: failure()
         run: |

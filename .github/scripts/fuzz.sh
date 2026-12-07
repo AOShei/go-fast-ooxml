@@ -11,6 +11,12 @@
 # failure. A run that executed nothing fails.
 set -uo pipefail
 pkg=$1 target=$2 time=$3 corpus=$4 tags=${5:-}
+case $time in
+'' | *[!0-9a-z.]*)
+	echo "::error::fuzz time '$time': a -fuzztime such as 20m" >&2
+	exit 2
+	;;
+esac
 args=(-run '^$' -fuzz "^${target}\$" -fuzztime "$time" -fuzzminimizetime 0s)
 if [ -n "$tags" ]; then
 	args+=(-tags "$tags")
