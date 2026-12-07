@@ -576,8 +576,15 @@ func (dr *Drawing) Begin() {
 	dr.d.repeated.Store(maxRepeated)
 }
 
-// Limited reports whether the decompression budget has run out.
-func (dr *Drawing) Limited() bool { return dr.d.exceeded.Load() }
+// Limited reports whether the decompression budget has run out, or the
+// shapes of the masters and the style sheets held have passed the limit
+// on text (hold). Which masters are read first depends on which page
+// asks for one first, and so does where that limit falls among their
+// shapes; once it is passed, even by the last shape read, the drawing is
+// read again in order, which gives the same whatever the number of
+// workers. Until it is passed, every master read is whole, whatever the
+// order, as it is read in order.
+func (dr *Drawing) Limited() bool { return dr.d.exceeded.Load() || dr.d.shared.full() }
 
 // Read reads the page with the given index into a part.
 func (dr *Drawing) Read(ctx context.Context, index int) *unit.Result {

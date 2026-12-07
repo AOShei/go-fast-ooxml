@@ -268,6 +268,82 @@ func TestVisioSharedSheets(t *testing.T) {
 	said(read(gofastcore.Limits{}), "masters past 262144 were not read (37856 masters)")
 }
 
+// TestVisioMastersAnyWorkers reads a drawing whose masters together pass
+// the limit on text with one worker and with eight, 20 times each, and
+// requires the same document every time. Two pages each show a master of
+// two shapes, a short one and one of 600 KB of text, A's short one first
+// and B's last; the limit is 1 MiB. Read in order, A and then B, the
+// limit is passed before B's short shape, which is left out and said to
+// be; read with B first, it is passed only by A's last shape, and nothing
+// is left out. Where the masters a drawing holds pass the limit, the
+// drawing is read again in order, whatever was read first.
+func TestVisioMastersAnyWorkers(t *testing.T) {
+	big := ooxmltest.VisioShape(2, 0, 0, 2, 1, ooxmltest.VisioText(strings.Repeat("Lorem ipsum dolor sit amet. ", 600<<10/28)))
+	small := ooxmltest.VisioShape(3, 0, 0, 2, 1, ooxmltest.VisioText("short"))
+	instance := func(master int) string {
+		return fmt.Sprintf(`<Shape ID="1000000" Type="Group" Master="%d"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`, master)
+	}
+	// The first page is long before it shows its master: the second is
+	// read first by another worker, whose master is then read first.
+	var long strings.Builder
+	for i := range 50_000 {
+		fmt.Fprintf(&long, `<Shape ID="%d" Type="Shape"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`, i+10)
+	}
+	data := ooxmltest.Visio{
+		Masters: []ooxmltest.VisioMaster{{Name: "A", Shapes: small + big}, {Name: "B", Shapes: big + small}},
+		Pages:   []ooxmltest.VisioPage{{Name: "P1", Shapes: long.String() + instance(1)}, {Name: "P2", Shapes: instance(2)}},
+	}.Package().Bytes()
+	t.Run("masters", func(t *testing.T) { sameAnyWorkers(t, data, 1<<20) })
+
+	// Pages behind which stands a background page whose shapes show more
+	// text than the limit: it is cut off at the same place, read once
+	// whichever page asks for it first.
+	shapes := strings.Repeat(instanceShape, 20_000)
+	v := ooxmltest.Visio{Masters: []ooxmltest.VisioMaster{boxMaster()}}
+	for i := range 6 {
+		v.Pages = append(v.Pages, ooxmltest.VisioPage{Name: fmt.Sprintf("P%d", i), Back: "6", Shapes: strings.Repeat(`<Shape ID="9" Type="Shape"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`, i*2_000) + instance(1)})
+	}
+	v.Pages = append(v.Pages, ooxmltest.VisioPage{Name: "B", Background: true, Shapes: shapes})
+	t.Run("background page", func(t *testing.T) { sameAnyWorkers(t, v.Package().Bytes(), 4<<20) })
+
+	// Style sheets past the limit, and pages.
+	var styles strings.Builder
+	for i := range 300_000 {
+		fmt.Fprintf(&styles, `<StyleSheet ID="%d"/>`, i)
+	}
+	v.Styles = styles.String()
+	t.Run("style sheets", func(t *testing.T) { sameAnyWorkers(t, v.Package().Bytes(), 4<<20) })
+}
+
+// sameAnyWorkers reads data under a limit on text with one worker and
+// with eight, 20 times each, and requires the same document every time,
+// one that says the limit was reached.
+func sameAnyWorkers(t *testing.T, data []byte, limit int64) {
+	read := func(workers int) string {
+		o := &gofastcore.Options{Workers: workers, Limits: gofastcore.Limits{MaxTextBytes: limit}}
+		doc, err := (&Extractor{}).Extract(context.Background(), bytes.NewReader(data), int64(len(data)), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := doc.AppendJSON(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	want := read(1)
+	if !strings.Contains(want, "the limit on text (Limits.MaxTextBytes) was reached") {
+		t.Fatalf("read in order, the limit is not said to be reached: %.2000s", want)
+	}
+	for i := range 20 {
+		for _, workers := range []int{1, 8} {
+			if got := read(workers); got != want {
+				t.Fatalf("reading %d with %d workers gives another document than with one:\n%.3000s\nwant\n%.3000s", i, workers, got, want)
+			}
+		}
+	}
+}
+
 // check builds an input and reads it under the limit on, at
 // limittest.Low and limittest.High (limittest.Check).
 func check(t *testing.T, build func() ([]byte, int64), on string, opts func(gofastcore.Limits) *gofastcore.Options) {
