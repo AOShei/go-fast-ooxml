@@ -536,7 +536,7 @@ func (sh *sheet) readBin(r *xlsb.Reader) {
 			sh.cut = "the limit on the number of cells was reached"
 			return false
 		}
-		if sh.pending += textBytes; sh.pending > sh.room.Left() {
+		if sh.pending += textBytes + gofastcore.CellCost*int64(n); sh.pending > sh.room.Left() {
 			sh.cells = sh.cells[:first]
 			sh.cut = gofastcore.TextLimitMessage("")
 			return false

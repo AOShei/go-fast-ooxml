@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
@@ -279,6 +280,27 @@ func (p *parser) fieldChar() {
 
 // cutCode cuts the code of f to maxFieldCode bytes, at the start of a
 // character, if it is longer, and marks it cut.
+// appendCode appends to code the text of the element whose Start token is
+// current, as xmlscan's AppendText does, but no more than cutCode can
+// keep: what is past maxFieldCode and the character it may end inside is
+// read and not kept, whatever the size of the element.
+func appendCode(s *xmlscan.Scanner, code []byte) []byte {
+	const most = maxFieldCode + utf8.UTFMax
+	depth := s.Depth()
+	for s.Depth() >= depth {
+		switch s.Next() {
+		case xmlscan.Text:
+			if room := most - len(code); room > 0 {
+				t := s.Text()
+				code = append(code, t[:min(len(t), room)]...)
+			}
+		case xmlscan.EOF:
+			return code
+		}
+	}
+	return code
+}
+
 func cutCode(f *field) {
 	if len(f.code) <= maxFieldCode {
 		return
@@ -1276,7 +1298,7 @@ func (p *parser) run(deleted bool) {
 				s.Skip()
 			default:
 				f := &p.fields[n-1]
-				f.code = s.AppendText(f.code)
+				f.code = appendCode(s, f.code)
 				cutCode(f)
 			}
 		default:
@@ -1416,7 +1438,15 @@ func (p *parser) runText(font symbol.Font) {
 	s := &p.s
 	space, _ := s.Attr(xmlscan.SpaceXML, "space")
 	preserve := string(space) == "preserve"
-	p.raw = s.AppendText(p.raw[:0])
+	var outgrown bool
+	p.raw, outgrown = p.readText(p.raw[:0], font, preserve)
+	if outgrown {
+		// The paragraph can never be held: what is left is spent, as
+		// taking its text would spend it, and the reading ends.
+		p.r.text.Exhaust()
+		s.Abort(warn.ErrText)
+		return
+	}
 	t := p.raw
 	if font != symbol.None {
 		// Text typed in a symbol font: each character is a code of the
@@ -1442,6 +1472,57 @@ func (p *parser) runText(font symbol.Font) {
 	if n := p.para.bt.Len(); n > 1<<16 && int64(n) > p.r.text.Left() {
 		p.s.Abort(warn.ErrText)
 	}
+}
+
+// readText reads the text of the element whose Start token is current
+// onto dst, as xmlscan's AppendText does, unless the paragraph outgrows
+// what the document may still hold as the text comes: it then stops
+// inside the element and reports outgrown. A text element is not read
+// whole before it is measured, whatever its size. What has been read is
+// measured, as runText would write it, each time it has doubled once it
+// could be too much; a paragraph is measured as runText's own check
+// measures it, past 64 KB.
+func (p *parser) readText(dst []byte, font symbol.Font, preserve bool) (_ []byte, outgrown bool) {
+	s := &p.s
+	depth := s.Depth()
+	next := 1 << 16 // the length at which what was read is measured next
+	for s.Depth() >= depth {
+		switch s.Next() {
+		case xmlscan.Text:
+			dst = append(dst, s.Text()...)
+			if len(dst) >= next && int64(len(dst)+p.para.bt.Len()) > p.r.text.Left() {
+				if n := p.least(dst, font, preserve); n > 1<<16 && n > p.r.text.Left() {
+					return dst, true
+				}
+				next = 2 * len(dst)
+			}
+		case xmlscan.EOF:
+			return dst, false
+		}
+	}
+	return dst, false
+}
+
+// least returns the fewest bytes the paragraph's text can come to once
+// raw, the start of a text element's text, has been written to it, and
+// the paragraph ended: raw in font, cleaned as the builder cleans it,
+// and the paragraph's text so far, without the white space at their ends
+// that writing or ending the paragraph may drop, nor a character raw may
+// end in the middle of.
+func (p *parser) least(raw []byte, font symbol.Font, preserve bool) int64 {
+	t := raw
+	if font != symbol.None {
+		t, _ = font.Translate(nil, t)
+	}
+	if !preserve {
+		t = bytes.Trim(t, " \n\t")
+	}
+	if !clean.Plain(t) {
+		t, _ = clean.Append(nil, t, p.para.bt.Flags)
+	}
+	t = bytes.TrimFunc(t, unicode.IsSpace)
+	before := bytes.TrimLeftFunc(p.para.bt.Text(), unicode.IsSpace)
+	return int64(len(before) + len(t) - utf8.UTFMax)
 }
 
 // ruby reads w:ruby: text with a pronunciation guide set above it, as in

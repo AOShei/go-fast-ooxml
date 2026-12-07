@@ -128,7 +128,8 @@ func verbatim(b []byte, lost *warn.Lost) string {
 
 // keepDetail records what a cell just added holds besides its text, if
 // there is anything: its formula, and the type of what it holds with the
-// value where the text does not show it in full.
+// value where the text does not show it in full. What it keeps is counted
+// in sh.pending.
 func (sh *sheet) keepDetail(c *cell, typ byte, raw []byte, f string, date bool) {
 	d := detail{at: pos{c.row, c.col}, formula: f}
 	switch typ {
@@ -159,6 +160,11 @@ func (sh *sheet) keepDetail(c *cell, typ byte, raw []byte, f string, date bool) 
 		sh.detailsUnsorted = true
 	}
 	sh.details = append(sh.details, d)
+	// What the cell's entry will take from the text budget when its
+	// table is made (detailBytes), counted now with its text: a formula
+	// shared by many cells is a new string for each, and reading stops
+	// once there could be no room for them (rowDone).
+	sh.pending += int64(len(d.formula) + len(d.value))
 }
 
 func before(a, b pos) bool { return a.row < b.row || a.row == b.row && a.col < b.col }

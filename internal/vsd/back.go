@@ -1,6 +1,7 @@
 package vsd
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"sync"
@@ -23,7 +24,8 @@ type backEntry struct {
 	damaged  []string
 	unread   map[string]int
 	sawImage bool
-	external int // its places that refer outside the file, counted once
+	external int  // its places that refer outside the file, counted once
+	cut      bool // the limit on text cut it off
 }
 
 // back returns what the background page with the given index puts on the
@@ -44,9 +46,16 @@ func (d *drawing) back(index int) *backEntry {
 		if ref.target == "" || !d.pkg.Has(ref.target) {
 			return
 		}
+		// It is read once, whatever page is first to have it behind, and
+		// charged to each page that shows it (e.bytes); what it may hold
+		// is bounded as a page's is, by a budget of the limit on text of
+		// its own, so that where it is cut off does not depend on the
+		// page that reads it.
 		bp := &page{d: d}
-		bp.reset(ref, nil)
+		_, room := gofastcore.WithTextBudget(context.Background(), gofastcore.Limits{MaxTextBytes: d.textLimit})
+		bp.reset(ref, room)
 		bp.content(ref)
+		e.cut = bp.full || bp.held
 		e.blocks = bp.arrange()
 		for i := range e.blocks {
 			b := &e.blocks[i]
@@ -94,6 +103,7 @@ func (pg *page) background(blocks []gofastcore.Block, ref *pageRef, part *gofast
 		}
 		seen[b] = true
 		e := d.back(index)
+		pg.held = pg.held || e.cut
 		pg.damaged = append(pg.damaged, e.damaged...)
 		pg.lost.Merge(&e.lost)
 		pg.sawImage = pg.sawImage || e.sawImage
