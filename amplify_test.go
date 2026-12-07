@@ -297,22 +297,24 @@ func TestVisioMastersAnyWorkers(t *testing.T) {
 
 	// Pages behind which stands a background page whose shapes show more
 	// text than the limit: it is cut off at the same place, read once
-	// whichever page asks for it first.
-	shapes := strings.Repeat(instanceShape, 20_000)
+	// whichever page asks for it first. What makes a difference is the
+	// order, not the size: the limit is small, so that the repeated
+	// readings cost little (the race detector multiplies their time).
+	shapes := strings.Repeat(instanceShape, 1_250)
 	v := ooxmltest.Visio{Masters: []ooxmltest.VisioMaster{boxMaster()}}
 	for i := range 6 {
-		v.Pages = append(v.Pages, ooxmltest.VisioPage{Name: fmt.Sprintf("P%d", i), Back: "6", Shapes: strings.Repeat(`<Shape ID="9" Type="Shape"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`, i*2_000) + instance(1)})
+		v.Pages = append(v.Pages, ooxmltest.VisioPage{Name: fmt.Sprintf("P%d", i), Back: "6", Shapes: strings.Repeat(`<Shape ID="9" Type="Shape"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`, i*125) + instance(1)})
 	}
 	v.Pages = append(v.Pages, ooxmltest.VisioPage{Name: "B", Background: true, Shapes: shapes})
-	t.Run("background page", func(t *testing.T) { sameAnyWorkers(t, v.Package().Bytes(), 4<<20) })
+	t.Run("background page", func(t *testing.T) { sameAnyWorkers(t, v.Package().Bytes(), 256<<10) })
 
 	// Style sheets past the limit, and pages.
 	var styles strings.Builder
-	for i := range 300_000 {
+	for i := range 20_000 {
 		fmt.Fprintf(&styles, `<StyleSheet ID="%d"/>`, i)
 	}
 	v.Styles = styles.String()
-	t.Run("style sheets", func(t *testing.T) { sameAnyWorkers(t, v.Package().Bytes(), 4<<20) })
+	t.Run("style sheets", func(t *testing.T) { sameAnyWorkers(t, v.Package().Bytes(), 256<<10) })
 }
 
 // sameAnyWorkers reads data under a limit on text with one worker and
