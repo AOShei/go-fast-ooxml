@@ -467,8 +467,10 @@ func (sh *sheet) rowDone(first int, row int32, hidden bool, textBytes int64) boo
 	}
 	// The text is taken from the budget when the tables are made, with
 	// what their blocks and cells take; reading stops here once there
-	// could be no room for it.
-	if sh.pending += textBytes; sh.pending > sh.room.Left() {
+	// could be no room for it. What is counted while reading is no more
+	// than the tables will take: each cell's CellCost and text, and what
+	// keepDetail counted of its formula and value.
+	if sh.pending += textBytes + gofastcore.CellCost*int64(n); sh.pending > sh.room.Left() {
 		sh.cells = sh.cells[:first]
 		sh.cut = gofastcore.TextLimitMessage("")
 		return false
@@ -613,16 +615,22 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 // cells. Past growFrom cells, the cells the sheet holds are foreseen from
 // how many were read in the bytes of its part read so far, so that they
 // are copied once or twice: bounded by what the rest of the part could
-// hold (a cell is at least minCellBytes of its XML) and by the cells the
-// workbook may still keep. A guess too small is made again at the next
-// growth.
+// hold (a cell is at least minCellBytes of its XML), of which no more
+// than the decompression budget left can be read; by the cells the
+// workbook may still keep; and by the cells the text budget has room for
+// (each takes CellCost and a byte of text at least, see rowDone). The
+// size the archive declares for the part is only what it says: the
+// limits bound what is reserved. A guess too small is made again at the
+// next growth.
 func (sh *sheet) grow() {
 	n := int64(len(sh.cells))
 	want := n + n/4 + 256
 	if at := sh.s.Offset(); sh.partSize > 0 && n >= growFrom && at > 0 && at < sh.partSize {
 		guess := n * sh.partSize / at
 		guess += guess / 16
-		guess = min(guess, n+(sh.partSize-at)/minCellBytes, n+max(sh.wb.cells.Load(), 0))
+		rest := min(sh.partSize-at, sh.wb.pkg.Remaining())
+		room := max(sh.room.Left()-sh.pending, 0) / (gofastcore.CellCost + 1)
+		guess = min(guess, n+rest/minCellBytes, n+max(sh.wb.cells.Load(), 0), n+room)
 		want = max(want, guess)
 	}
 	cells := make([]cell, n, want)

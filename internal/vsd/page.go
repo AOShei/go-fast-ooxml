@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,6 +64,7 @@ type page struct {
 	failure  error
 	damaged  []string
 	lost     warn.Lost
+	readLost warn.Lost // what the bounds on reading the page's shapes left out, while they are read (content)
 	unread   map[string]int
 	external int // places of the part read that refer outside the file
 
@@ -192,9 +194,25 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 		pg.fail(ref.target, err)
 		return rels
 	}
+	// Each shape of the top level is turned into blocks as soon as it is
+	// read, and let go: what a page holds while it is read is what its
+	// shapes give, which the text budget bounds, not every shape it has
+	// (a shape's sheet takes over 500 bytes, and a page of instances of
+	// a master is a few dozen bytes a shape). What the bounds on reading
+	// leave out is counted apart and put back in the order it would come
+	// in had the shapes been read before any was walked, as are the
+	// page's own damage and the places that refer outside the file.
+	pg.readLost.Reset()
+	pg.readLost.Merge(&pg.lost)
+	pg.lost.Reset()
+	damaged := len(pg.damaged)
+	var outer outside.Places
 	s := &pg.s
-	r := reader{s: s, lost: &pg.lost}
-	var top []*shape
+	r := reader{s: s, lost: &pg.readLost, each: func(sh *shape) {
+		usePlaces(&outer, []*shape{sh}, pg.rels)
+		pg.unit++
+		pg.walk(sh, pg.toPage, nil, 0)
+	}}
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start {
 			continue
@@ -202,7 +220,7 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 		switch {
 		case s.Depth() == 1:
 		case s.Is(ns.Visio, "Shapes") && s.Depth() == 2:
-			top = append(top, r.shapes(0)...)
+			r.shapes(0)
 		default:
 			s.Skip()
 		}
@@ -212,15 +230,14 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 			d.exceeded.Store(true)
 		} else {
 			pg.failure = err
-			pg.damaged = append(pg.damaged, ref.target)
+			pg.damaged = slices.Insert(pg.damaged, damaged, ref.target)
 		}
 	}
 	c.Close()
-	pg.external = places(top, pg.rels)
-	for _, sh := range top {
-		pg.unit++
-		pg.walk(sh, pg.toPage, nil, 0)
-	}
+	pg.external = outer.Total(pg.rels)
+	pg.readLost.Merge(&pg.lost)
+	pg.lost.Reset()
+	pg.lost.Merge(&pg.readLost)
 	return rels
 }
 
@@ -232,20 +249,22 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 // master's place, counted with the master.
 func places(top []*shape, rels map[string]opc.Rel) int {
 	var p outside.Places
-	var walk func([]*shape)
-	walk = func(list []*shape) {
-		for _, sh := range list {
-			if sh.del {
-				continue
-			}
-			if sh.foreign != "" {
-				p.Use(rels, []byte(sh.foreign))
-			}
-			walk(sh.children)
-		}
-	}
-	walk(top)
+	usePlaces(&p, top, rels)
 	return p.Total(rels)
+}
+
+// usePlaces counts in p the places of the shapes of list, and of the
+// shapes they hold, for places.
+func usePlaces(p *outside.Places, list []*shape, rels map[string]opc.Rel) {
+	for _, sh := range list {
+		if sh.del {
+			continue
+		}
+		if sh.foreign != "" {
+			p.Use(rels, []byte(sh.foreign))
+		}
+		usePlaces(p, sh.children, rels)
+	}
 }
 
 // prompt puts first what a stencil says of a master: its prompt, the

@@ -186,6 +186,9 @@ type reader struct {
 	count int // shapes read so far from the part
 	lost  *warn.Lost
 	over  bool // a bound left shapes or rows out
+	// each, if set, is given each shape of the top level as soon as it
+	// is read, in place of shapes returning them all.
+	each func(*shape)
 }
 
 // shapes reads a Shapes element, whose Start token is current, and
@@ -213,7 +216,11 @@ func (r *reader) shapes(depth int) []*shape {
 			continue
 		}
 		r.count++
-		out = append(out, r.shape(depth))
+		if sh := r.shape(depth); depth == 0 && r.each != nil {
+			r.each(sh)
+		} else {
+			out = append(out, sh)
+		}
 	}
 	return out
 }
