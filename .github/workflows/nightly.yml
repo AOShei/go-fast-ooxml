@@ -1,10 +1,13 @@
 name: Nightly
 
 # Every fuzz target of .github/fuzz-targets.txt for 20 minutes, each in a
-# job of its own. What a target's fuzzing finds (the inputs that reach
+# job of its own, on the nights the run is due: after the code changed,
+# twice a week while it changed in the last four weeks, monthly
+# otherwise (.github/scripts/fuzz-due.sh). What a target's fuzzing finds (the inputs that reach
 # new code) is kept in the Actions cache, so that each night goes on from
 # where the last stopped. A failing input is kept as an artifact; it
-# becomes a seed under the package's testdata/fuzz with the fix. The
+# becomes a seed under the package's testdata/fuzz with the fix, and is
+# kept 14 days. The
 # repositories of the series fuzz at different hours, so that their jobs
 # do not wait on each other.
 
@@ -21,7 +24,34 @@ permissions:
   contents: read
 
 jobs:
+  # Whether a scheduled run is due (.github/scripts/fuzz-due.sh): after
+  # the code changed, twice a week while it changed in the last four
+  # weeks, monthly otherwise. A run started by hand always is.
+  due:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to find the last scheduled run that passed
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ] || .github/scripts/fuzz-due.sh; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "due=false" >> "$GITHUB_OUTPUT"
+          fi
+
   fuzz-targets:
+    needs: due
+    if: needs.due.outputs.due == 'true'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
@@ -75,6 +105,7 @@ jobs:
           name: failing-${{ matrix.target }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/failing
           if-no-files-found: ignore
+          retention-days: 14
       - name: Keep what was found for the next run
         id: save
         if: always()
