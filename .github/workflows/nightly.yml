@@ -1,0 +1,85 @@
+name: Nightly
+
+# Every fuzz target of .github/fuzz-targets.txt for 20 minutes, each in a
+# job of its own. What a target's fuzzing finds (the inputs that reach
+# new code) is kept in the Actions cache, so that each night goes on from
+# where the last stopped. A failing input is kept as an artifact; it
+# becomes a seed under the package's testdata/fuzz with the fix. The
+# repositories of the series fuzz at different hours, so that their jobs
+# do not wait on each other.
+
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fuzz targets the list leaves out
+        run: .github/scripts/fuzz-matrix.sh check
+      - id: list
+        run: echo "matrix=$(.github/scripts/fuzz-matrix.sh)" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: fuzz-targets
+    if: needs.fuzz-targets.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.fuzz-targets.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write # to drop the cache entries this run's entry replaces
+    env:
+      CACHE_PREFIX: fuzz-${{ matrix.pkg }}-${{ matrix.target }}-
+      CACHE_KEY: fuzz-${{ matrix.pkg }}-${{ matrix.target }}-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Restore what earlier runs found
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/fuzz-corpus
+          key: ${{ env.CACHE_KEY }}
+          restore-keys: ${{ env.CACHE_PREFIX }}
+      - name: Fuzz for 20 minutes
+        run: .github/scripts/fuzz.sh "${{ matrix.pkg }}" "${{ matrix.target }}" 20m ~/fuzz-corpus "${{ matrix.tags }}"
+      - name: Collect the failing input
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/failing"
+          git ls-files -z --others --exclude-standard -- ':(glob)**/testdata/fuzz/**' |
+            xargs -0 -r cp --parents -t "$RUNNER_TEMP/failing"
+      - name: Keep it
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failing-${{ matrix.target }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/failing
+          if-no-files-found: ignore
+      - name: Keep what was found for the next run
+        id: save
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/fuzz-corpus
+          key: ${{ env.CACHE_KEY }}
+      - name: Drop the older entries
+        if: always() && steps.save.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --key "$CACHE_PREFIX" --limit 100 --json id,key --jq '.[] | select(.key != env.CACHE_KEY) | .id' |
+            while read -r id; do gh cache delete "$id"; done
