@@ -79,6 +79,7 @@ type masterRef struct {
 	// however many shapes are instances of it.
 	external int
 	loaded   bool
+	cut      bool // the limit on text left some of its shapes out (hold)
 }
 
 // drawing is what the pages of a drawing share.
@@ -98,6 +99,12 @@ type drawing struct {
 	cells    atomic.Int64 // table cells that may still be kept
 	repeated atomic.Int64 // blocks that shapes may still take from masters and background pages
 	exceeded atomic.Bool  // the decompression budget ran out
+	// textLimit is Limits.MaxTextBytes, resolved; shared holds what the
+	// shapes of the masters read and the style sheets take, against it
+	// (hold), and stylesCut says it left style sheets out.
+	textLimit int64
+	shared    hold
+	stylesCut bool
 
 	mu      sync.Mutex
 	damaged []string // parts that could not be read in full
@@ -167,12 +174,13 @@ func (d *drawing) master(id int64) *masterRef {
 			}
 		}
 		d.load(m.target, func(s *xmlscan.Scanner) {
-			r := reader{s: s, lost: &m.lost}
+			r := reader{s: s, lost: &m.lost, hold: &d.shared}
 			for s.Next() != xmlscan.EOF {
 				if s.Kind() == xmlscan.Start && s.Is(ns.Visio, "Shapes") && s.Depth() == 2 {
 					m.top = append(m.top, r.shapes(0)...)
 				}
 			}
+			m.cut = r.cut
 		})
 		var index func([]*shape)
 		index = func(list []*shape) {
@@ -216,6 +224,11 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 	}
 	d.cells.Store(cfg.MaxCells)
 	d.repeated.Store(maxRepeated)
+	d.textLimit = gofastcore.ResolveLimit(0, gofastcore.DefaultMaxTextBytes)
+	if opts != nil {
+		d.textLimit = gofastcore.ResolveLimit(opts.Limits.MaxTextBytes, gofastcore.DefaultMaxTextBytes)
+	}
+	d.shared.limit = d.textLimit
 	dr := &Drawing{d: d}
 	dr.pool.New = func() any { return &page{d: d} }
 
@@ -346,7 +359,7 @@ func (d *drawing) parts() []int {
 // readStyles reads the style sheets of the document part: what the text
 // of a shape takes after when neither it nor its master says.
 func (d *drawing) readStyles(s *xmlscan.Scanner) {
-	r := reader{s: s, lost: &d.lost}
+	r := reader{s: s, lost: &d.lost, hold: &d.shared}
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start {
 			continue
@@ -355,17 +368,36 @@ func (d *drawing) readStyles(s *xmlscan.Scanner) {
 		case s.Depth() == 1:
 		case s.Is(ns.Visio, "StyleSheets") && s.Depth() == 2:
 		case s.Is(ns.Visio, "StyleSheet") && s.Depth() == 3:
+			if d.shared.full() {
+				d.stylesCut = true
+				s.Skip()
+				continue
+			}
 			st := newShape()
 			st.id = intAttr(s, "ID", -1)
 			st.textStyle = intAttr(s, "TextStyle", -1)
 			r.body(st, 0)
-			if st.id >= 0 && len(d.styles) < maxShapes {
+			cost := gofastcore.BlockCost + r.bytes
+			r.bytes = 0
+			if st.id < 0 {
+				continue
+			}
+			old, again := d.styles[st.id]
+			switch {
+			case len(d.styles) < maxShapes:
+				if again {
+					cost -= heldCost(old)
+				}
+				d.shared.held.Add(cost)
 				d.styles[st.id] = st
+			case !again:
+				d.lost.Add(warn.CapStyleSheets, 1)
 			}
 		default:
 			s.Skip()
 		}
 	}
+	d.stylesCut = d.stylesCut || r.cut
 }
 
 // readMasters reads the list of masters.
@@ -422,10 +454,12 @@ func (d *drawing) readMasters(name string) {
 					}
 				}
 				m.ref.target = m.target
-				if id >= 0 && m.target != "" && len(d.masters) < maxShapes {
-					if _, dup := d.masters[id]; !dup {
+				if _, dup := d.masters[id]; id >= 0 && m.target != "" && !dup {
+					if len(d.masters) < maxShapes {
 						d.masters[id] = m
 						d.order = append(d.order, m)
+					} else {
+						d.lost.Add(warn.CapMasters, 1)
 					}
 				}
 			default:
@@ -624,6 +658,9 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	if msg := names.Message(warn.DamagedOne, warn.DamagedMany); msg != "" {
 		add(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, msg)
+	}
+	if d.stylesCut {
+		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the style sheets past it are not read"))
 	}
 	if d.exceeded.Load() && len(tallies) == 0 {
 		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("no page was read"))

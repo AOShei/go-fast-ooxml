@@ -181,6 +181,15 @@ func TestTextLimitAlone(t *testing.T) {
 		{"shared formula over a sheet", sharedFormula, cells},
 		{"embedded documents eight deep, each with a bomb beside", nestedBesides, deep},
 		{"Visio master on every shape", visioMaster, nil},
+		// The same shapes on a background page, behind a page.
+		{"Visio master on every shape of a background page", visioBackground, nil},
+		// The same shapes in one group.
+		{"Visio master on every shape of a group", visioGroup, nil},
+		// A master of 1.7 million shapes, a kilobyte of text each, of
+		// which a page has an instance.
+		{"Visio master of 1.7 million shapes", visioBigMaster, nil},
+		// A field whose code is 1.6 GB (a field code is kept to 64 KiB).
+		{"field code of 1.6 GB", fieldCode, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -200,6 +209,63 @@ func TestTextLimitAlone(t *testing.T) {
 			}})
 		})
 	}
+}
+
+// TestVisioSharedSheets holds what a drawing reads once for all its
+// pages, its style sheets and masters, to the limit on text, and says
+// what the bound on their number leaves out. 300,000 style sheets of a
+// few bytes each are 300,000 sheets held; under a limit of 4 MiB those
+// past it are not read, and the document says so. A drawing lists
+// 300,000 masters: those past 262,144 are said to be left out.
+func TestVisioSharedSheets(t *testing.T) {
+	const n = 300_000
+	page := ooxmltest.VisioPage{Name: "P", Shapes: ooxmltest.VisioShape(1, 0, 0, 2, 1, ooxmltest.VisioText("A page."))}
+	var styles strings.Builder
+	for i := range n {
+		fmt.Fprintf(&styles, `<StyleSheet ID="%d"/>`, i)
+	}
+	data := ooxmltest.Visio{Styles: styles.String(), Pages: []ooxmltest.VisioPage{page}}.Package().Bytes()
+	read := func(l gofastcore.Limits) *gofastcore.Document {
+		doc, err := (&Extractor{}).Extract(context.Background(), bytes.NewReader(data), int64(len(data)), &gofastcore.Options{Limits: l})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	said := func(doc *gofastcore.Document, want string) {
+		t.Helper()
+		for _, w := range doc.Warnings {
+			if w.Code == gofastcore.WarnLimitExceeded && strings.Contains(w.Message, want) {
+				return
+			}
+		}
+		t.Errorf("no limit.exceeded saying %q: %v", want, doc.Warnings)
+	}
+	var doc *gofastcore.Document
+	u := limittest.Measure(func() { doc = read(gofastcore.Limits{MaxTextBytes: limittest.Low}) })
+	t.Logf("style sheets, limit on text 4 MiB: %v", u)
+	if u.Peak > limittest.Ceiling(limittest.Low) {
+		t.Errorf("held %d MiB, more than %d MiB", u.Peak>>20, limittest.Ceiling(limittest.Low)>>20)
+	}
+	said(doc, gofastcore.TextLimitMessage("the style sheets past it are not read"))
+	said(read(gofastcore.Limits{}), "style sheets past 262144 were not read (37856 style sheets)")
+
+	p := ooxmltest.Visio{Masters: []ooxmltest.VisioMaster{boxMaster()}, Pages: []ooxmltest.VisioPage{page}}.Package()
+	b, err := p.Part("visio/masters/masters.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := string(b)
+	rel := list[strings.Index(list, `<Rel r:id="`):]
+	rel = rel[:strings.Index(rel, "/>")+2]
+	var masters strings.Builder
+	masters.WriteString(list[:strings.Index(list, "<Master ")])
+	for i := range n {
+		fmt.Fprintf(&masters, `<Master ID="%d" Name="M">%s</Master>`, i+1, rel)
+	}
+	masters.WriteString(`</Masters>`)
+	data = pack(p, limittest.Member{Name: "visio/masters/masters.xml", Data: []byte(masters.String())})
+	said(read(gofastcore.Limits{}), "masters past 262144 were not read (37856 masters)")
 }
 
 // check builds an input and reads it under the limit on, at
@@ -354,6 +420,73 @@ func visioMaster() ([]byte, int64) {
 		Count: limittest.Ratio*limittest.High/1024 + 1,
 	}
 	return pack(p, limittest.Member{Name: "visio/pages/page1.xml", Big: &page}), page.Count * 1024
+}
+
+// visioShapes is the Shapes of a page or master: head, then body
+// repeated until it stands for limittest.Ratio*limittest.High bytes at per
+// bytes each, then tail.
+func visioShapes(root, head, body, tail string, per int64) (limittest.Repeat, int64) {
+	r := limittest.Repeat{
+		Head:  []byte(`<?xml version="1.0" encoding="UTF-8"?><` + root + ` xmlns="` + ooxmltest.NSVisio + `">` + head),
+		Body:  []byte(body),
+		Tail:  []byte(tail + `</` + root + `>`),
+		Count: limittest.Ratio*limittest.High/per + 1,
+	}
+	return r, r.Count * per
+}
+
+// boxMaster is a master whose one shape holds a kilobyte of text.
+func boxMaster() ooxmltest.VisioMaster {
+	long := strings.Repeat("Lorem ipsum dolor sit amet. ", 37)[:1024]
+	return ooxmltest.VisioMaster{Name: "Box", Shapes: ooxmltest.VisioShape(5, 0, 0, 2, 1, ooxmltest.VisioText(long))}
+}
+
+const instanceShape = `<Shape ID="2" Type="Shape" Master="1"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`
+
+// visioBackground is a drawing whose background page, behind its one
+// page, has 1.7 million shapes that each show a master's kilobyte of
+// text.
+func visioBackground() ([]byte, int64) {
+	v := ooxmltest.Visio{
+		Masters: []ooxmltest.VisioMaster{boxMaster()},
+		Pages:   []ooxmltest.VisioPage{{Name: "P", Back: "1"}, {Name: "B", Background: true}},
+	}
+	page, stands := visioShapes("PageContents", `<Shapes>`, instanceShape, `</Shapes>`, 1024)
+	return pack(v.Package(), limittest.Member{Name: "visio/pages/page2.xml", Big: &page}), stands
+}
+
+// visioGroup is a drawing whose page has one group of 1.7 million
+// shapes that each show a master's kilobyte of text.
+func visioGroup() ([]byte, int64) {
+	v := ooxmltest.Visio{Masters: []ooxmltest.VisioMaster{boxMaster()}, Pages: []ooxmltest.VisioPage{{Name: "P"}}}
+	page, stands := visioShapes("PageContents", `<Shapes><Shape ID="1" Type="Group"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Shapes>`,
+		instanceShape, `</Shapes></Shape></Shapes>`, 1024)
+	return pack(v.Package(), limittest.Member{Name: "visio/pages/page1.xml", Big: &page}), stands
+}
+
+// visioBigMaster is a drawing whose page has an instance of a master of
+// 1.7 million shapes, each with a kilobyte of text.
+func visioBigMaster() ([]byte, int64) {
+	long := strings.Repeat("Lorem ipsum dolor sit amet. ", 37)[:1024]
+	v := ooxmltest.Visio{
+		Masters: []ooxmltest.VisioMaster{{Name: "Big"}},
+		Pages:   []ooxmltest.VisioPage{{Name: "P", Shapes: `<Shape ID="1" Type="Group" Master="1"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/></Shape>`}},
+	}
+	shape := ooxmltest.VisioShape(5, 0, 0, 2, 1, ooxmltest.VisioText(long))
+	master, stands := visioShapes("MasterContents", `<Shapes>`, shape, `</Shapes>`, int64(len(shape)))
+	return pack(v.Package(), limittest.Member{Name: "visio/masters/master1.xml", Big: &master}), stands
+}
+
+// fieldCode is a document with one field whose code is 1.6 GB of "a ".
+func fieldCode() ([]byte, int64) {
+	doc := limittest.Repeat{
+		Head: []byte(`<?xml version="1.0" encoding="UTF-8"?><w:document` + ooxmltest.WordNS + `><w:body><w:p>` +
+			`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">`),
+		Body:  []byte("a "),
+		Tail:  []byte(`</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:body></w:document>`),
+		Count: limittest.Ratio * limittest.High / 2,
+	}
+	return pack(ooxmltest.Docx(""), limittest.Member{Name: "word/document.xml", Big: &doc}), doc.Len()
 }
 
 // styleChain is n paragraph styles s0 to s(n-1), each based on the next,

@@ -280,6 +280,27 @@ func (p *parser) fieldChar() {
 
 // cutCode cuts the code of f to maxFieldCode bytes, at the start of a
 // character, if it is longer, and marks it cut.
+// appendCode appends to code the text of the element whose Start token is
+// current, as xmlscan's AppendText does, but no more than cutCode can
+// keep: what is past maxFieldCode and the character it may end inside is
+// read and not kept, whatever the size of the element.
+func appendCode(s *xmlscan.Scanner, code []byte) []byte {
+	const most = maxFieldCode + utf8.UTFMax
+	depth := s.Depth()
+	for s.Depth() >= depth {
+		switch s.Next() {
+		case xmlscan.Text:
+			if room := most - len(code); room > 0 {
+				t := s.Text()
+				code = append(code, t[:min(len(t), room)]...)
+			}
+		case xmlscan.EOF:
+			return code
+		}
+	}
+	return code
+}
+
 func cutCode(f *field) {
 	if len(f.code) <= maxFieldCode {
 		return
@@ -1277,7 +1298,7 @@ func (p *parser) run(deleted bool) {
 				s.Skip()
 			default:
 				f := &p.fields[n-1]
-				f.code = s.AppendText(f.code)
+				f.code = appendCode(s, f.code)
 				cutCode(f)
 			}
 		default:

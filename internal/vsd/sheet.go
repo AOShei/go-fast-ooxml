@@ -2,7 +2,9 @@ package vsd
 
 import (
 	"strconv"
+	"sync/atomic"
 
+	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/xmlscan"
 	"github.com/AOShei/go-fast-ooxml/internal/ns"
 	"github.com/AOShei/go-fast-ooxml/internal/warn"
@@ -189,6 +191,49 @@ type reader struct {
 	// each, if set, is given each shape of the top level as soon as it
 	// is read, in place of shapes returning them all.
 	each func(*shape)
+	// hold, if set, bounds the shapes held while they are read by the
+	// limit on text; cut says it left shapes out.
+	hold  *hold
+	cut   bool
+	bytes int64 // what the sheets read take besides BlockCost, not yet counted in hold (heldCost)
+}
+
+// hold counts what the shapes held take, each as if it were a block of its
+// text and a table of its rows (gofastcore.BlockCost and CellCost, and
+// their bytes), and stops the reading of more once that is past the limit
+// on text (Limits.MaxTextBytes). A page holds the shapes of a group, a
+// master all its shapes, read whole before they are shown; the limit, not
+// the fixed bound on shapes, is what bounds them. The whole limit is
+// compared, not what is left of it, so that where shapes are left out
+// does not depend on the order pages are read in.
+type hold struct {
+	limit int64
+	held  atomic.Int64
+}
+
+// full reports whether the shapes held take more than the limit.
+func (h *hold) full() bool { return h.held.Load() > h.limit }
+
+// heldCost is what a shape read takes (hold), without the shapes it
+// holds, which count for themselves. The reader counts the same as it
+// reads (reader.bytes).
+func heldCost(sh *shape) int64 {
+	n := int64(gofastcore.BlockCost)
+	for _, t := range sh.text {
+		n += int64(len(t.text))
+	}
+	for _, sec := range sh.sections {
+		if sec == nil {
+			continue
+		}
+		for _, rw := range sec.rows {
+			n += int64(gofastcore.CellCost + len(rw.name))
+			for k, v := range rw.cells {
+				n += int64(gofastcore.CellCost + len(k) + len(v))
+			}
+		}
+	}
+	return n
 }
 
 // shapes reads a Shapes element, whose Start token is current, and
@@ -215,8 +260,18 @@ func (r *reader) shapes(depth int) []*shape {
 			s.Skip()
 			continue
 		}
+		if r.hold != nil && r.hold.full() {
+			r.cut = true
+			s.Skip()
+			continue
+		}
 		r.count++
-		if sh := r.shape(depth); depth == 0 && r.each != nil {
+		sh := r.shape(depth)
+		if r.hold != nil {
+			r.hold.held.Add(gofastcore.BlockCost + r.bytes)
+		}
+		r.bytes = 0
+		if depth == 0 && r.each != nil {
 			r.each(sh)
 		} else {
 			out = append(out, sh)
@@ -356,11 +411,13 @@ func (r *reader) section(sec *section, id secID) {
 						rw.cells = map[string]string{}
 					}
 					rw.cells[string(n)] = string(v)
+					r.bytes += int64(gofastcore.CellCost + len(n) + len(v))
 				}
 			}
 			s.Skip()
 		}
 		sec.rows = append(sec.rows, rw)
+		r.bytes += int64(gofastcore.CellCost + len(rw.name))
 	}
 }
 
@@ -371,6 +428,7 @@ func (r *reader) text(sh *shape) {
 	add := func(t tok) {
 		if len(sh.text) < maxTokens {
 			sh.text = append(sh.text, t)
+			r.bytes += int64(len(t.text))
 		} else {
 			r.over = true
 			r.lost.Add(warn.CapShapeText, 1)

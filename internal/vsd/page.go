@@ -65,6 +65,8 @@ type page struct {
 	damaged  []string
 	lost     warn.Lost
 	readLost warn.Lost // what the bounds on reading the page's shapes left out, while they are read (content)
+	hold     hold      // what the shapes of the top-level shape being read take
+	held     bool      // the limit on text left shapes out: of a group, a master or a background page
 	unread   map[string]int
 	external int // places of the part read that refer outside the file
 
@@ -78,6 +80,9 @@ func (pg *page) reset(ref *pageRef, room *gofastcore.TextBudget) {
 	pg.blocks, pg.placed, pg.unit = pg.blocks[:0], pg.placed[:0], 0
 	pg.anchors, pg.ids, pg.ends = pg.d.comment != "", pg.ids[:0], nil
 	pg.removed, pg.full, pg.repeat, pg.cellsOut, pg.sawImage, pg.failure = 0, false, false, false, false, nil
+	pg.held = false
+	pg.hold.limit = pg.d.textLimit
+	pg.hold.held.Store(0)
 	pg.damaged, pg.unread, pg.external = nil, nil, 0
 	pg.lost.Reset()
 	pg.width, pg.height = round(ref.width*points), round(ref.height*points)
@@ -147,6 +152,10 @@ func (pg *page) read(ctx context.Context, index int, ref *pageRef) *unit.Result 
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the page is cut off there"))
 		res.Limited = true
 	}
+	if pg.held {
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the shapes past it are not read"))
+		res.Limited = true
+	}
 	if pg.repeat {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "text that shapes of the page take from their masters, or from background pages, is left out: the pages of the drawing repeat more of it than is kept")
 		res.Limited = true
@@ -208,10 +217,11 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 	damaged := len(pg.damaged)
 	var outer outside.Places
 	s := &pg.s
-	r := reader{s: s, lost: &pg.readLost, each: func(sh *shape) {
+	r := reader{s: s, lost: &pg.readLost, hold: &pg.hold, each: func(sh *shape) {
 		usePlaces(&outer, []*shape{sh}, pg.rels)
 		pg.unit++
 		pg.walk(sh, pg.toPage, nil, 0)
+		pg.hold.held.Store(0) // let go
 	}}
 	for s.Next() != xmlscan.EOF {
 		if s.Kind() != xmlscan.Start {
@@ -235,6 +245,7 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 	}
 	c.Close()
 	pg.external = outer.Total(pg.rels)
+	pg.held = pg.held || r.cut
 	pg.readLost.Merge(&pg.lost)
 	pg.lost.Reset()
 	pg.lost.Merge(&pg.readLost)
@@ -538,6 +549,7 @@ func (pg *page) walk(sh *shape, parent dml.Matrix, master *masterRef, depth int)
 	d := pg.d
 	if sh.master >= 0 {
 		master = d.master(sh.master)
+		pg.held = pg.held || master != nil && master.cut
 	}
 	v := view{d: d, s: sh, master: master}
 	if master != nil {

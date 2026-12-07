@@ -39,6 +39,8 @@ const (
 	CapShapeDepth
 	CapShapeRows
 	CapShapeText
+	CapMasters
+	CapStyleSheets
 	CapBackPages
 	CapRecordsets
 	CapRecordColumns
@@ -129,6 +131,8 @@ var caps = [numCaps]capInfo{
 	CapShapeDepth:    {"shapes in groups nested more than " + itoa(MaxShapeDepth) + " deep were not read", "shape", "shapes"},
 	CapShapeRows:     {"rows of a section of a shape past " + itoa(MaxShapeRows) + " were not read (formats of text, fields, shape data, links)", "row", "rows"},
 	CapShapeText:     {"text of a shape past " + itoa(MaxShapeText) + " runs, fields and paragraph marks was not read", "shape", "shapes"},
+	CapMasters:       {"masters past " + itoa(MaxShapes) + " were not read", "master", "masters"},
+	CapStyleSheets:   {"style sheets past " + itoa(MaxShapes) + " were not read", "style sheet", "style sheets"},
 	CapBackPages:     {"background pages behind a page past " + itoa(MaxBackPages) + " in turn, or that lead back to a page already shown, were not read", "page", "pages"},
 	CapRecordsets:    {"data recordsets past " + itoa(MaxRecordsets) + " were not read", "recordset", "recordsets"},
 	CapRecordColumns: {"columns of a data recordset past " + itoa(MaxRecordColumns) + " were not read", "column", "columns"},
