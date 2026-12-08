@@ -1,0 +1,5 @@
+places? (they|it) (came|come|comes) from
+places? in the file (they|it) (came|come|comes) from
+tables,? and (the )?places
+tables and where (they|it)
+has its place
