@@ -5,10 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
-	"github.com/AOShei/go-fast-ooxml/internal/warn"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 )
 
 // axis is what is known of one axis of a chart.

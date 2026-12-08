@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/unit"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/unit"
 )
 
 // Rows reads the cells of the sheet with the given index a band of rows

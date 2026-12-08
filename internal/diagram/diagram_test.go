@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-ooxml/internal/dml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/theme"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/theme"
 )
 
 const (

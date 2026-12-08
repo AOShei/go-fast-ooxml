@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // What speaker notes are, in .pptx as go-fast-msbin reads them in .ppt:

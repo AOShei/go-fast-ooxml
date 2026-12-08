@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 var speedTargets = flag.Bool("speed", false, "hold the large files to the speed targets too (needs a quiet machine)")

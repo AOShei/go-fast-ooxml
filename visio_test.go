@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	gofastooxml "github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	gofastooxml "github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // visio reads a drawing built from v, which must give a valid document.

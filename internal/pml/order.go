@@ -1,9 +1,9 @@
 package pml
 
 import (
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/order"
-	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/order"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
 )
 
 type item = order.Item

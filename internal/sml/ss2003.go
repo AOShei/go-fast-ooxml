@@ -8,17 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/numfmt"
-	"github.com/AOShei/go-fast-core/symbol"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/formula"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/stored"
-	"github.com/AOShei/go-fast-ooxml/internal/warn"
-	"github.com/AOShei/go-fast-ooxml/internal/xmlindex"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/numfmt"
+	"github.com/go-fast-docs/go-fast-core/symbol"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/formula"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/stored"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/xmlindex"
 )
 
 // SpreadsheetML 2003 is the XML spreadsheet of Excel 2002 and 2003 ("XML

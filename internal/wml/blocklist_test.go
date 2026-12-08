@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A blockList gives back the blocks in order, whatever their number,

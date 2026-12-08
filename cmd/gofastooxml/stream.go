@@ -7,8 +7,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml"
 )
 
 // streamJSON writes the document f holds as JSON a part at a time, as

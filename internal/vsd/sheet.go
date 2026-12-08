@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
-	"github.com/AOShei/go-fast-ooxml/internal/warn"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 )
 
 // A Visio drawing describes every shape by a sheet of cells, as a

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
-	. "github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml"
+	. "github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // An Excel binary workbook is read into what the XML of an .xlsx file

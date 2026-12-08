@@ -3,9 +3,9 @@ package vsd
 import (
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
 )
 
 // Shape data is what Visio's Shape Data window shows of a shape: a label

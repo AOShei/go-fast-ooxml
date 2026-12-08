@@ -44,7 +44,7 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"github.com/AOShei/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 )
 
 // Errors, each wrapped with what was wrong.

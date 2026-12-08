@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/wml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/wml"
 )
 
 // Defaults for the limits of gofastcore.Options.Limits, used where a limit

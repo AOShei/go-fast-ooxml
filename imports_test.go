@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // The packages that read a file's content work on the bytes they are

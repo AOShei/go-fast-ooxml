@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
 )
 
 // A relationship outside the package counts unless it is a hyperlink or

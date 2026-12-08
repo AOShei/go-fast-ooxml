@@ -4,15 +4,15 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/props"
-	"github.com/AOShei/go-fast-ooxml/internal/sml"
-	"github.com/AOShei/go-fast-ooxml/internal/wml"
-	"github.com/AOShei/go-fast-ooxml/internal/wordml"
-	"github.com/AOShei/go-fast-ooxml/internal/xmlindex"
-	"github.com/AOShei/go-fast-ooxml/internal/xmlroot"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/props"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/sml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/wml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/wordml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/xmlindex"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/xmlroot"
 )
 
 // The Office formats saved as one XML file are told by their root

@@ -24,4 +24,4 @@ BenchmarkEncrypted/large.xlsx/standard/all-24            	       6	 173851379 ns
 BenchmarkEncrypted/large.xlsx/standard/all-24            	       6	 175379825 ns/op	 114.40 MB/s
 BenchmarkEncrypted/large.xlsx/standard/all-24            	       6	 176176165 ns/op	 113.89 MB/s
 PASS
-ok  	github.com/AOShei/go-fast-ooxml	27.387s
+ok  	github.com/go-fast-docs/go-fast-ooxml	27.387s

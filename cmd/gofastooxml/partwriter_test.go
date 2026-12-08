@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // The part writer (from go-fast-msbin, whose command shares it) writes the

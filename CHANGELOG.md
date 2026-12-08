@@ -5,6 +5,12 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [0.14.0] - 2026-12-08
+
+- **The module moved to `github.com/go-fast-docs/go-fast-ooxml`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-ooxml`, from the Go module proxy.
+- Pins go-fast-core v0.5.0, the same move for core: its types now come from `github.com/go-fast-docs/go-fast-core`, which is why the minor version goes up. The documents the library returns are unchanged.
+- The command's note for an embedded file it does not read, which points to the command gofast and appears in the document's warnings, names `github.com/go-fast-docs/go-fast`.
+
 ## [0.13.4] - 2026-12-07
 
 What a file stands for no longer decides what is held while it is read: readers held memory in proportion to what the file stands for, not to the limit they were read under. Measured by `TestAmplification` (go-fast-core's `limittest`: the peak heap at a limit of 4 and 16 MiB, which may not pass 16 times the limit and 32 MiB; a case about the text limit sets `MaxDecodedBytes` to the same limit) and by `TestTextLimitAlone`, which reads the inputs of the text-limit fixes under `MaxTextBytes` alone. Output is unchanged for a document that reaches no limit.

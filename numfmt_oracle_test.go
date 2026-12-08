@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/numfmt"
-	"github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/numfmt"
+	"github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // The number formats and values of the comparison with LibreOffice. Every
@@ -81,7 +81,7 @@ func colName(i int) string {
 // module this build uses.
 func numfmtTable(t *testing.T) (path string, data []byte) {
 	t.Helper()
-	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/AOShei/go-fast-core")
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/go-fast-docs/go-fast-core")
 	cmd.Dir = ooxmltest.Root(t)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()

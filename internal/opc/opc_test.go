@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 var noLimits = Limits{MaxDecodedBytes: math.MaxInt64}

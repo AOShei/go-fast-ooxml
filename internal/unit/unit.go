@@ -6,8 +6,8 @@ package unit
 import (
 	"context"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
 )
 
 // Result is what reading one part gives: the part, and what reading it
