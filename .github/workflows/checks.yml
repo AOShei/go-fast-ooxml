@@ -59,6 +59,9 @@ jobs:
             exit 0
           fi
           named=v$(sed -nE 's/^## \[?v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | head -1)
+          # gorelease compares only with the newest version the module proxy
+          # lists, which may not yet know a release just tagged: ask for it.
+          go list -m "$(go list -m)@$last" > /dev/null
           status=0
           go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261206190424-7640f1e0f9bf -base="$last" > "$RUNNER_TEMP/api.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/api.txt"
@@ -76,5 +79,29 @@ jobs:
             exit 1
           elif [ "${named%.*}" = "${last%.*}" ]; then
             echo "::error::The API changed incompatibly since $last, but the CHANGELOG names $named: raise the minor version."
+            exit 1
+          fi
+
+  # The one check of this workflow that the branch ruleset requires: every
+  # job above passed or was skipped. Matrix entries name versions, which
+  # change; this name does not.
+  checks-ok:
+    if: always()
+    needs: [staticcheck, govulncheck, api]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      # needs.*.result does not see one entry of a matrix cancelled (a job
+      # that got no runner), so every other job of this attempt is checked.
+      - name: Every job passed or was skipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq ".jobs[] | select(.name != \"$GITHUB_JOB\") | \"\(.conclusion) \(.name)\"" > "$RUNNER_TEMP/jobs.txt"
+          cat "$RUNNER_TEMP/jobs.txt"
+          if grep -v -E '^(success|skipped) ' "$RUNNER_TEMP/jobs.txt"; then
+            echo "::error::Not every job passed."
             exit 1
           fi

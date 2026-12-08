@@ -1,0 +1,11 @@
+# The versions of the actions the workflows use, once a week, in one pull
+# request. The go-fast modules are pinned by hand, release by release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
