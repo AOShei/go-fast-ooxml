@@ -59,6 +59,9 @@ jobs:
             exit 0
           fi
           named=v$(sed -nE 's/^## \[?v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | head -1)
+          # gorelease compares only with the newest version the module proxy
+          # lists, which may not yet know a release just tagged: ask for it.
+          go list -m "$(go list -m)@$last" > /dev/null
           status=0
           go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261206190424-7640f1e0f9bf -base="$last" > "$RUNNER_TEMP/api.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/api.txt"
