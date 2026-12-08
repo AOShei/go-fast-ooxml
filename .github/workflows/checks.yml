@@ -89,7 +89,19 @@ jobs:
     if: always()
     needs: [staticcheck, govulncheck, api]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
-      - run: echo "every job passed or was skipped"
+      # needs.*.result does not see one entry of a matrix cancelled (a job
+      # that got no runner), so every other job of this attempt is checked.
+      - name: Every job passed or was skipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq ".jobs[] | select(.name != \"$GITHUB_JOB\") | \"\(.conclusion) \(.name)\"" > "$RUNNER_TEMP/jobs.txt"
+          cat "$RUNNER_TEMP/jobs.txt"
+          if grep -v -E '^(success|skipped) ' "$RUNNER_TEMP/jobs.txt"; then
+            echo "::error::Not every job passed."
+            exit 1
+          fi
