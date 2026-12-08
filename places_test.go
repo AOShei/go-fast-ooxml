@@ -8,8 +8,8 @@ import (
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
-// Every block of a Word document has its place: the bytes of its element
-// in the member it comes from, the body's members named by Part.Path, a
+// Every block of a Word document records its location: the bytes of its
+// element in its member, the body's members named by Part.Path, a
 // footnote's or a header's by Loc.Path; a table's rows each theirs. The
 // pages of Word's last layout are given where its marks agree with the
 // page count it stored, and not where they do not.
