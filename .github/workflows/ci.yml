@@ -141,3 +141,15 @@ jobs:
         run: |
           extra=$(go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v '^github.com/go-fast-docs/go-fast-' || true)
           if [ -n "$extra" ]; then echo "unexpected packages:"; echo "$extra"; exit 1; fi
+
+  # The one check of this workflow that the branch ruleset requires: every
+  # job above passed or was skipped. Matrix entries name versions, which
+  # change; this name does not.
+  ci-ok:
+    if: always()
+    needs: [test, dependencies]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "every job passed or was skipped"

@@ -78,3 +78,15 @@ jobs:
             echo "::error::The API changed incompatibly since $last, but the CHANGELOG names $named: raise the minor version."
             exit 1
           fi
+
+  # The one check of this workflow that the branch ruleset requires: every
+  # job above passed or was skipped. Matrix entries name versions, which
+  # change; this name does not.
+  checks-ok:
+    if: always()
+    needs: [staticcheck, govulncheck, api]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "every job passed or was skipped"
