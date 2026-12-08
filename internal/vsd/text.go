@@ -3,10 +3,10 @@ package vsd
 import (
 	"strconv"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/blocktext"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-ooxml/internal/dml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/blocktext"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
 )
 
 // The bits of a Character row's Style cell.

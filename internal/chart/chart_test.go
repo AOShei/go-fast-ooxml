@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"github.com/AOShei/go-fast-ooxml/internal/warn"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
 )
 
 const (

@@ -16,8 +16,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/AOShei/go-fast-core/opc"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-core/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
 )
 
 // Errors of go-fast-core's opc, which this package returns as they are.

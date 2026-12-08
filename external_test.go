@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // externalCount returns the number input.external_reference gives, 0 if

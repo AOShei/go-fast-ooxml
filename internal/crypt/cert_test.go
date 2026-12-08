@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/AOShei/go-fast-ooxml/internal/crypt"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/crypt"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // person is a key and its certificate, made once for all the tests.

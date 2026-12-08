@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-ooxml/internal/crypt"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/crypt"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 func content(n int, seed int64) []byte {

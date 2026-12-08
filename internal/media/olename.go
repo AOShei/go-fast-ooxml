@@ -6,8 +6,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/AOShei/go-fast-core/cfb"
-	"github.com/AOShei/go-fast-core/oleobject"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-core/oleobject"
 )
 
 // With no child extractor, an OLE object is named and typed, and its file

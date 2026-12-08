@@ -12,7 +12,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/AOShei/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 )
 
 // Kind is what an input is.

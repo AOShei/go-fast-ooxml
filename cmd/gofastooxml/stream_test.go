@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // whole is the JSON of the document read whole, as the command wrote it

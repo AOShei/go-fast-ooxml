@@ -6,11 +6,11 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/formula"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
-	"github.com/AOShei/go-fast-ooxml/internal/warn"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/formula"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 )
 
 // What a cell holds besides what it shows (gofastcore.CellDetail): with

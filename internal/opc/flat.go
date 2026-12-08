@@ -8,10 +8,10 @@ import (
 	"io"
 	"slices"
 
-	"github.com/AOShei/go-fast-core/opc"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/xmlindex"
-	"github.com/AOShei/go-fast-ooxml/internal/xmlroot"
+	"github.com/go-fast-docs/go-fast-core/opc"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/xmlindex"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/xmlroot"
 )
 
 // A Flat OPC package is a package written as one XML document instead of

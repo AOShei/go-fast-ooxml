@@ -10,11 +10,11 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/envelope"
-	"github.com/AOShei/go-fast-ooxml/internal/crypt"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/envelope"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/crypt"
 )
 
 var compoundSignature = []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}

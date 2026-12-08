@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // hrLine is Word's Horizontal Line as Word writes it: a VML rectangle

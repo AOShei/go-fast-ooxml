@@ -4,7 +4,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/AOShei/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 )
 
 // Counts is what a scanner read as U+FFFD in a part, and what its bounds

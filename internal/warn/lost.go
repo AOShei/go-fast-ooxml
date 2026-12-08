@@ -5,11 +5,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/opc"
-	"github.com/AOShei/go-fast-core/vba"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/opc"
+	"github.com/go-fast-docs/go-fast-core/vba"
 )
 
 // Cap is a fixed bound of this library that can leave content out. Each

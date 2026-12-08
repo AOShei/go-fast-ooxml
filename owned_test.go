@@ -6,9 +6,9 @@ import (
 	"io"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	gofastooxml "github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	gofastooxml "github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // TestOwnedChild: an embedded file is handed to the child extractor as

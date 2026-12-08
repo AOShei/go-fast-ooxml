@@ -5,7 +5,7 @@ Extracts Word, Excel, PowerPoint and Visio files (`.docx`, `.xlsx`, `.pptx`,
 binary workbooks, `.xlsb`, any of these saved as one XML file, Flat OPC,
 and Office 2003's XML formats, WordprocessingML 2003 and SpreadsheetML
 2003) into the shared go-fast document model,
-[`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
+[`gofastcore.Document`](https://github.com/go-fast-docs/go-fast-core). Standard
 library and go-fast modules only.
 
 **Status: v0.13.3 (2026-12-04), on go-fast-core v0.4.6 (schema 0.4).** What changed in each release is in
@@ -103,8 +103,8 @@ costs. On one of the large generated files, `GOGC=400` saves 6 to 8%.
 
 ```go
 import (
-    "github.com/AOShei/go-fast-core"
-    "github.com/AOShei/go-fast-ooxml"
+    "github.com/go-fast-docs/go-fast-core"
+    "github.com/go-fast-docs/go-fast-ooxml"
 )
 
 // The whole file as one document, in the model every go-fast library shares.
@@ -369,7 +369,7 @@ fast, with the same bands.
 ## The command
 
 ```sh
-go install github.com/AOShei/go-fast-ooxml/cmd/gofastooxml@latest
+go install github.com/go-fast-docs/go-fast-ooxml/cmd/gofastooxml@latest
 
 gofastooxml report.docx                      # the document as JSON
 gofastooxml -format markdown deck.pptx       # or markdown, or text
@@ -417,7 +417,7 @@ reported on standard error and makes the exit status 1; the other inputs
 are still read. Unless `-quiet` is given, a line on standard error names
 the files that have a warning of severity error. Office
 files embedded in a document are extracted too, into its `children`.
-Embedded files of other formats are listed only, with `child.unsupported`, whose message says so: the umbrella command `gofast` of [go-fast](https://github.com/AOShei/go-fast) reads documents with files of other formats in them.
+Embedded files of other formats are listed only, with `child.unsupported`, whose message says so: the umbrella command `gofast` of [go-fast](https://github.com/go-fast-docs/go-fast) reads documents with files of other formats in them.
 
 ## Office files saved as XML
 

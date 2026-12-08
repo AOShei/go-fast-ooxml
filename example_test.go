@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml"
 )
 
 // The whole of a file as one document.

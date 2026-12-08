@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb"
-	"github.com/AOShei/go-fast-core/cfb/cfbtest"
-	"github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/crypt"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-core/cfb/cfbtest"
+	"github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/crypt"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // withoutDecrypted returns the document's JSON form without what differs

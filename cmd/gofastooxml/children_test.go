@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml"
 )
 
 // TestChildren: an embedded file that is not an Office file is listed
@@ -43,7 +43,7 @@ func TestChildren(t *testing.T) {
 			t.Errorf("%s: %+v, want %s", c.name, doc.Warnings, c.code)
 			continue
 		}
-		if got := strings.Contains(doc.Warnings[0].Message, "gofast of github.com/AOShei/go-fast"); got != c.gofast {
+		if got := strings.Contains(doc.Warnings[0].Message, "gofast of github.com/go-fast-docs/go-fast"); got != c.gofast {
 			t.Errorf("%s: message %q", c.name, doc.Warnings[0].Message)
 		}
 	}

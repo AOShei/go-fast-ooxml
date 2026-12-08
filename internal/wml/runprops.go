@@ -1,10 +1,10 @@
 package wml
 
 import (
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/symbol"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/symbol"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
 )
 
 // What the file declares about the display of a run of text is in its

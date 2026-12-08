@@ -1,12 +1,12 @@
 package pml
 
 import (
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-ooxml/internal/chart"
-	"github.com/AOShei/go-fast-ooxml/internal/diagram"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
-	"github.com/AOShei/go-fast-ooxml/internal/warn"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/chart"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/diagram"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 )
 
 // chart reads the chart a graphic frame shows (c:chart or cx:chart, whose

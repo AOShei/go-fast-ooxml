@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	gofastooxml "github.com/AOShei/go-fast-ooxml"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	gofastooxml "github.com/go-fast-docs/go-fast-ooxml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // Parts whose names hold a control character (C1, and U+0000 through a

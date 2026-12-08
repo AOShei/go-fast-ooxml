@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/symbol"
-	"github.com/AOShei/go-fast-core/xmlscan"
-	"github.com/AOShei/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/symbol"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
 )
 
 // stringTable is a workbook's shared strings: text that cells refer to by

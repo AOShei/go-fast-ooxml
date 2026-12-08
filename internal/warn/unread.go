@@ -1,6 +1,6 @@
 package warn
 
-import "github.com/AOShei/go-fast-core"
+import "github.com/go-fast-docs/go-fast-core"
 
 // The kinds of content counted in input.unread_content, each named for
 // one piece. Every reader counts by these names, and Unread words the

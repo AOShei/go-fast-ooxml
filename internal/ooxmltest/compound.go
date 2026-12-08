@@ -21,7 +21,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/AOShei/go-fast-core/cfb/cfbtest"
+	"github.com/go-fast-docs/go-fast-core/cfb/cfbtest"
 )
 
 // This file writes what the library only reads: packages encrypted with a

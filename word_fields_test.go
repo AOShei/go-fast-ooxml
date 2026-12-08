@@ -3,8 +3,8 @@ package gofastooxml_test
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // Helpers for Word fields: a field written in pieces (w:fldChar and

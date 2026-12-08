@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // Every bound has a message, which names the bound's number and a unit.

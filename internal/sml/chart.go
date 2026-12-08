@@ -1,11 +1,11 @@
 package sml
 
 import (
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-ooxml/internal/chart"
-	"github.com/AOShei/go-fast-ooxml/internal/diagram"
-	"github.com/AOShei/go-fast-ooxml/internal/dml"
-	"github.com/AOShei/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/chart"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/diagram"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
 )
 
 // chart reads a chart drawn on the sheet: a caption with its title and

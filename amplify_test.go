@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/limittest"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/limittest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // A small file that stands for far more than it is costs memory in

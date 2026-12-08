@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // Words splits text into the words that the scorers compare.

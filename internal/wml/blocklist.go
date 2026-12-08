@@ -1,6 +1,6 @@
 package wml
 
-import "github.com/AOShei/go-fast-core"
+import "github.com/go-fast-docs/go-fast-core"
 
 // chunkBlocks is the number of blocks a chunk of a blockList holds.
 const chunkBlocks = 1024

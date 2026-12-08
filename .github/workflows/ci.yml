@@ -135,9 +135,9 @@ jobs:
           go-version: stable
       - name: Only go-fast-core may be required
         run: |
-          extra=$(go list -m all | awk 'NR>1 {print $1}' | grep -v '^github.com/AOShei/go-fast-core$' || true)
+          extra=$(go list -m all | awk 'NR>1 {print $1}' | grep -v '^github.com/go-fast-docs/go-fast-core$' || true)
           if [ -n "$extra" ]; then echo "unexpected modules:"; echo "$extra"; exit 1; fi
       - name: Only standard library and go-fast packages may be imported
         run: |
-          extra=$(go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v '^github.com/AOShei/go-fast-' || true)
+          extra=$(go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v '^github.com/go-fast-docs/go-fast-' || true)
           if [ -n "$extra" ]; then echo "unexpected packages:"; echo "$extra"; exit 1; fi

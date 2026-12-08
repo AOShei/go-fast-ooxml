@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // The corpus is downloaded, not committed, so files may be absent. Every

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core/cfb"
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // sameAsUnwrap checks that nameObject, reading as little of the object as

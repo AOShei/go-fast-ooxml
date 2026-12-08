@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-ooxml/internal/ooxmltest"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
 // TestAPISnapshot holds the package's exported declarations to
@@ -36,7 +36,7 @@ func TestAPISnapshot(t *testing.T) {
 		}
 		files = append(files, file)
 	}
-	pkg, err := doc.NewFromFiles(fset, files, "github.com/AOShei/go-fast-ooxml")
+	pkg, err := doc.NewFromFiles(fset, files, "github.com/go-fast-docs/go-fast-ooxml")
 	if err != nil {
 		t.Fatal(err)
 	}

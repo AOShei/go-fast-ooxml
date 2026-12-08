@@ -4,7 +4,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A sheet is a grid with no end, and what a person sees on it as "a
