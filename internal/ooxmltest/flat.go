@@ -68,9 +68,22 @@ func FlatOPC(data []byte) (flat []byte, ok bool) {
 	if !found {
 		return nil, false
 	}
-	var out bytes.Buffer
-	out.WriteString(`<?xml version="1.0" standalone="yes"?>` + "\n")
-	out.WriteString(`<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">`)
+	// The members are read first and the output's length counted, so that
+	// it is written into one array of that length: a growing buffer holds
+	// its old and its new array at once, up to three times its final
+	// length, and the corpus has files whose Flat OPC form is over a
+	// hundred megabytes.
+	const (
+		head = `<?xml version="1.0" standalone="yes"?>` + "\n" + `<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">`
+		tail = "\n</pkg:package>\n"
+	)
+	type member struct {
+		open string // the pkg:part start tag, after its new line
+		xml  bool   // data is XML put inline, not bytes put in base64
+		data []byte
+	}
+	var members []member
+	size := len(head) + len(tail)
 	seen := map[string]bool{}
 	for _, f := range zr.File {
 		name := strings.TrimLeft(strings.ReplaceAll(f.Name, "\\", "/"), "/")
@@ -87,26 +100,44 @@ func FlatOPC(data []byte) (flat []byte, ok bool) {
 		if !has {
 			ct = defaults[strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))]
 		}
-		out.WriteString("\n<pkg:part pkg:name=\"/" + attr(name) + "\" pkg:contentType=\"" + attr(ct) + "\">")
+		p := member{open: "\n<pkg:part pkg:name=\"/" + attr(name) + "\" pkg:contentType=\"" + attr(ct) + "\">"}
+		size += len(p.open) + len("</pkg:part>")
 		if inline, ok := inlineXML(b); ok {
-			out.WriteString("<pkg:xmlData>")
-			out.Write(inline)
-			out.WriteString("</pkg:xmlData>")
+			p.xml, p.data = true, inline
+			size += len("<pkg:xmlData>") + len(inline) + len("</pkg:xmlData>")
 		} else {
-			out.WriteString("<pkg:binaryData>")
-			enc := base64.StdEncoding.EncodeToString(b)
-			for len(enc) > 76 {
-				out.WriteString(enc[:76])
-				out.WriteString("\r\n")
-				enc = enc[76:]
-			}
-			out.WriteString(enc)
-			out.WriteString("</pkg:binaryData>")
+			p.data = b
+			enc := base64.StdEncoding.EncodedLen(len(b))
+			size += len("<pkg:binaryData>") + enc + 2*max((enc-1)/76, 0) + len("</pkg:binaryData>")
 		}
-		out.WriteString("</pkg:part>")
+		members = append(members, p)
 	}
-	out.WriteString("\n</pkg:package>\n")
-	return out.Bytes(), true
+	out := make([]byte, 0, size)
+	out = append(out, head...)
+	for i, p := range members {
+		out = append(out, p.open...)
+		if p.xml {
+			out = append(out, "<pkg:xmlData>"...)
+			out = append(out, p.data...)
+			out = append(out, "</pkg:xmlData>"...)
+		} else {
+			// 57 bytes are 76 characters of base64, a line.
+			out = append(out, "<pkg:binaryData>"...)
+			for b := p.data; len(b) > 0; {
+				n := min(len(b), 57)
+				if len(b) < len(p.data) {
+					out = append(out, "\r\n"...)
+				}
+				out = base64.StdEncoding.AppendEncode(out, b[:n])
+				b = b[n:]
+			}
+			out = append(out, "</pkg:binaryData>"...)
+		}
+		out = append(out, "</pkg:part>"...)
+		members[i] = member{} // written: its bytes can go
+	}
+	out = append(out, tail...)
+	return out, true
 }
 
 func attr(s string) string {
