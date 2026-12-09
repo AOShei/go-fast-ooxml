@@ -247,7 +247,11 @@ with warnings that say what could not.
   the 1,024th of one tag, values, names and namespace declarations cut,
   elements nested too deep) is said on the document with go-fast-core's
   words, each with its number ("bounds of the XML scanner reached: 76
-  attributes past the most kept of one tag not read").
+  attributes past the most kept of one tag not read"). Elements nested
+  deeper than 512 are read as part of the element around them, their
+  tags passed over, and the part is read on past them. The text they
+  hold is left out where the reader takes text only from a tag of its
+  own (a deep paragraph's `w:t`), and their number is in that warning.
 - **One warning for each shared code on a document**, as go-fast-core
   asks: `input.active_content` names every kind the file holds in core's
   words (`ActiveContentMessage`): "12 actions that start a program, open
@@ -391,7 +395,9 @@ the command holds about one part and not its encoding as well; the output
 is the same bytes as for the document read whole. A workbook of 64 MB of
 text (`poc-shared-strings.xlsx` in the corpus) peaks at about 19 MB rather
 than 1.7 GB, `large.docx` at about 43 MB rather than 110. Markdown and text are
-written once the document is read.
+written a part at a time too, the same bytes as for the document read
+whole. With `-children=separate` a document is read whole, and written
+with each embedded file after it.
 
 | Flag | |
 |---|---|
@@ -753,9 +759,10 @@ unless asked for, as a Word document's are. Their left, centre and right
 sections are a tab apart; the fields Excel fills in are written as its
 dialog names them (`&[Page]`, `&[Pages]`, `&[Date]`, `&[Time]`,
 `&[File]`, `&[Tab]`, `&[Path]`, `&[Picture]`), and what sets how the text
-looks (fonts, sizes, colours, bold) is left out. An even page's where
-odd and even pages do not differ, and a first page's where the first
-does not differ, are declared `hidden`.
+looks (fonts, sizes, colours, bold) is left out, as go-fast-core's
+`headercode` reads the code, the same for go-fast-msbin's `.xls` sheets.
+An even page's where odd and even pages do not differ, and a first page's
+where the first does not differ, are declared `hidden`.
 
 The messages of a data validation (any kind, a list or a number range
 or another) are `attribute` notes at the cells it is for: a note for each
@@ -1248,7 +1255,7 @@ there too; attribute values of custom XML data.
 |---|---|
 | `extract.go`, `file.go` | The public entry points: `Extract`, `ExtractFile`, `Extractor`; `Open` and `File`, for reading a part at a time |
 | `cmd/gofastooxml` | The command |
-| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `blocktext` (building a block's text and placing display reasons on blocks and spans), `numfmt`, `fieldcode` (the type of a Word field) and `order` (the reading order of the shapes of a slide, a notes page or a Visio page, which go-fast-msbin sorts a `.ppt` file's shapes with too) |
+| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `blocktext` (building a block's text and placing display reasons on blocks and spans), `numfmt`, `fieldcode` (the type of a Word field), `headercode` (the code of a sheet's page headers and footers) and `order` (the reading order of the shapes of a slide, a notes page or a Visio page, which go-fast-msbin sorts a `.ppt` file's shapes with too) |
 | `internal/opc` | What is Office's own about a package, on go-fast-core's `opc` (the zip archive, content types, relationships, decompression budget; an archive that has lost its directory is read through `ziprecover`): which part is the document, a Visio package without content types, and a package written as XML (Flat OPC) or made of an Office 2003 file's elements, read by the same interface |
 | `internal/wordml` | WordprocessingML 2003 translated into the parts of a `.docx` |
 | `internal/xmlroot`, `internal/xmlindex` | Telling the Office formats saved as XML by their root element; finding where the elements of such a file are, without reading those not gone into |

@@ -33,7 +33,10 @@ const (
 	WarnTableFlattened = warn.TableFlattened
 )
 
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
+// scanOptions read elements nested deeper than the scanner's bound as part
+// of their ancestor, counted in the warning of what the scanners' bounds
+// cut, and read on past them (xmlscan's FlattenDeep).
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
 
 // note is a footnote, endnote or comment read ahead of the body.
 type note struct {

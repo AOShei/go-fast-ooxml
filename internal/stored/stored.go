@@ -379,7 +379,10 @@ func readPart(pkg *opc.Package, name string) ([]byte, error) {
 	return data, err
 }
 
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
+// scanOptions read elements nested deeper than the scanner's bound as part
+// of their ancestor, counted in the warning of what the scanners' bounds
+// cut, and read on past them (xmlscan's FlattenDeep).
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
 
 // customXML gives the text a custom XML part holds: a line for each
 // element with text of its own, its name, a colon and the text. Attribute

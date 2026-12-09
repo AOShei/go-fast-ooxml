@@ -35,7 +35,10 @@ type Config struct {
 	Stencil bool
 }
 
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
+// scanOptions read elements nested deeper than the scanner's bound as part
+// of their ancestor, counted in the warning of what the scanners' bounds
+// cut, and read on past them (xmlscan's FlattenDeep).
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
 
 // The relationships of a Visio package, by the last segment of their type.
 const (

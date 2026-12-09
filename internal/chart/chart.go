@@ -205,7 +205,10 @@ func (r *reader) external() {
 	r.s.Skip()
 }
 
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
+// scanOptions read elements nested deeper than the scanner's bound as part
+// of their ancestor, counted in the warning of what the scanners' bounds
+// cut, and read on past them (xmlscan's FlattenDeep).
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
 
 // Read reads the chart part name of pkg, of either kind.
 func Read(pkg *opc.Package, name string) (*Chart, error) {

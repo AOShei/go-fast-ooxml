@@ -132,7 +132,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 			end = x.Size
 		}
 		var s xmlscan.Scanner
-		s.Reset(io.NewSectionReader(x.Src, body.Start, end-body.Start), &xmlscan.Options{Spaces: ns.Spaces, Bindings: body.Outer})
+		s.Reset(io.NewSectionReader(x.Src, body.Start, end-body.Start), &xmlscan.Options{Spaces: ns.Spaces, Bindings: body.Outer, FlattenDeep: true})
 		if s.Next() == xmlscan.Start {
 			t.children(&s, doc)
 		}
@@ -198,7 +198,7 @@ type media struct {
 // start tag.
 func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 	var s xmlscan.Scanner
-	s.Reset(t.x.Section(e), &xmlscan.Options{Spaces: ns.Spaces, Bindings: e.Outer})
+	s.Reset(t.x.Section(e), &xmlscan.Options{Spaces: ns.Spaces, Bindings: e.Outer, FlattenDeep: true})
 	defer s.Release()
 	if s.Next() == xmlscan.Start {
 		read(&s)
