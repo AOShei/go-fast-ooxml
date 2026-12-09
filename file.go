@@ -603,7 +603,7 @@ func (f *File) record(index int, t *unit.Tally) {
 		}
 	}
 	t.Rels = embeds
-	empty := len(t.Unread) == 0 && len(t.Damaged) == 0 && t.External == 0 && t.Programs == 0 && !t.Macros && !t.Limited &&
+	empty := len(t.Unread) == 0 && len(t.Damaged) == 0 && t.External == 0 && t.Programs == 0 && t.Actions == 0 && t.FormMacros == 0 && !t.Macros && !t.Limited &&
 		len(t.Rels) == 0 && len(t.Warnings) == 0 && len(t.Children) == 0
 	f.mu.Lock()
 	if empty {

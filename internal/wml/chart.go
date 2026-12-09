@@ -68,6 +68,10 @@ func (p *parser) diagram() {
 		p.produced++
 	}
 	p.after = append(p.after, blocks...)
+	// What the actions of its text do, read as text after it.
+	p.r.actions += d.Programs
+	p.r.count(warn.UnreadActions, d.NotText)
+	p.after = append(p.after, d.Actions...)
 	if cut {
 		s.Abort(warn.ErrText)
 	}

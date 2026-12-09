@@ -777,9 +777,9 @@ func TestPowerPointContentThatIsNotRead(t *testing.T) {
 		codes = append(codes, w.Code+": "+w.Message)
 	}
 	want := []string{
-		"input.active_content: 1 action that starts a program, opens a file or runs a macro; none of it is run",
+		"input.active_content: 1 action that starts a program, opens a file or runs a macro named by other than text; none of it is run",
 		"input.external_reference: 1 reference to a file or address outside the document; nothing was fetched",
-		"input.unread_content: 1 audio or video clip",
+		"input.unread_content: 1 action whose target is not text, 1 audio or video clip",
 	}
 	if strings.Join(codes, "\n") != strings.Join(want, "\n") {
 		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), strings.Join(want, "\n "))
@@ -1157,9 +1157,9 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 		}
 		pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "file:///C:/finance/plan.xlsx") // rId3
 		msgs, _ := warningsOf(powerpoint(t, pkg, nil), gofastcore.WarnInputActiveContent)
-		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro; none of it is run"
+		want := strconv.Itoa(c.want) + " actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run"
 		if c.want == 1 {
-			want = "1 action that starts a program, opens a file or runs a macro; none of it is run"
+			want = "1 action that starts a program, opens a file or runs a macro (read as text into the stored part); none of it is run"
 		}
 		if len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%s: input.active_content %q, want %q", c.name, msgs, want)
@@ -1179,7 +1179,7 @@ func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
 	pkg.Master("", testMaster()+link, "", testTxStyles)
 	for _, workers := range []int{1, 4} {
 		msgs, _ := warningsOf(powerpoint(t, pkg, &gofastcore.Options{Workers: workers}), gofastcore.WarnInputActiveContent)
-		if want := "2 actions that start a program, open a file or run a macro; none of it is run"; len(msgs) != 1 || msgs[0] != want {
+		if want := "2 actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run"; len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%d workers: input.active_content %q, want %q", workers, msgs, want)
 		}
 	}
@@ -1188,8 +1188,9 @@ func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
 // A link to another presentation (ppaction://hlinkpres) opens a file, at
 // one of its slides: it is active content, as an action that opens a
 // file is, with the same message; on text its address is still given as
-// a link's, and a picture that carries it is not a link. A jump to a
-// slide of the same presentation is neither.
+// a link's, and a picture that carries it is not a link. What each does
+// is read as text after it (dml.ActionLines). A jump to a slide of the
+// same presentation is neither.
 func TestPowerPointLinkToAnotherPresentation(t *testing.T) {
 	pres := `<a:hlinkClick r:id="rId2" action="ppaction://hlinkpres?slideindex=3&amp;slidetitle=Results"/>`
 	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 100, "",
@@ -1204,14 +1205,16 @@ func TestPowerPointLinkToAnotherPresentation(t *testing.T) {
 	expectSlides(t, doc,
 		`slide 1 ""`,
 		`  paragraph "See the results, or the next slide." ["the results" ->Results.pptx]`,
+		`  code "Action open file: Results.pptx (slide 3)" stored=macro`,
 		`  image image(ppt/media/image1.png image/png 4x3 0 bytes)`,
+		`  code "Action open file: Results.pptx (slide 3)" stored=macro`,
 	)
 	expectHrefs(t, "a picture linked to another presentation", doc, "")
 	var codes []string
 	for _, w := range doc.Warnings {
 		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
 	}
-	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none of it is run (info)"
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run (info)"
 	if strings.Join(codes, "\n") != want {
 		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
 	}
@@ -1220,7 +1223,8 @@ func TestPowerPointLinkToAnotherPresentation(t *testing.T) {
 // An action that opens a file (ppaction://hlinkfile) is active content,
 // counted with the actions that start a program or run a macro; on text
 // its address is still given as a link's, and it is not a reference
-// outside the file. A jump to another slide is neither.
+// outside the file; what it does is read as text after it. A jump to
+// another slide is neither.
 func TestPowerPointActionThatOpensAFile(t *testing.T) {
 	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 100, "",
 		dpara("", plain("Open "), drun("", `<a:hlinkClick r:id="rId2" action="ppaction://hlinkfile"/>`, "the budget"), plain(", or "),
@@ -1233,14 +1237,120 @@ func TestPowerPointActionThatOpensAFile(t *testing.T) {
 	expectSlides(t, doc,
 		`slide 1 ""`,
 		`  paragraph "Open the budget, or go on." ["the budget" ->file:///C:/finance/budget.xlsx]`,
+		`  code "Action open file: file:///C:/finance/budget.xlsx" stored=macro`,
 		`  paragraph "Budget"`,
+		`  code "Action open file: file:///C:/finance/budget.xlsx" stored=macro`,
 	)
 	var codes []string
 	for _, w := range doc.Warnings {
 		codes = append(codes, w.Code+": "+w.Message+" ("+w.Severity.String()+")")
 	}
-	want := "input.active_content: 2 actions that start a program, open a file or run a macro; none of it is run (info)"
+	want := "input.active_content: 2 actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run (info)"
 	if strings.Join(codes, "\n") != want {
 		t.Errorf("warnings:\n %s\nwant:\n %s", strings.Join(codes, "\n "), want)
+	}
+}
+
+// What an action that starts a program, opens a file or runs a macro
+// does is read as text after what carries it, as go-fast-pdf reads a
+// Launch action's: a code block, stored=macro, with no language, a line
+// each ("Action run macro: <name>", "Action start program: <target>",
+// "Action OLE verb: <verb>"): an object's verb (ppaction://ole),
+// counted as active content too; a shape's action with no text of its
+// own; a group's, at the place of its shapes; a table cell's, after the
+// table.
+func TestPowerPointActionsReadAsText(t *testing.T) {
+	macro := `<a:hlinkClick r:id="" action="ppaction://macro?name=Module1.Start"/>`
+	ole := `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Object"><a:hlinkClick r:id="" action="ppaction://ole?verb=0"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+		ooxmltest.Xfrm(10, 200, 60, 30) + `</p:spPr></p:sp>`
+	grp := `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="Group"><a:hlinkClick r:id="rId2" action="ppaction://program"/></p:cNvPr><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+		box(5, 10, 300, 100, 30, "", dpara("", plain("Grouped"))) + `</p:grpSp>`
+	table := tableFrame(6, 10, 400, 200, 40, "", trow(tcell("", "", dpara("", drun("", macro, "Cell")))))
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 400, 100, "", dpara("", plain("Press "), drun("", macro, "start"))) + ole + grp + table})
+	for pkg.ExternalRel("ppt/slides/slide1.xml", ooxmltest.RelHyperlink, "C:/tools/report.exe") != "rId2" {
+	}
+	doc := powerpoint(t, pkg, nil)
+	expectSlides(t, doc,
+		`slide 1 ""`,
+		`  paragraph "Press start"`,
+		`  code "Action run macro: Module1.Start" stored=macro`,
+		`  code "Action OLE verb: 0" stored=macro`,
+		`  paragraph "Grouped"`,
+		`  code "Action start program: C:/tools/report.exe" stored=macro`,
+		`  table name=Table 6 [["Cell"]]`,
+		`  code "Action run macro: Module1.Start" stored=macro`,
+	)
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindCode && (b.Loc.BBox == (gofastcore.Rect{}) || b.Language != "") {
+			t.Errorf("code %q: place %v, language %q", b.Text, b.Loc, b.Language)
+		}
+	}
+	msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent)
+	if want := "4 actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run"; len(msgs) != 1 || msgs[0] != want {
+		t.Errorf("input.active_content %q, want %q", msgs, want)
+	}
+	if warned(doc, gofastcore.WarnInputUnreadContent) {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
+}
+
+// The actions of the notes master and the handout master are read once,
+// into the stored part, as go-fast-msbin reads them, at the place of
+// their elements in the master: they are not a slide's. Runs one after
+// another with the same action are one; an action that names nothing of
+// what it runs as text gives no block and is content not read.
+func TestPowerPointPaperMasterActions(t *testing.T) {
+	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	master := func(root, shapes string) string {
+		return `<p:` + root + presNS + `><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` + shapes +
+			`</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:` + root + `>`
+	}
+	program := `<a:hlinkClick r:id="rId1" action="ppaction://program"/>`
+	notes := `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Notes.Hello"/>` +
+		`<a:hlinkHover r:id="" action="ppaction://macro?name=Notes.Glow"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` + ooxmltest.Xfrm(40, 40, 100, 30) + `</p:spPr>` +
+		ooxmltest.TextBody(dpara("", drun("", program, "Run "), drun("", program, "it"), plain(" now"))) + `</p:sp>`
+	handout := `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Nameless"><a:hlinkClick r:id="" action="ppaction://macro"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+		ooxmltest.Xfrm(40, 40, 100, 30) + `</p:spPr></p:sp>`
+	// The same shape in two forms is one.
+	handout = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" Requires="p14">` +
+		handout + `</mc:Choice><mc:Fallback>` + handout + `</mc:Fallback></mc:AlternateContent>`
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide text"))), Notes: ooxmltest.Shape(3, ph("body", 1), "", ooxmltest.TextBody(dpara("", plain("Say this."))))})
+	pkg.Add("ppt/notesMasters/notesMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml", master("notesMaster", notes))
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster", "notesMasters/notesMaster1.xml")
+	pkg.ExternalRel("ppt/notesMasters/notesMaster1.xml", ooxmltest.RelHyperlink, "C:/tools/run.exe")
+	pkg.Add("ppt/handoutMasters/handoutMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml", master("handoutMaster", handout))
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/handoutMaster", "handoutMasters/handoutMaster1.xml")
+	doc := powerpoint(t, pkg, nil)
+	if len(doc.Parts) != 2 {
+		t.Fatalf("%d parts, want the slide and the stored part", len(doc.Parts))
+	}
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindCode {
+			t.Errorf("the slide has %q", b.Text)
+		}
+	}
+	var got []string
+	for _, b := range doc.Parts[1].Blocks {
+		got = append(got, fmt.Sprintf("%s %q %s %s", b.Kind, b.Text, b.Attrs[gofastcore.AttrStored], b.Loc.Path))
+	}
+	want := []string{
+		`code "Action run macro: Notes.Hello\nAction run macro: Notes.Glow" macro ppt/notesmasters/notesmaster1.xml`,
+		`code "Action start program: C:/tools/run.exe" macro ppt/notesmasters/notesmaster1.xml`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("stored part:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+	data, _ := pkg.Part("ppt/notesMasters/notesMaster1.xml")
+	for _, b := range doc.Parts[1].Blocks {
+		if at := string(data[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]); !strings.HasPrefix(at, "<a:hlinkClick") {
+			t.Errorf("%q is at %q", b.Text, at)
+		}
+	}
+	msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent)
+	if want := "2 actions that start a program, open a file or run a macro (read as text into the stored part), 1 action that starts a program, opens a file or runs a macro named by other than text; none of it is run"; len(msgs) != 1 || msgs[0] != want {
+		t.Errorf("input.active_content %q, want %q", msgs, want)
+	}
+	if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); len(msgs) != 1 || msgs[0] != "1 action whose target is not text" {
+		t.Errorf("input.unread_content %q", msgs)
 	}
 }

@@ -194,6 +194,12 @@ func (s Source) Macros(ctx context.Context, pkg *opc.Package, p *Part) {
 			code, _ := clean.String([]byte(m.Code), clean.Verbatim)
 			code = strings.TrimRight(code, "\n")
 			if code == "" {
+				// No source text (removed, so that only the compiled
+				// code runs, or none at all): not read, and said so.
+				if p.Unread == nil {
+					p.Unread = map[string]int{}
+				}
+				p.Unread[warn.UnreadVBAModule]++
 				continue
 			}
 			if !p.Add(gofastcore.Block{Kind: gofastcore.KindCode, Text: code, Attrs: map[string]string{
@@ -262,6 +268,10 @@ type Part struct {
 
 	// Lost counts what the fixed bounds left out of it.
 	Lost warn.Lost
+	// Unread counts content of kinds not read, for
+	// input.unread_content (unit.Tally.Unread): VBA modules with no
+	// source text.
+	Unread map[string]int
 
 	room      *gofastcore.TextBudget
 	cut       bool // the limit on text was reached
@@ -317,6 +327,18 @@ func (p *Part) Limit(message string) {
 
 // Note records a failure to read the named part of the package.
 func (p *Part) Note(name string, err error) { p.note(name, err) }
+
+// AddUnread adds what the part counts of kinds not read to counts, made
+// if nil, and returns it.
+func (p *Part) AddUnread(counts map[string]int) map[string]int {
+	for kind, n := range p.Unread {
+		if counts == nil {
+			counts = map[string]int{}
+		}
+		counts[kind] += n
+	}
+	return counts
+}
 
 // Full reports whether a limit has stopped the reading.
 func (p *Part) Full() bool { return p.cut || p.budget }

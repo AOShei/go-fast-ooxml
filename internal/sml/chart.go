@@ -6,6 +6,7 @@ import (
 	"github.com/go-fast-docs/go-fast-ooxml/internal/diagram"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 )
 
 // chart reads a chart drawn on the sheet: a caption with its title and
@@ -56,6 +57,13 @@ func (sh *sheet) diagram(name string, rels map[string]opc.Rel, pal *dml.Palette,
 		if unseen {
 			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
+		b.Loc.Range = cellName(row, col)
+		out = append(out, placed{row: row, col: col, block: b})
+	}
+	// What the actions of its text do, read as text after it.
+	sh.actions += d.Programs
+	sh.count(warn.UnreadActions, d.NotText)
+	for _, b := range d.Actions {
 		b.Loc.Range = cellName(row, col)
 		out = append(out, placed{row: row, col: col, block: b})
 	}

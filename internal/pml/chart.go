@@ -115,6 +115,9 @@ func (pg *page) diagram(sh *props, g *group) {
 		}
 	}
 	pg.blocks = append(pg.blocks, blocks...)
+	// What the actions of its text do, read as text after it.
+	pg.programs += d.Programs
+	pg.giveText(sh, d.Actions, d.NotText)
 	if cut {
 		s.Abort(warn.ErrText)
 	}
