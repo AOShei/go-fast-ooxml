@@ -521,17 +521,55 @@ func TestCorpus(t *testing.T) {
 		t.Skip("reads the whole corpus")
 	}
 	files := ooxmltest.LoadManifest(t, "corpus.json")
-	type outcome struct {
-		f   ooxmltest.File
-		doc *gofastcore.Document
-		err error
-		dur time.Duration
+	// Each outcome is checked as it comes, by the worker that read it, so
+	// that no document is held past its check.
+	type slow struct {
+		name string
+		dur  time.Duration
 	}
 	var (
 		wg      sync.WaitGroup
 		work    = make(chan ooxmltest.File)
-		results = make(chan outcome, len(files))
+		mu      sync.Mutex
+		counts  = map[string]int{}
+		slowest slow
+		n       int
 	)
+	check := func(f ooxmltest.File, doc *gofastcore.Document, err error, dur time.Duration) {
+		checkOutcome(t, f.Name, doc, err)
+		// Under the race detector the time measures the detector, which
+		// makes reading take 2 to 20 times as long; a file that hangs is
+		// still caught there by go test's -timeout.
+		if !underRace && dur > 10*time.Second {
+			t.Errorf("%s took %v", f.Name, dur)
+		}
+		var count string
+		switch {
+		case err == nil && f.Note == "":
+			count = "sound, read"
+			if doc.Source.Format != f.Format {
+				t.Errorf("%s: read as %q, manifest says %q", f.Name, doc.Source.Format, f.Format)
+			}
+		case err == nil:
+			count = "unusual, read"
+		case f.Note == "":
+			count = "sound, refused"
+			t.Errorf("%s: a sound package was refused: %v", f.Name, err)
+		case errors.Is(err, gofastcore.ErrUnsupported):
+			count = "unusual, refused as unsupported"
+		case errors.Is(err, gofastcore.ErrLimitExceeded):
+			count = "unusual, refused at a limit"
+		default:
+			count = "unusual, refused as malformed"
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		counts[count]++
+		if dur > slowest.dur {
+			slowest = slow{f.Name, dur}
+		}
+	}
 	for range runtime.GOMAXPROCS(0) {
 		wg.Add(1)
 		go func() {
@@ -543,7 +581,7 @@ func TestCorpus(t *testing.T) {
 				}
 				start := time.Now()
 				doc, err := extract(t, data, nil)
-				results <- outcome{f, doc, err, time.Since(start)}
+				check(f, doc, err, time.Since(start))
 			}
 		}()
 	}
@@ -552,43 +590,11 @@ func TestCorpus(t *testing.T) {
 	}
 	close(work)
 	wg.Wait()
-	close(results)
 
-	counts := map[string]int{}
-	var slowest outcome
-	n := 0
-	for r := range results {
-		n++
-		checkOutcome(t, r.f.Name, r.doc, r.err)
-		if r.dur > slowest.dur {
-			slowest = r
-		}
-		if r.dur > 10*time.Second {
-			t.Errorf("%s took %v", r.f.Name, r.dur)
-		}
-		switch {
-		case r.err == nil && r.f.Note == "":
-			counts["sound, read"]++
-			if r.doc.Source.Format != r.f.Format {
-				t.Errorf("%s: read as %q, manifest says %q", r.f.Name, r.doc.Source.Format, r.f.Format)
-			}
-		case r.err == nil:
-			counts["unusual, read"]++
-		case r.f.Note == "":
-			counts["sound, refused"]++
-			t.Errorf("%s: a sound package was refused: %v", r.f.Name, r.err)
-		case errors.Is(r.err, gofastcore.ErrUnsupported):
-			counts["unusual, refused as unsupported"]++
-		case errors.Is(r.err, gofastcore.ErrLimitExceeded):
-			counts["unusual, refused at a limit"]++
-		default:
-			counts["unusual, refused as malformed"]++
-		}
-	}
 	if n == 0 {
 		t.Skip("no corpus files downloaded; run python3 testdata/fetch.py")
 	}
-	t.Logf("%d files: %v; slowest %s (%v)", n, counts, slowest.f.Name, slowest.dur.Round(time.Millisecond))
+	t.Logf("%d files: %v; slowest %s (%v)", n, counts, slowest.name, slowest.dur.Round(time.Millisecond))
 }
 
 // pageCount returns the number of the document's parts apart from its
