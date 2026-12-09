@@ -25,6 +25,7 @@ type backEntry struct {
 	unread   map[string]int
 	sawImage bool
 	external int  // its places that refer outside the file, counted once
+	scripts  int  // its links to an address that runs a script, counted once
 	cut      bool // the limit on text cut it off
 }
 
@@ -82,7 +83,7 @@ func (d *drawing) back(index int) *backEntry {
 			e.bytes += len(b.Text)
 		}
 		e.lost.Merge(&bp.lost)
-		e.damaged, e.unread, e.sawImage, e.external = bp.damaged, bp.unread, bp.sawImage, bp.external
+		e.damaged, e.unread, e.sawImage, e.external, e.scripts = bp.damaged, bp.unread, bp.sawImage, bp.external, bp.scripts
 	})
 	return e
 }

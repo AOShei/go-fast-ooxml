@@ -267,12 +267,19 @@ with warnings that say what could not.
   stored part); none of it is run". The kinds are go-fast-msbin's: VBA
   project (macros), DDE field, action (of a slide, or of a drawing in
   Word or Excel), action named by other than text, macro sheet (Excel
-  4.0 macros); and go-fast-odf's field that runs a macro (a Word form
-  field's entry or exit macros). What each runs is read as text: a VBA
-  project's code and a macro sheet's formulas into the stored part, a
-  DDE field's code as its field's note, a form field's macros on its
-  note, an action as a `macro` code block where it is (below), or in
-  the stored part for the notes master's and the handout master's; an
+  4.0 macros), address that runs a script (a Word `HYPERLINK` field, or
+  a link of any of the four formats, to a `javascript:` or `vbscript:`
+  address), field that sends code to the printer (a Word `PRINT`
+  field), ActiveX control (go-fast-rtf's kind for `\objocx`); and
+  go-fast-odf's field that runs a macro (a Word form field's entry or
+  exit macros, or a Word `MACROBUTTON` field). What each runs is read
+  as text: a VBA project's code and a macro sheet's formulas into the
+  stored part, a DDE, `MACROBUTTON` or `PRINT` field's code as its
+  field's note, a form field's macros on its note, a script's address
+  as its link's, an action as a `macro` code block where it is (below),
+  or in the stored part for the notes master's and the handout master's;
+  an ActiveX control's code is not in the file (the binary of its state
+  is handed to `Options.Child`). An
   action that names nothing of what it runs as text is counted in
   `input.unread_content` too ("action whose target is not text"), as
   go-fast-msbin counts it, and so is a VBA project whose code
@@ -1232,14 +1239,52 @@ switch) or at a quote (an argument), so `INCLUDETEXT"a.docx"` is an
 `INCLUDETEXT` field, and a first word in quotes is the text between
 them. A `.docx` stores no number for the type, as a `.doc` does, so the
 word alone says it. An `INCLUDEPICTURE`,
-`INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
+`INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a `DATABASE` field
+(the result of a query of a database or another data source) and an
+`RD` field (a file a table of contents or an index takes in) are
 `input.external_reference`, and a `DDE` or `DDEAUTO` field is
 `input.active_content`, severity info ("1 DDE field, which asks another
-program for data; none of it is run"). Fields are counted in the body,
+program for data; none of it is run"). A `MACROBUTTON` field, which runs
+a macro when clicked, is `input.active_content` too, as go-fast-odf
+counts a `text:execute-macro` field ("1 field that runs a macro; none of
+it is run"); its code, which names the macro, is its note. A `HYPERLINK`
+field whose address is `javascript:` or `vbscript:` runs a script when
+followed: it is `input.active_content` as well, read by go-fast-core's
+`fieldcode.ScriptLink` and counted as go-fast-html counts such a link ("1
+address that runs a script (javascript:, vbscript:); none of it is run");
+its code is its note, and the address the link's. A `PRINT` field,
+which sends its code (printer escape codes, or PostScript with `\p`,
+which the printer runs) to the printer when the document is printed, is
+`input.active_content` too ("1 field that sends code to the printer;
+none of it is run"); its code is its note. A `CONTROL` field shows an
+ActiveX control, which is counted by its part (below), not again by the
+field. Fields are counted in the body,
 headers, footers, footnotes, endnotes and comments, a field in another's
 code too. A linked picture that is the result of an `INCLUDEPICTURE`
 field, and a `LINK` field whose object is itself a linked object, are
 one place, counted once. Nothing is fetched or run.
+
+A link to an address that runs a script (`javascript:` or `vbscript:`,
+whatever its case, after any leading spaces: go-fast-core's
+`fieldcode.ScriptAddress`) is `input.active_content` in each of the four
+formats, counted as a `HYPERLINK` field to one is: a Word `w:hyperlink`,
+a PowerPoint link of a shape or of text (`a:hlinkClick`,
+`a:hlinkMouseOver`), an Excel cell's hyperlink or a link of a shape of a
+sheet's drawing, each once for its relationship in the parts read,
+however many elements name it; a Visio shape's link, each row of its
+`Hyperlink` section, its own or its master's, once for each shape. The
+address is the link's, as for any other. Nothing is followed.
+
+An ActiveX control (a part of the package's `word/activeX`,
+`ppt/activeX` or `xl/activeX` folder, of content type
+`application/vnd.ms-office.activeX+xml`) is `input.active_content`,
+counted once for each part as go-fast-rtf counts `\objocx` and
+go-fast-msbin the object of one ("2 ActiveX controls; none of it is
+run"): its code is not in the file, the program it names runs it. The
+binary of its state that the part names (`activeXControlBinary`), if it
+has one, is handed to `Options.Child` as an embedded file, unwrapped as
+an OLE object is, as go-fast-rtf hands on the control's object; one
+whose state is in the part (`persistPropertyBag`) has none.
 
 ## Equations
 

@@ -148,11 +148,16 @@ const (
 	RelOLEObject = "oleObject"
 	RelPackage   = "package"
 	RelAltChunk  = "aFChunk"
-	RelGlossary  = "glossaryDocument"
-	RelChart     = "chart"
-	RelChartEx   = "chartEx"
-	RelChartUser = "chartUserShapes"
-	RelDiagram   = "diagramData"
+	// An ActiveX control's part (word/activeX, ppt/activeX, xl/activeX),
+	// which a document, slide or sheet names, and the binary of the
+	// control's persisted state, which that part names.
+	RelControl       = "control"
+	RelActiveXBinary = "activeXControlBinary"
+	RelGlossary      = "glossaryDocument"
+	RelChart         = "chart"
+	RelChartEx       = "chartEx"
+	RelChartUser     = "chartUserShapes"
+	RelDiagram       = "diagramData"
 	// The drawing of a SmartArt diagram, which its data model names.
 	RelDiagramDrawing = "diagramDrawing"
 	RelTheme          = "theme"

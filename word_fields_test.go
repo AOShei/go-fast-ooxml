@@ -1,6 +1,7 @@
 package gofastooxml_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/go-fast-docs/go-fast-core"
@@ -100,6 +101,77 @@ func TestWordFieldsThatReferOutside(t *testing.T) {
 	// A field's code stays where it was, as a note, whatever it counts as.
 	if got := one.Parts[0].Blocks[1]; got.Kind != gofastcore.KindNote || got.Text != `DDEAUTO Excel "C:\\book.xlsx" "R1C1"` {
 		t.Errorf("field code note: %+v", got)
+	}
+}
+
+// A MACROBUTTON field runs a macro when clicked: it is active content,
+// a field that runs a macro, as go-fast-msbin and go-fast-rtf count it
+// and as go-fast-odf counts a text:execute-macro field, in the body and
+// a header, and said with the document's DDE fields. A GOTOBUTTON
+// field only jumps inside the document, and is not counted. The code,
+// which names the macro, is the field's note.
+func TestWordMacroButton(t *testing.T) {
+	res := func(s string) string { return run(text(s)) }
+	pkg := ooxmltest.Docx(para(complexField(res("Cliquez ici"), ` MACROBUTTON Envoyer Cliquez ici `)) +
+		para(simpleField(`macrobutton "Normal.NewMacros.Run" Click`, res("Click"))) +
+		para(complexField(res("Fin"), `GOTOBUTTON Fin Aller à la fin`)) +
+		para(complexField(res("12"), `DDE Excel "C:\\book.xlsx" "R1C1"`)))
+	pkg.WordPart("header1.xml", ooxmltest.CTHeader, ooxmltest.RelHeader, "hdr",
+		para(complexField(res("Save"), `MACROBUTTON Save Save`)))
+	doc := word(t, pkg, nil)
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo,
+		"3 fields that run a macro, 1 DDE field, which asks another program for data; none of it is run")
+	var notes []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindNote && b.Attrs[gofastcore.AttrStored] == gofastcore.StoredFieldCode {
+			notes = append(notes, b.Text)
+		}
+	}
+	if want := []string{"MACROBUTTON Save Save", "MACROBUTTON Envoyer Cliquez ici", `macrobutton "Normal.NewMacros.Run" Click`,
+		"GOTOBUTTON Fin Aller à la fin", `DDE Excel "C:\\book.xlsx" "R1C1"`}; !slices.Equal(notes, want) {
+		t.Errorf("field code notes %q, want %q", notes, want)
+	}
+
+	one := word(t, ooxmltest.Docx(para(simpleField(`MACROBUTTON Envoyer Envoyer`, res("Envoyer")))), nil)
+	expectWarning(t, one, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo,
+		"1 field that runs a macro; none of it is run")
+}
+
+// A HYPERLINK field whose address is javascript: or vbscript: runs a
+// script when the link is followed: it is active content, an address
+// that runs a script, as go-fast-html counts such a link and as
+// go-fast-msbin and go-fast-rtf count the field, in pieces or in one, in
+// the body and a footnote. A link to a place in the document or to a web
+// address is not counted. The code is the field's note, and the address
+// the link's.
+func TestWordScriptLink(t *testing.T) {
+	res := func(s string) string { return run(text(s)) }
+	pkg := ooxmltest.Docx(para(complexField(res("Click"), ` HYPERLINK "javascript:alert(1)" `)) +
+		para(simpleField(`HYPERLINK "VBScript:MsgBox(1)" \o "Tip"`, res("Box"))) +
+		para(complexField(res("Place"), `HYPERLINK \l "javascript"`)) +
+		para(complexField(res("Web"), `HYPERLINK "https://example.org/"`)) +
+		para(run(text("Note."))+run(`<w:footnoteReference w:id="2"/>`)))
+	pkg.WordPart("footnotes.xml", ooxmltest.CTFootnotes, ooxmltest.RelFootnotes, "footnotes",
+		`<w:footnote w:id="2">`+para(complexField(res("note"), `HYPERLINK "javascript:void(0)"`))+`</w:footnote>`)
+	doc := word(t, pkg, &gofastcore.Options{Spans: true})
+	expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo,
+		"3 addresses that run a script (javascript:, vbscript:); none of it is run")
+	var notes, hrefs []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindNote && b.Attrs[gofastcore.AttrStored] == gofastcore.StoredFieldCode {
+			notes = append(notes, b.Text)
+		}
+		for _, sp := range b.Spans {
+			if sp.Href != "" {
+				hrefs = append(hrefs, b.Text[sp.Start:sp.End]+" "+sp.Href)
+			}
+		}
+	}
+	if !slices.Contains(notes, `HYPERLINK "javascript:alert(1)"`) {
+		t.Errorf("field code notes %q", notes)
+	}
+	if !slices.Contains(hrefs, "Click javascript:alert(1)") {
+		t.Errorf("links %q", hrefs)
 	}
 }
 

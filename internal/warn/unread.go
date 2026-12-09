@@ -83,10 +83,24 @@ var (
 	ActiveVBANotRead = gofastcore.Active{One: UnreadVBA, Many: "VBA projects (macros) not read"}
 	// ActiveMacroField is a Word form field that runs a macro when it is
 	// entered or left, once however many it names, the names on its
-	// field's note, worded as go-fast-odf words a field that runs a macro.
+	// field's note, or a MACROBUTTON field, which runs a macro when
+	// clicked, worded as go-fast-odf words a field that runs a macro.
 	ActiveMacroField = gofastcore.Active{One: "field that runs a macro", Many: "fields that run a macro"}
 	// ActiveDDE is a Word DDE or DDEAUTO field.
 	ActiveDDE = gofastcore.Active{One: "DDE field, which asks another program for data", Many: "DDE fields, which ask another program for data"}
+	// ActiveScriptLink is a Word HYPERLINK field whose address is
+	// javascript: or vbscript: (go-fast-core's fieldcode.ScriptLink), or
+	// a hyperlink to such an address, worded as go-fast-html words such
+	// a link.
+	ActiveScriptLink = gofastcore.Active{One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"}
+	// ActivePrintField is a Word PRINT field, which sends its code to
+	// the printer when the document is printed.
+	ActivePrintField = gofastcore.Active{One: "field that sends code to the printer", Many: "fields that send code to the printer"}
+	// ActiveXControl is an ActiveX control (a part of the package's
+	// activeX folder), whose code is not in the file, worded as
+	// go-fast-rtf words \objocx and go-fast-msbin the object of a
+	// control.
+	ActiveXControl = gofastcore.Active{One: "ActiveX control", Many: "ActiveX controls"}
 	// ActiveAction is an action that starts a program, opens a file or
 	// runs a macro: of a slide, or of a drawing in Word or Excel, read as
 	// text where it is (dml.ActionLines), and ActiveActionNotText one that

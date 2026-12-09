@@ -81,10 +81,17 @@ func listed(name, mime string, size int64) *gofastcore.Document {
 // compound file) is unwrapped by go-fast-core's oleobject: the file it
 // holds is handed on, with its own name and media type; an equation
 // (Equation Editor, MathType) is not a file, and is counted in equations
-// (input.unread_content). The error is opc.ErrBudget if the budget ran
-// out while reading one.
+// (input.unread_content). An ActiveX control (a relationship to its part
+// in an activeX folder) is handed on as the binary of its state that its
+// part names, as an OLE object is, as go-fast-rtf hands on the object of
+// \objocx. The error is opc.ErrBudget if the budget ran out while
+// reading one.
 func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, rels []opc.Rel, seen map[string]bool, read bool) (out []*gofastcore.Document, damaged []string, equations int, err error) {
 	var failure error
+	rels, budgetErr := controls(pkg, rels, &damaged)
+	if budgetErr {
+		failure = opc.ErrBudget
+	}
 	for _, rel := range rels {
 		// Each document handed on stands in the package as its member
 		// (Source.Origin; the caller gives the part that embeds it).
@@ -94,7 +101,7 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 			}
 			out = append(out, d)
 		}
-		if rel.External || !ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk) {
+		if rel.External || !ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk, ns.RelActiveXBinary) {
 			continue
 		}
 		if seen[rel.Target] || !pkg.Has(rel.Target) {
@@ -104,7 +111,7 @@ func Embedded(ctx context.Context, pkg *opc.Package, opts *gofastcore.Options, r
 		name, mime, size := pkg.Label(path.Base(pkg.Written(rel.Target))), pkg.Label(pkg.ContentType(rel.Target)), pkg.Size(rel.Target)
 		// An OLE object is read to be unwrapped even with nobody to
 		// read the file it holds: what it is, and its name, are known so.
-		object := ns.IsRel(rel.Type, ns.RelOLEObject)
+		object := ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelActiveXBinary)
 		if opts.Child == nil && (!object || !read || failure != nil) {
 			// Listed, not read: there is nobody to read it.
 			add(opts.ExtractChild(ctx, name, mime, nil, size))
@@ -209,6 +216,46 @@ func unwrap(name, mime string, data []byte, limit int64) (string, string, []byte
 		return name, mime, data, false
 	}
 	return inner, o.MIME, file, false
+}
+
+// controls returns rels with, in place of each relationship to an ActiveX
+// control's part, the relationships of that part to the binary of the
+// control's state. A part whose relationships cannot be read is added to
+// damaged; budget is set if the budget ran out while reading them.
+func controls(pkg *opc.Package, rels []opc.Rel, damaged *[]string) (out []opc.Rel, budget bool) {
+	found := false
+	for _, rel := range rels {
+		if !rel.External && ns.IsRel(rel.Type, ns.RelControl) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return rels, false
+	}
+	out = make([]opc.Rel, 0, len(rels))
+	for _, rel := range rels {
+		if rel.External || !ns.IsRel(rel.Type, ns.RelControl) {
+			out = append(out, rel)
+			continue
+		}
+		if !pkg.Has(rel.Target) {
+			continue
+		}
+		own, err := pkg.Rels(rel.Target)
+		switch {
+		case errors.Is(err, opc.ErrBudget):
+			budget = true
+		case err != nil:
+			*damaged = append(*damaged, opc.RelsName(rel.Target))
+		}
+		for _, r := range own {
+			if ns.IsRel(r.Type, ns.RelActiveXBinary) {
+				out = append(out, r)
+			}
+		}
+	}
+	return out, budget
 }
 
 // cfbSignature begins a compound file.

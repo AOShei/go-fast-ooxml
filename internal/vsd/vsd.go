@@ -632,8 +632,10 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	// The background pages read behind others, and the masters read
 	// for their instances, each once. A stencil's masters are parts.
 	d.mu.Lock()
+	scripts := 0
 	for _, e := range d.backs {
 		external += e.external
+		scripts += e.scripts
 	}
 	d.mu.Unlock()
 	if !d.stencil {
@@ -649,10 +651,12 @@ func (dr *Drawing) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		}
 		damaged = append(damaged, t.Damaged...)
 		external += t.External
+		scripts += t.ScriptLinks
 	}
 	out = append(out, d.lost.Warnings()...)
 	out = append(out, warn.Package(d.pkg)...)
-	if w, ok := warn.Active(d.pkg.HasContentType(warn.VBAContentType)); ok {
+	if w, ok := warn.Active(d.pkg.HasContentType(warn.VBAContentType),
+		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: scripts + d.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActiveXControl, N: d.pkg.Controls()}); ok {
 		out = append(out, w)
 	}
 	if external > 0 {

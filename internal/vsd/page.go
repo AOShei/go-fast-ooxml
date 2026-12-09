@@ -69,6 +69,7 @@ type page struct {
 	held     bool      // the limit on text left shapes out: of a group, a master or a background page
 	unread   map[string]int
 	external int // places of the part read that refer outside the file
+	scripts  int // links of its shapes to an address that runs a script
 
 	// A paragraph of a shape's text as it is read: core's builder cleans
 	// it and keeps its text and spans.
@@ -83,7 +84,7 @@ func (pg *page) reset(ref *pageRef, room *gofastcore.TextBudget) {
 	pg.held = false
 	pg.hold.limit = pg.d.textLimit
 	pg.hold.held.Store(0)
-	pg.damaged, pg.unread, pg.external = nil, nil, 0
+	pg.damaged, pg.unread, pg.external, pg.scripts = nil, nil, 0, 0
 	pg.lost.Reset()
 	pg.width, pg.height = round(ref.width*points), round(ref.height*points)
 	pg.toPage = dml.Matrix{A: points, D: -points, F: ref.height * points}
@@ -122,7 +123,7 @@ func (pg *page) read(ctx context.Context, index int, ref *pageRef) *unit.Result 
 		// Cancelled: the caller gets the context's error, not this part.
 	default:
 		res.Rels = pg.content(ref)
-		res.External = pg.external
+		res.External, res.ScriptLinks = pg.external, pg.scripts
 		blocks := pg.arrange()
 		if ref.master {
 			blocks = pg.prompt(blocks, ref)
@@ -580,6 +581,7 @@ func (pg *page) walk(sh *shape, parent dml.Matrix, master *masterRef, depth int)
 			}
 		}
 	}
+	pg.scripts += v.scriptLinks()
 	first := len(pg.blocks)
 	if pg.anchors {
 		// A comment on the shape follows its blocks and those of the
