@@ -391,7 +391,9 @@ the command holds about one part and not its encoding as well; the output
 is the same bytes as for the document read whole. A workbook of 64 MB of
 text (`poc-shared-strings.xlsx` in the corpus) peaks at about 19 MB rather
 than 1.7 GB, `large.docx` at about 43 MB rather than 110. Markdown and text are
-written once the document is read.
+written a part at a time too, the same bytes as for the document read
+whole. With `-children=separate` a document is read whole, and written
+with each embedded file after it.
 
 | Flag | |
 |---|---|

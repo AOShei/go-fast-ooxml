@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
@@ -35,11 +36,39 @@ func whole(t testing.TB, e *gofastooxml.Extractor, path string, o *gofastcore.Op
 	return buf.Bytes(), nil
 }
 
-// streamed is the JSON the command writes a part at a time.
-func streamed(e *gofastooxml.Extractor, path string, o *gofastcore.Options, indent bool) ([]byte, error) {
+// wholeRendered is the Markdown or text of the document read whole, as
+// the command wrote it before it wrote a part at a time.
+func wholeRendered(e *gofastooxml.Extractor, path string, o *gofastcore.Options, md bool, render *gofastcore.RenderOptions) ([]byte, error) {
+	doc, err := e.ExtractFile(context.Background(), path, o)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if md {
+		err = doc.WriteMarkdown(&buf, render)
+	} else {
+		err = doc.WriteText(&buf, render)
+	}
+	return buf.Bytes(), err
+}
+
+// streamed is what the command writes a part at a time: JSON, or with
+// render set Markdown (md) or text.
+func streamed(e *gofastooxml.Extractor, path string, o *gofastcore.Options, indent, md bool, render *gofastcore.RenderOptions) ([]byte, error) {
 	var buf bytes.Buffer
 	w := bufio.NewWriter(&buf)
-	_, _, err := streamFile(context.Background(), e, path, o, newPartWriter(w, indent))
+	open := func(head *gofastcore.Document) gofastcore.PartWriter {
+		switch {
+		case render != nil && md:
+			return gofastcore.NewMarkdownRenderer(w, head, render)
+		case render != nil:
+			return gofastcore.NewTextRenderer(w, head, render)
+		case indent:
+			return gofastcore.NewJSONWriter(w, head, &gofastcore.JSONOptions{Indent: "  "})
+		}
+		return gofastcore.NewJSONWriter(w, head, nil)
+	}
+	_, _, err := streamFile(context.Background(), e, path, o, w, open, func() {})
 	w.Flush()
 	return buf.Bytes(), err
 }
@@ -54,7 +83,37 @@ func sameJSON(t *testing.T, path string, o gofastcore.Options, maxCells int64, i
 	}
 	o.Name = filepath.Base(path)
 	a, errA := whole(t, e, path, &o, indent)
-	b, errB := streamed(e, path, &o, indent)
+	b, errB := streamed(e, path, &o, indent, false, nil)
+	return same(t, path, o, fmt.Sprintf("JSON, indent %v", indent), a, b, errA, errB)
+}
+
+// sameRendered checks one file under one set of options as sameJSON
+// does, in Markdown and in text.
+func sameRendered(t *testing.T, path string, o gofastcore.Options, maxCells int64, render *gofastcore.RenderOptions) bool {
+	t.Helper()
+	e := &gofastooxml.Extractor{MaxCells: maxCells}
+	o.Child = func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, co *gofastcore.Options) (*gofastcore.Document, error) {
+		return e.Extract(ctx, r, size, co)
+	}
+	o.Name = filepath.Base(path)
+	for _, md := range []bool{true, false} {
+		a, errA := wholeRendered(e, path, &o, md, render)
+		b, errB := streamed(e, path, &o, false, md, render)
+		what := "text"
+		if md {
+			what = "Markdown"
+		}
+		if !same(t, path, o, fmt.Sprintf("%s, %+v", what, *render), a, b, errA, errB) {
+			return false
+		}
+	}
+	return true
+}
+
+// same reports whether a file gives the same bytes read whole (a) and a
+// part at a time (b), or the same error and nothing written.
+func same(t *testing.T, path string, o gofastcore.Options, what string, a, b []byte, errA, errB error) bool {
+	t.Helper()
 	switch {
 	case (errA == nil) != (errB == nil):
 		t.Errorf("%s %+v: read whole: %v; a part at a time: %v", path, o.Limits, errA, errB)
@@ -71,8 +130,8 @@ func sameJSON(t *testing.T, path string, o gofastcore.Options, maxCells int64, i
 			i++
 		}
 		from := max(i-80, 0)
-		t.Errorf("%s (workers %d, limits %+v, indent %v): differ at byte %d of %d and %d:\nwhole:    %q\nstreamed: %q",
-			path, o.Workers, o.Limits, indent, i, len(a), len(b), a[from:min(i+80, len(a))], b[from:min(i+80, len(b))])
+		t.Errorf("%s (%s, workers %d, limits %+v): differ at byte %d of %d and %d:\nwhole:    %q\nstreamed: %q",
+			path, what, o.Workers, o.Limits, i, len(a), len(b), a[from:min(i+80, len(a))], b[from:min(i+80, len(b))])
 		return false
 	}
 	return true
@@ -116,6 +175,56 @@ func TestStreamedJSONIsTheSame(t *testing.T) {
 	for _, path := range files {
 		for _, v := range variants {
 			if !sameJSON(t, path, v.opts, v.maxCells, v.indent) {
+				differ++
+				break
+			}
+		}
+		if differ >= 10 {
+			t.Fatal("stopping after 10 files that differ")
+		}
+	}
+	t.Logf("%d files, %d variants each", len(files), len(variants))
+}
+
+// The Markdown and text written a part at a time are those of the
+// document read whole, byte for byte, over the same files as
+// TestStreamedJSONIsTheSame, with the default options and with every
+// option on, with one worker and with several, and with limits low
+// enough to be met.
+func TestStreamedMarkdownIsTheSame(t *testing.T) {
+	var files []string
+	for _, f := range ooxmltest.LoadManifest(t, "fixtures.json") {
+		files = append(files, f.AbsPath(t))
+	}
+	if !testing.Short() {
+		root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus")
+		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && extensions[strings.ToLower(filepath.Ext(path))] {
+				files = append(files, path)
+			}
+			return nil
+		})
+	}
+	every := &gofastcore.RenderOptions{Furniture: true, Stored: true, PartMarkers: true, LocMarkers: true, Children: true}
+	type variant struct {
+		opts     gofastcore.Options
+		maxCells int64
+		render   *gofastcore.RenderOptions
+	}
+	variants := []variant{
+		{opts: gofastcore.Options{Workers: 1}, render: &gofastcore.RenderOptions{}},
+		{opts: gofastcore.Options{Spans: true}, render: every},
+		{opts: gofastcore.Options{Workers: 1, Parts: gofastcore.PartRange{First: 2, Last: 3}},
+			render: &gofastcore.RenderOptions{Children: true, ExcludeDisplay: gofastcore.DisplayAny, StoredKinds: []string{gofastcore.StoredMacro}}},
+	}
+	tight := gofastcore.Options{}
+	tight.Limits.MaxTextBytes = 64 << 10
+	tight.Limits.MaxDecodedBytes = 4 << 20
+	variants = append(variants, variant{opts: tight, maxCells: 5000, render: every})
+	differ := 0
+	for _, path := range files {
+		for _, v := range variants {
+			if !sameRendered(t, path, v.opts, v.maxCells, v.render) {
 				differ++
 				break
 			}

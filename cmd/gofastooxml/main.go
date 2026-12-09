@@ -13,13 +13,15 @@
 // file is refused. With one
 // input the JSON is indented; with several, or with -children=separate,
 // each document is one line.
-// JSON is written a part at a time, as the parts are read, so that what
-// is held is about one part (a sheet, a slide, a Word document's body);
-// the bytes are those of the document read whole. Should reading stop
-// partway through a file (an interrupt), what was written of it is cut
-// short and the command says so. Only the documents go to standard
-// output: everything said about them goes to standard error, and the exit
-// status is 1 if any input could not be read.
+// JSON, Markdown and text are written a part at a time, as the parts are
+// read, so that what is held is about one part (a sheet, a slide, a Word
+// document's body); the bytes are those of the document read whole. With
+// -children=separate a document is read whole, and written with each
+// embedded file after it. Should reading stop partway through a file (an
+// interrupt), what was written of it is cut short and the command says
+// so. Only the documents go to standard output: everything said about
+// them goes to standard error, and the exit status is 1 if any input
+// could not be read.
 package main
 
 import (
@@ -204,7 +206,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer w.Flush()
 	render := &gofastcore.RenderOptions{}
 	renderFlags.Apply(render)
-	direct := newPartWriter(w, len(inputs) == 1)
+	var jsonOpts *gofastcore.JSONOptions
+	if len(inputs) == 1 {
+		jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
+	}
+	// open gives the writer of a document in the format asked for.
+	open := func(head *gofastcore.Document) gofastcore.PartWriter {
+		switch *format {
+		case "markdown":
+			return gofastcore.NewMarkdownRenderer(w, head, render)
+		case "text":
+			return gofastcore.NewTextRenderer(w, head, render)
+		}
+		return gofastcore.NewJSONWriter(w, head, jsonOpts)
+	}
 
 	written := 0
 	for _, path := range inputs {
@@ -214,9 +229,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		o := opts
 		o.Name = filepath.Base(path)
-		if *format == "json" && !renderFlags.Separate() {
-			// JSON is written a part at a time, as the parts are read.
-			warnings, started, err := streamFile(ctx, extractor, path, &o, direct)
+		if !renderFlags.Separate() {
+			// Written a part at a time, as the parts are read. Markdown
+			// and text of several files begin with the file's name, once
+			// its first part has been read.
+			begin := func() {
+				if len(inputs) == 1 || *format == "json" {
+					return
+				}
+				if written > 0 {
+					fmt.Fprintln(w)
+				}
+				if *format == "markdown" {
+					fmt.Fprintf(w, "<!-- %s -->\n\n", strings.ReplaceAll(path, "--", "- -"))
+				} else {
+					fmt.Fprintf(w, "==> %s <==\n", path)
+				}
+			}
+			warnings, started, err := streamFile(ctx, extractor, path, &o, w, open, begin)
+			if err == nil && *format != "json" {
+				_, err = fmt.Fprintln(w)
+			}
 			if err != nil {
 				if started {
 					// What was written of the document is cut short.
@@ -252,12 +285,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		// With -children=separate, each embedded file is a document of its
-		// own after its document, traced to where it stands; JSON is then
-		// written a document a line, not a part at a time.
-		docs := []*gofastcore.Document{doc}
-		if renderFlags.Separate() {
-			docs = doc.Separate()
-		}
+		// own after its document, traced to where it stands; the document
+		// is read whole, and JSON written a document a line.
+		docs := doc.Separate()
 		for i, d := range docs {
 			if err != nil {
 				break
@@ -308,15 +338,59 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return status
 }
 
-// streamFile opens the file at path and writes it as JSON a part at a
-// time (streamJSON), with p.
-func streamFile(ctx context.Context, e *gofastooxml.Extractor, path string, o *gofastcore.Options, p *partWriter) ([]gofastcore.Warning, bool, error) {
+// streamFile opens the file at path and writes the document it holds a
+// part at a time, as each is read, with the PartWriter open gives for its
+// fields before the parts, so that what is held is about one part and not
+// the whole document. begin is called before the first part is written,
+// or before the end of a document with no part: an error before then
+// leaves the output as it was. Each part is flushed to out as it is done.
+//
+// It returns the document's warnings, its own and its parts', for the
+// remarks on standard error. written says whether any of the document has
+// been written: an error after that leaves the output cut short.
+func streamFile(ctx context.Context, e *gofastooxml.Extractor, path string, o *gofastcore.Options, out *bufio.Writer,
+	open func(head *gofastcore.Document) gofastcore.PartWriter, begin func()) (warnings []gofastcore.Warning, written bool, err error) {
 	f, err := e.Open(path, o)
 	if err != nil {
 		return nil, false, err
 	}
 	defer f.Close()
-	return streamJSON(ctx, f, p)
+	pw := open(&gofastcore.Document{SchemaVersion: gofastcore.SchemaVersion, Source: f.Source(), Metadata: f.Metadata(), Outline: f.Outline()})
+	for part, err := range f.Parts(ctx) {
+		if err != nil {
+			return warnings, written, err
+		}
+		warnings = append(warnings, part.Warnings...)
+		if !written {
+			begin()
+			written = true
+		}
+		if err := pw.WritePart(&part); err != nil {
+			return warnings, written, err
+		}
+		if err := out.Flush(); err != nil {
+			return warnings, written, err
+		}
+	}
+	if !written {
+		begin()
+		written = true
+	}
+	// The children and the warnings are complete once the parts have been
+	// read; Children adds to what Warnings says.
+	children, err := f.Children(ctx)
+	if err != nil {
+		return warnings, written, err
+	}
+	own := f.Warnings()
+	warnings = append(warnings, own...)
+	if err := pw.WriteChildren(children); err != nil {
+		return warnings, written, err
+	}
+	if err := pw.WriteWarnings(own); err != nil {
+		return warnings, written, err
+	}
+	return warnings, written, pw.Close()
 }
 
 // moduleVersion is the version this command was built from.
