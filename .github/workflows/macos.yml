@@ -1,0 +1,51 @@
+name: macOS
+
+# The tests on macOS, kept out of ci.yml. GitHub's macOS arm64 runners
+# are scarce: a pull request could wait 15 to 45 minutes for one, and
+# then ci-ok, which reads every job of its own run, failed with nothing
+# failed. Here, in a workflow of its own, macOS is not a gate: no
+# required check waits for it, and a job that got no runner says nothing
+# about the code. A job that ran and failed is a real failure, to be
+# fixed as any other. It runs on each pull request and every night on
+# main, not on a push: the nightly run catches what was merged before
+# its pull request's macOS job ran.
+
+on:
+  pull_request:
+  schedule:
+    - cron: '47 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit of a pull request cancels the run of the commit before,
+# whether it is still waiting for a runner or running.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (macos-latest, stable)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Vet
+        run: go vet ./...
+
+      # Tests that need LibreOffice, pandoc, the Python tools or the
+      # downloaded corpus skip themselves when those are absent, as here.
+      - name: Test
+        # The memory tests (TestAmplification and its kin) read inputs of
+        # gigabytes under two limits; under the race detector the root
+        # package takes longer than go test's default of 10 minutes.
+        run: go test -race -timeout 20m ./...
+
+      # The allocation budgets are not measured under the race detector.
+      - name: Allocation budgets
+        run: go test -run 'TestAllocationBudgets' -v .

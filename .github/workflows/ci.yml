@@ -13,10 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A pull request runs every system; a push to main (a merge) runs
-        # Linux only, to test the merged code without waiting again for
-        # macOS and Windows runners.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        # A pull request runs Linux and Windows; a push to main (a merge)
+        # runs Linux only, to test the merged code without waiting again
+        # for a Windows runner. macOS runs in macos.yml, which ci-ok does
+        # not wait for.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
         go: ['1.26', 'stable']
     runs-on: ${{ matrix.os }}
     steps:

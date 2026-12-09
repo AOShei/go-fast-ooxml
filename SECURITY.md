@@ -200,6 +200,8 @@ that feeds a model decides what to do with each.
   by their headers in every form a member's length is written in.
 - Worst-case tests for each format: bombs, deep nesting, huge counts,
   quadratic shapes of input, each held to a time and a memory ceiling.
-- `go test -race` on Linux, macOS and Windows.
+- `go test -race` on Linux and Windows, and on macOS for each pull
+  request and every night on main, in a check of its own that does not
+  hold a merge back.
 - The only dependency is `go-fast-core`; both use the standard library and
   nothing else, and CI fails if that changes.
