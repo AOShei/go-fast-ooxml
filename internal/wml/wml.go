@@ -118,6 +118,7 @@ type reader struct {
 	active            int                    // DDE fields, which ask another program for data
 	buttons           int                    // MACROBUTTON fields, which run a macro when clicked
 	scripts           int                    // HYPERLINK fields whose address runs a script
+	prints            int                    // PRINT fields, which send code to the printer
 	budget            bool                   // the decompression budget ran out
 	text              *gofastcore.TextBudget // what the document may still hold of text
 	charts            []opc.Rel              // what the charts read embed: their workbooks
@@ -129,19 +130,20 @@ type reader struct {
 // it appends one body part, and puts the warnings about the document and
 // the files it embeds on doc. It returns what the document holds of
 // kinds that are not read, by kind, for input.unread_content, and its
-// DDE fields (active), MACROBUTTON fields (buttons) and HYPERLINK fields
-// whose address runs a script (scripts), for input.active_content.
+// DDE fields (active), MACROBUTTON fields (buttons), HYPERLINK fields
+// whose address runs a script (scripts) and PRINT fields (prints), for
+// input.active_content.
 //
 // It does not return an error for a damaged or over-budget document: what
 // could be read is in the part, and warnings say what could not.
-func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active, buttons, scripts int, damaged []string) {
+func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active, buttons, scripts, prints int, damaged []string) {
 	return extract(ctx, pkg, main, opts, doc, 0)
 }
 
 // extract is Extract, with the page count the document's extended
 // properties give (0 for none), which the pages of Word's last layout must
 // agree with to be given (Location.Page).
-func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document, pages int) (unread map[string]int, active, buttons, scripts int, damaged []string) {
+func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document, pages int) (unread map[string]int, active, buttons, scripts, prints int, damaged []string) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
 		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
 		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1, Path: partPath(pkg, main)},
@@ -320,7 +322,7 @@ func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	// The workbooks the charts embed are files the document embeds.
 	r.embedded(append(rels[:len(rels):len(rels)], r.charts...))
 	r.finish()
-	return r.unread, r.active, r.buttons, r.scripts, r.damagedList
+	return r.unread, r.active, r.buttons, r.scripts, r.prints, r.damagedList
 }
 
 // count notes n pieces of content of a kind that is not read.
@@ -781,9 +783,9 @@ func (b *Body) Read(ctx context.Context, index int) *unit.Result {
 		return b.readStored(ctx)
 	}
 	doc := &gofastcore.Document{}
-	unread, active, buttons, scripts, damaged := extract(ctx, b.pkg, b.main, b.opts, doc, b.Pages)
+	unread, active, buttons, scripts, prints, damaged := extract(ctx, b.pkg, b.main, b.opts, doc, b.Pages)
 	res := &unit.Result{Part: doc.Parts[0]}
-	res.Unread, res.Programs, res.MacroButtons, res.ScriptLinks, res.Damaged = unread, active, buttons, scripts, damaged
+	res.Unread, res.Programs, res.MacroButtons, res.ScriptLinks, res.PrintFields, res.Damaged = unread, active, buttons, scripts, prints, damaged
 	res.Warnings, res.Children = doc.Warnings, doc.Children
 	res.Limited = res.Part.Has(gofastcore.WarnLimitExceeded)
 	return res
@@ -795,7 +797,7 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	var out []gofastcore.Warning
 	var damaged warn.Names
 	unread := map[string]int{}
-	active, buttons, scripts := 0, 0, 0
+	active, buttons, scripts, prints := 0, 0, 0, 0
 	for _, t := range tallies {
 		out = append(out, t.Warnings...)
 		for _, name := range t.Damaged {
@@ -807,9 +809,13 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		active += t.Programs
 		buttons += t.MacroButtons
 		scripts += t.ScriptLinks
+		prints += t.PrintFields
 	}
+	// The w:hyperlink elements to a script are counted by their
+	// relationships (opc.Package.ScriptLinks), the fields by their code.
 	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveDDE, N: active},
-		warn.ActiveCount{Kind: warn.ActiveMacroField, N: buttons}, warn.ActiveCount{Kind: warn.ActiveScriptLink, N: scripts}); ok {
+		warn.ActiveCount{Kind: warn.ActiveMacroField, N: buttons}, warn.ActiveCount{Kind: warn.ActiveScriptLink, N: scripts + b.pkg.ScriptLinks()},
+		warn.ActiveCount{Kind: warn.ActivePrintField, N: prints}, warn.ActiveCount{Kind: warn.ActiveXControl, N: b.pkg.Controls()}); ok {
 		out = append(out, w)
 	}
 	if msg := warn.Unread(unread); msg != "" {

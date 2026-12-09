@@ -32,8 +32,9 @@ type Tally struct {
 	// run a macro (in a Word document, DDE fields); MacroButtons, a Word
 	// document's MACROBUTTON fields, which run a macro when clicked;
 	// ScriptLinks, its HYPERLINK fields whose address runs a script
-	// (javascript:, vbscript:).
-	External, Programs, MacroButtons, ScriptLinks int
+	// (javascript:, vbscript:); PrintFields, its PRINT fields, which
+	// send code to the printer.
+	External, Programs, MacroButtons, ScriptLinks, PrintFields int
 	// Macros says the part is a sheet of macros.
 	Macros bool
 	// Limited says a limit cut the reading short, in this part or in

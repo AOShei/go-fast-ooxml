@@ -71,6 +71,13 @@ var (
 	// javascript: or vbscript: (go-fast-core's fieldcode.ScriptLink),
 	// worded as go-fast-html words such a link.
 	ActiveScriptLink = gofastcore.Active{One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"}
+	// ActivePrintField is a Word PRINT field, which sends its code to
+	// the printer when the document is printed.
+	ActivePrintField = gofastcore.Active{One: "field that sends code to the printer", Many: "fields that send code to the printer"}
+	// ActiveXControl is an ActiveX control (a part of the package's
+	// activeX folder), whose code is not in the file, worded as
+	// go-fast-rtf words \objocx and go-fast-msbin a CONTROL field.
+	ActiveXControl = gofastcore.Active{One: "ActiveX control", Many: "ActiveX controls"}
 	// ActiveAction is a PowerPoint action that starts a program, opens a
 	// file or runs a macro.
 	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro"}

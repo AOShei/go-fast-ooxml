@@ -119,6 +119,7 @@ func (b *Body) buildingBlocks(ctx context.Context, p *stored.Part, res *unit.Res
 	res.Programs += r.active
 	res.MacroButtons += r.buttons
 	res.ScriptLinks += r.scripts
+	res.PrintFields += r.prints
 	for kind, n := range r.unread {
 		if res.Unread == nil {
 			res.Unread = map[string]int{}

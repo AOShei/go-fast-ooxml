@@ -329,9 +329,10 @@ func (p *parser) fieldNote(code []byte) {
 // of its code, fieldcode.Type), as go-fast-rtf and go-fast-msbin count
 // the same fields of Word's field language with the same package,
 // go-fast-core's fieldcode: INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK
-// and IMPORT bring in a file (input.external_reference); DDE and DDEAUTO
-// ask another program for data, MACROBUTTON runs a macro when clicked,
-// and a HYPERLINK field whose address is javascript: or vbscript: (script,
+// and IMPORT, DATABASE and RD bring in a file or data
+// (input.external_reference); DDE and DDEAUTO ask another program for
+// data, MACROBUTTON runs a macro when clicked, PRINT sends code to the
+// printer, and a HYPERLINK field whose address is javascript: or vbscript: (script,
 // fieldcode.ScriptLink) runs a script when followed
 // (input.active_content). Nothing is fetched or run. A .docx stores no
 // number for the type, so the word alone says it.
@@ -352,6 +353,11 @@ func (p *parser) countField(typ string, linked linkedResult, script bool) {
 		p.r.active++
 	case fieldcode.Macro:
 		p.r.buttons++
+	case fieldcode.Print:
+		p.r.prints++
+	case fieldcode.Control:
+		// A CONTROL field's result is the control's w:object, whose
+		// ActiveX part is counted (opc.Package.Controls): not again.
 	}
 	if script {
 		p.r.scripts++
