@@ -548,7 +548,7 @@ func (sh *sheet) textBody(s *xmlscan.Scanner, out []placed, pal *dml.Palette, ro
 	}
 	// What the actions of its text do, after its paragraphs.
 	for _, b := range t.Actions {
-		b.Loc.Range = cellName(row, col)
+		b.Loc = gofastcore.Location{Range: cellName(row, col)} // the cell, not the drawing's bytes
 		out = append(out, placed{row: row, col: col, block: b})
 	}
 	return out

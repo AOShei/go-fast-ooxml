@@ -195,8 +195,10 @@ type layout struct {
 	lost        *warn.Lost        // what the fixed bounds left out of it, said on every slide that shows it
 	// external counts its places that refer outside the file, and
 	// programs its actions that start a program, open a file or run a
-	// macro, once however many slides show it.
+	// macro, once however many slides show it; acts is what they do, for
+	// the stored part (Deck.readSheets).
 	external, programs int
+	acts               []gofastcore.Block
 	// unread counts what its charts hold that is not read, once.
 	unread map[string]int
 }
@@ -239,6 +241,7 @@ func (p *presentation) sheet(name string, master bool) *layout {
 		l = kept
 	} else {
 		p.sheets[key] = l
+		p.sheetOrder = append(p.sheetOrder, key)
 	}
 	p.mu.Unlock()
 	return l
@@ -256,6 +259,9 @@ type group struct {
 	// such actions.
 	actions dml.ActionLines
 	acted   bool
+	// actFrom and actEnd are where its action elements start and end in
+	// the part, for the place of what they do in the stored part.
+	actFrom, actEnd int64
 }
 
 // props is what is known of the shape being read.
@@ -281,6 +287,9 @@ type props struct {
 	// blocks (giveActions); acted says it has such actions.
 	actions dml.ActionLines
 	acted   bool
+	// actFrom and actEnd are where its action elements start and end in
+	// the part, for the place of what they do in the stored part.
+	actFrom, actEnd int64
 
 	// Worked out by place.
 	placed  bool
@@ -310,6 +319,9 @@ type page struct {
 	s    xmlscan.Scanner
 	text dml.Text
 	full bool // the document has taken all the text it may hold
+	// acts is what the actions of a master, layout, notes master or
+	// handout master do, for the stored part (giveActions).
+	acts []gofastcore.Block
 	pal  dml.Palette
 
 	rels map[string]opc.Rel
@@ -374,6 +386,7 @@ type page struct {
 func (pg *page) reset() {
 	pg.hidden, pg.showMaster, pg.found = false, true, nil
 	pg.shapes, pg.blocks, pg.phs = pg.shapes[:0], pg.blocks[:0], nil
+	pg.acts = pg.acts[:0]
 	pg.ids, pg.texts = pg.ids[:0], pg.texts[:0]
 	pg.unit = 0
 	pg.hf, pg.hfBlock, pg.ownHF = [2]bool{true, true}, [2][]int{}, [2]bool{}
@@ -412,12 +425,13 @@ func (pg *page) target(id []byte) string {
 // shape gave, at its place, as a shape of its own in the same unit, so
 // that it stays beside the shape in reading order.
 //
-// The notes and handout masters' are not: what they do is read into the
-// stored part, as go-fast-msbin reads them (presentation.paperActions).
+// A master's, a layout's, the notes master's and the handout master's
+// go to the stored part instead (sheetActs), at the place of the action
+// elements in the part, as go-fast-msbin reads them (Deck.readSheets).
 // Actions that name nothing of what they run as text give no block, and
 // are counted in input.unread_content (warn.UnreadActions).
 func (pg *page) giveActions(sh *props) {
-	if !sh.acted || pg.paperMaster() {
+	if !sh.acted {
 		return
 	}
 	if len(sh.actions) == 0 {
@@ -425,6 +439,11 @@ func (pg *page) giveActions(sh *props) {
 		return
 	}
 	b := sh.actions.Block()
+	if pg.sheetRole() {
+		b.Loc = partLoc(pg.p.pkg, pg.name, sh.actFrom, sh.actEnd)
+		pg.acts = append(pg.acts, b)
+		return
+	}
 	if !pg.role.paper() && sh.placed {
 		b.Loc.BBox = bbox(sh)
 	}
@@ -433,21 +452,33 @@ func (pg *page) giveActions(sh *props) {
 	pg.shapes = append(pg.shapes, shape{box: sh.box, boxed: sh.boxed, first: first, end: len(pg.blocks), unit: pg.unit})
 }
 
-// paperMaster reports whether the page is the notes master or the
-// handout master, whose actions are read once, into the stored part.
-func (pg *page) paperMaster() bool { return pg.role == roleNotesMaster || pg.role == roleHandout }
+// sheetRole reports whether the page is a master, a layout, the notes
+// master or the handout master, whose actions are the presentation's:
+// read once into the stored part (sheetActs), not on each slide or
+// printed page that shows them.
+func (pg *page) sheetRole() bool { return pg.role != roleSlide && pg.role != roleNotes }
 
-// giveText gives what the actions of a text body or table do (t.Actions),
-// at the shape's place, and counts those that name nothing as text.
+// giveText gives what the actions of a text body or table do (t.Actions,
+// each at the place of its run's action elements), at the shape's
+// place, or for a master or layout in the stored part (sheetRole), and
+// counts those that name nothing as text.
 func (pg *page) giveText(sh *props, blocks []gofastcore.Block, notText int) {
-	if pg.paperMaster() {
-		return
-	}
 	pg.countN(warn.UnreadActions, notText)
 	for _, b := range blocks {
-		if !pg.role.paper() {
-			b.Loc.BBox = bbox(sh)
+		if pg.sheetRole() {
+			from, n := b.Loc.Offset, b.Loc.Length
+			b.Loc = gofastcore.Location{}
+			if n > 0 {
+				b.Loc = partLoc(pg.p.pkg, pg.name, from, from+n)
+			}
+			pg.acts = append(pg.acts, b)
+			continue
 		}
+		at := gofastcore.Location{}
+		if !pg.role.paper() {
+			at.BBox = bbox(sh)
+		}
+		b.Loc = at
 		pg.blocks = append(pg.blocks, b)
 	}
 }
@@ -499,7 +530,13 @@ func (pg *page) countN(kind string, n int) {
 func (pg *page) read(m dml.ColorMap) {
 	pg.reset()
 	pg.pal.Map = m
-	c, err := pg.p.pkg.Scan(pg.name, &pg.s, scanOptions)
+	opts := scanOptions
+	if pg.sheetRole() {
+		// A master's or layout's actions are given at their place in
+		// the part (giveActions); it is read once.
+		opts = spanOptions
+	}
+	c, err := pg.p.pkg.Scan(pg.name, &pg.s, opts)
 	if err != nil {
 		pg.fail(pg.name, err, true)
 		return
@@ -604,7 +641,7 @@ func (pg *page) items(g *group) {
 			if inner.acted {
 				// The group's own actions, after its shapes, at the place
 				// of all of them.
-				sh := props{actions: inner.actions, acted: true, placed: true}
+				sh := props{actions: inner.actions, acted: true, placed: true, actFrom: inner.actFrom, actEnd: inner.actEnd}
 				for _, in := range pg.shapes[shapes:] {
 					switch {
 					case !in.boxed:
@@ -629,7 +666,7 @@ func (pg *page) items(g *group) {
 			if g.top {
 				pg.giveActions(&sh) // the page's own: at no place
 			} else {
-				g.actions, g.acted = sh.actions, sh.acted
+				g.actions, g.acted, g.actFrom, g.actEnd = sh.actions, sh.acted, sh.actFrom, sh.actEnd
 			}
 		case s.Is(ns.Pres, "grpSpPr"):
 			outer := g.m
@@ -731,6 +768,7 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 				if !acted {
 					pg.programs++
 					acted, sh.acted = true, true
+					sh.actFrom, _ = s.Span()
 				}
 				// What it does, as text: both actions in the one block.
 				target := ""
@@ -738,6 +776,9 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 					target = pg.target(id)
 				}
 				pg.text.Removed += sh.actions.Add(action, target)
+				s.Skip()
+				sh.actEnd = s.Offset()
+				continue
 			case s.Is(ns.Draw, "hlinkClick") && media.Links(pg.p.opts) && sh.href == "":
 				if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 {
 					sh.href = pg.link(id)

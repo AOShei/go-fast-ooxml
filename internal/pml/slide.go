@@ -56,7 +56,10 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 	case ctx.Err() != nil:
 		// Cancelled: the caller gets the context's error, not this part.
 	default:
-		rels, err := p.pkg.RelsWith(ref.target, &pg.s)
+		rels, err := ref.rels, ref.relsErr // read at Open (Deck.readSheets)
+		if !ref.read {
+			rels, err = p.pkg.RelsWith(ref.target, &pg.s)
+		}
 		pg.fail(opc.RelsName(ref.target), err, false)
 		res.Rels = rels
 		var notes string
@@ -318,6 +321,7 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 	}
 	l.cmap, l.show, l.phs = colors, pg.showMaster, pg.phs
 	l.external, l.programs, l.unread = pg.places.Total(pg.rels)+pg.external, pg.programs, pg.unread
+	l.acts = append([]gofastcore.Block(nil), pg.acts...)
 	// Its own text, from the top down.
 	l.static = append([]gofastcore.Block(nil), pg.blocks...)
 	sort.SliceStable(l.static, func(i, j int) bool {
@@ -797,8 +801,12 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
-		// Their actions are read once at Open, for the stored part
-		// (Deck.paperActions), not here.
+		// What their actions do, for the stored part (Deck.readSheets).
+		p.paperActs[which] = append([]gofastcore.Block(nil), pg.acts...)
+		p.paperPrograms[which] = pg.programs
+		if which == 1 {
+			p.handoutNotText = pg.unread[warn.UnreadActions]
+		}
 		if which == 0 {
 			p.notesUnread = pg.unread
 		}
