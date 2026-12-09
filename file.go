@@ -595,10 +595,11 @@ func (seen once) keep(part *gofastcore.Part) {
 // parts find out nothing, and of those nothing is kept: what a File holds
 // on to does not grow with the parts read.
 func (f *File) record(index int, t *unit.Tally) {
-	// Of its relationships only those that embed a file are needed.
+	// Of its relationships only those that embed a file are needed, an
+	// ActiveX control's among them (media.Embedded hands on its state).
 	var embeds []opc.Rel
 	for _, rel := range t.Rels {
-		if !rel.External && ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk) {
+		if !rel.External && ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk, ns.RelControl) {
 			embeds = append(embeds, rel)
 		}
 	}

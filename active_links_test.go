@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-fast-docs/go-fast-core"
+	gofastooxml "github.com/go-fast-docs/go-fast-ooxml"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
 
@@ -93,6 +94,49 @@ func TestPowerPointScriptLinkAndActiveX(t *testing.T) {
 		doc := powerpoint(t, pkg, opts)
 		expectWarning(t, doc, gofastcore.WarnInputActiveContent, gofastcore.SeverityInfo,
 			"1 ActiveX control, 1 address that runs a script (javascript:, vbscript:); none of it is run")
+	}
+}
+
+// The binary of the state of a slide's or a sheet's ActiveX control is
+// handed on when the document is read whole and when it is read a part
+// at a time (File.Parts, then File.Children), as an embedded OLE object
+// is.
+func TestActiveXStateHandedOnAPartAtATime(t *testing.T) {
+	slides := deck(ooxmltest.Slide{Shapes: picture(2, "rId2", "", 10, 10, 50, 50, "")})
+	slides.Rel("ppt/slides/slide1.xml", ooxmltest.RelImage, "../media/image1.png")
+	slides.AddBytes("ppt/media/image1.png", "image/png", pngBytes(t, 4, 3))
+	addControl(slides, "ppt/slides/slide1.xml", "ppt", 1, []byte("state of the control"))
+	sheets := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "a"))})
+	addControl(sheets, firstSheet, "xl", 1, []byte("state of the control"))
+	for name, pkg := range map[string]*ooxmltest.Package{"pptx": slides, "xlsx": sheets} {
+		var got []string
+		opts := &gofastcore.Options{Child: func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+			got = append(got, name+" "+fmt.Sprint(size))
+			return gofastcore.New(""), nil
+		}}
+		doc, err := extract(t, pkg.Bytes(), opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := gofastooxml.OpenBytes(pkg.Bytes(), opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, err := range f.Parts(context.Background()) {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		children, err := f.Children(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "activeX1.bin 20"; len(got) != 2 || got[0] != want || got[1] != want {
+			t.Errorf("%s: handed on %q, want %q read whole and a part at a time", name, got, want)
+		}
+		if len(doc.Children) != 1 || len(children) != 1 || doc.Children[0].Source.Name != "activeX1.bin" || children[0].Source.Name != "activeX1.bin" {
+			t.Errorf("%s: children read whole %d, a part at a time %d", name, len(doc.Children), len(children))
+		}
 	}
 }
 
