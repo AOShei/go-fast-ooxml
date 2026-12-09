@@ -5,9 +5,11 @@
 package pml
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -79,9 +81,6 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
-	// paperPrograms counts their actions that start a program, open a
-	// file or run a macro.
-	paperPrograms [2]int
 	// paperNumbered says the notes master's text has a slide-number
 	// field, which shows each slide's number (notesNumber).
 	paperNumbered bool
@@ -211,6 +210,13 @@ type Deck struct {
 	// outline holds the presentation's sections (p14:sectionLst), its
 	// own table of contents: each section's name and its first slide.
 	outline []gofastcore.OutlineItem
+	// paperActs is what the actions of the notes and handout masters
+	// that start a program, open a file or run a macro do, read as text
+	// for the stored part (paperActions); paperPrograms counts those
+	// actions, paperNotText those that name nothing as text;
+	// paperRemoved, the control characters taken out of their lines.
+	paperActs                                 []gofastcore.Block
+	paperPrograms, paperNotText, paperRemoved int
 }
 
 // Outline returns the presentation's sections, each with the number of
@@ -244,6 +250,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			p.masters[1] = rel.Target
 		}
 	}
+	d.paperActions()
 	slideOf := map[string]int{} // a slide's id (p:sldId id), its number
 	p.load(main, func(s *xmlscan.Scanner) {
 		for s.Next() != xmlscan.EOF {
@@ -379,7 +386,7 @@ func (d *Deck) Len() int {
 // has nothing for one: what it stores and shows on no slide is the code of
 // its VBA project and custom XML data.
 func (d *Deck) Stored() int {
-	if d.extra.Empty() {
+	if d.extra.Empty() && len(d.paperActs) == 0 {
 		return -1
 	}
 	return max(len(d.refs), 1)
@@ -403,12 +410,21 @@ func (d *Deck) Read(ctx context.Context, index int) *unit.Result {
 	if index == d.Stored() {
 		p := stored.NewPart(ctx, index+1)
 		d.extra.Properties(p)
+		for _, b := range d.paperActs {
+			if !p.Add(b) {
+				break
+			}
+		}
+		if d.paperRemoved > 0 {
+			p.Part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, strconv.Itoa(d.paperRemoved))
+		}
 		d.extra.Macros(ctx, d.p.pkg, p)
 		d.extra.XML(ctx, d.p.pkg, p)
 		d.extra.AfterEnd(d.p.pkg, p)
 		res := &unit.Result{}
 		res.Limited = p.Finish()
 		res.Part, res.Damaged = p.Part, p.Damaged
+		res.Unread = p.AddUnread(res.Unread)
 		return res
 	}
 	if len(d.refs) == 0 {
@@ -449,7 +465,11 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	}
 	d.p.mu.Unlock()
 	external += d.p.paperExternal[0] + d.p.paperExternal[1]
-	programs += d.p.paperPrograms[0] + d.p.paperPrograms[1]
+	// The notes and handout masters' actions, read once at Open.
+	programs += d.paperPrograms
+	if d.paperNotText > 0 {
+		unread[warn.UnreadActions] += d.paperNotText
+	}
 	for kind, n := range d.p.notesUnread {
 		unread[kind] += n
 	}
@@ -464,8 +484,8 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	out = append(out, d.lost.Warnings()...)
 	out = append(out, d.p.lost.Warnings()...)
 	out = append(out, warn.Package(d.p.pkg)...)
-	if w, ok := warn.Active(d.p.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveAction, N: programs},
-		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: d.p.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActiveXControl, N: d.p.pkg.Controls()}); ok {
+	if w, ok := warn.Active(d.p.pkg.HasContentType(warn.VBAContentType), append(warn.Actions(programs, unread[warn.UnreadActions]),
+		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: d.p.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActiveXControl, N: d.p.pkg.Controls()})...); ok {
 		out = append(out, w)
 	}
 	if external > 0 {
@@ -524,3 +544,147 @@ func intAttr(s *xmlscan.Scanner, name string) (int64, bool) {
 }
 
 func isTrue(v []byte) bool { return string(v) == "1" || string(v) == "true" }
+
+// paperActions reads what the actions of the notes master and the
+// handout master that start a program, open a file or run a macro do,
+// for the stored part, as go-fast-msbin reads them: what they put on the
+// printed pages is not a slide's, and each is one place however many
+// pages show it. They are counted as the slides' are: the actions of one
+// element (a shape's a:hlinkClick and a:hlinkHover) are one action, and
+// runs one after another with the same actions are one (dml.Text). Each
+// gives a block of its lines (dml.ActionLines) at the place of its
+// elements; one that names nothing as text gives none, and is counted
+// in input.unread_content.
+func (d *Deck) paperActions() {
+	p := d.p
+	for _, name := range p.masters {
+		if name == "" || !p.pkg.Has(name) {
+			continue
+		}
+		rels, err := p.pkg.Rels(name)
+		p.note(opc.RelsName(name), err)
+		byID := make(map[string]opc.Rel, len(rels))
+		for _, rel := range rels {
+			byID[rel.ID] = rel
+		}
+		p.load(name, func(s *xmlscan.Scanner) {
+			// The element whose actions are being gathered: where its
+			// start tag began, whether it is a run's properties, the
+			// actions as dml.Text keys them, their lines, their bytes.
+			var (
+				parent    int64 = -1
+				inRun     bool
+				key, last []byte // last: the actions of the run before, while the runs carry them
+				lines     dml.ActionLines
+				from, end int64
+				runActed  bool
+				starts    [64]int64 // where the open element at each depth began
+				names     [64]bool  // whether it is a:rPr
+				// taken says an mc:AlternateContent at each depth has had
+				// a form read: the same content in another is not read
+				// again (page.alternate).
+				taken [64]bool
+			)
+			flush := func() {
+				if parent < 0 {
+					return
+				}
+				if !inRun || !bytes.Equal(key, last) {
+					d.paperPrograms++
+					if len(lines) == 0 {
+						d.paperNotText++
+					} else {
+						b := lines.Block()
+						b.Loc = partLoc(p.pkg, name, from, end)
+						d.paperActs = append(d.paperActs, b)
+					}
+				}
+				if inRun {
+					last, runActed = append(last[:0], key...), true
+				}
+				key, lines, parent = key[:0], nil, -1
+			}
+			at := s.Offset()
+			for s.Next() != xmlscan.EOF {
+				if s.Kind() != xmlscan.Start {
+					at = s.Offset()
+					continue
+				}
+				depth := s.Depth()
+				if depth < len(starts) {
+					starts[depth], names[depth] = at, s.Is(ns.Draw, "rPr")
+				}
+				switch {
+				case s.Is(ns.MC, "AlternateContent"):
+					if depth < len(taken) {
+						taken[depth] = false
+					}
+				case s.Is(ns.MC, "Choice"), s.Is(ns.MC, "Fallback"):
+					if depth-1 >= 0 && depth-1 < len(taken) {
+						if taken[depth-1] {
+							s.Skip()
+							at = s.Offset()
+							continue
+						}
+						taken[depth-1] = true
+					}
+				case s.Is(ns.Draw, "r"), s.Is(ns.Draw, "fld"), s.Is(ns.Draw, "br"):
+					// A run: the one before with no actions breaks the
+					// runs that carry the same.
+					flush()
+					if !runActed {
+						last = last[:0]
+					}
+					runActed = false
+				case s.Is(ns.Draw, "txBody"), s.Is(ns.Pres, "txBody"):
+					flush()
+					last, runActed = last[:0], false
+				}
+				if !(s.Is(ns.Draw, "hlinkClick") || s.Is(ns.Draw, "hlinkHover") || s.Is(ns.Draw, "hlinkMouseOver")) {
+					at = s.Offset()
+					continue
+				}
+				action, _ := s.Attr(xmlscan.NoSpace, "action")
+				if !dml.StartsProgram(action) {
+					s.Skip()
+					at = s.Offset()
+					continue
+				}
+				id, _ := s.Attr(ns.Rel, "id")
+				target := byID[string(id)].Target
+				up, run := int64(-2), false
+				if depth-1 >= 0 && depth-1 < len(starts) {
+					up, run = starts[depth-1], names[depth-1]
+				}
+				if up != parent {
+					flush()
+					parent, inRun, from = up, run, at
+				}
+				key = append(append(append(append(append(append(key, s.Local()...), 0), action...), 0), id...), 0)
+				d.paperRemoved += lines.Add(action, target)
+				s.Skip()
+				end = s.Offset()
+				at = end
+			}
+			flush()
+		})
+	}
+}
+
+// partLoc returns the place of the bytes from..end of the named part: in
+// the part, named, or in the file itself where the part is read where it
+// stands (a Flat OPC file's); none where the part is made in memory or
+// its name is no path.
+func partLoc(pkg *opc.Package, name string, from, end int64) gofastcore.Location {
+	l := gofastcore.Location{Path: name, Offset: from, Length: max(end-from, 0)}
+	switch base, ok := pkg.FileOffset(name); {
+	case ok:
+		l.Path, l.Offset = "", l.Offset+base
+	case pkg.OneFile() && !pkg.Flat():
+		return gofastcore.Location{}
+	}
+	if l.Path != "" && !gofastcore.PathOK(l.Path) {
+		return gofastcore.Location{}
+	}
+	return l
+}

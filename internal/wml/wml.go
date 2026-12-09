@@ -116,6 +116,8 @@ type reader struct {
 	sawImage          bool // the body has a picture, whether or not pictures are extracted
 	external          int
 	active            int                    // DDE fields, which ask another program for data
+	actions           int                    // actions of drawings that start a program, open a file or run a macro
+	formMacros        int                    // macros form fields run on entry or exit
 	buttons           int                    // MACROBUTTON fields, which run a macro when clicked
 	scripts           int                    // HYPERLINK fields whose address runs a script
 	prints            int                    // PRINT fields, which send code to the printer
@@ -136,14 +138,14 @@ type reader struct {
 //
 // It does not return an error for a damaged or over-budget document: what
 // could be read is in the part, and warnings say what could not.
-func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active, buttons, scripts, prints int, damaged []string) {
+func Extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document) (unread map[string]int, active Active, damaged []string) {
 	return extract(ctx, pkg, main, opts, doc, 0)
 }
 
 // extract is Extract, with the page count the document's extended
 // properties give (0 for none), which the pages of Word's last layout must
 // agree with to be given (Location.Page).
-func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document, pages int) (unread map[string]int, active, buttons, scripts, prints int, damaged []string) {
+func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcore.Options, doc *gofastcore.Document, pages int) (unread map[string]int, active Active, damaged []string) {
 	r := &reader{drawn: dml.Palette{Map: dml.DefaultMap},
 		ctx: ctx, pkg: pkg, main: main, opts: opts, doc: doc, text: gofastcore.TextBudgetFrom(ctx),
 		part:          &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1, Path: partPath(pkg, main)},
@@ -322,8 +324,14 @@ func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	// The workbooks the charts embed are files the document embeds.
 	r.embedded(append(rels[:len(rels):len(rels)], r.charts...))
 	r.finish()
-	return r.unread, r.active, r.buttons, r.scripts, r.prints, r.damagedList
+	return r.unread, Active{DDE: r.active, Actions: r.actions, FormMacros: r.formMacros, MacroButtons: r.buttons, ScriptLinks: r.scripts, PrintFields: r.prints}, r.damagedList
 }
+
+// Active counts a Word document's active content by kind: DDE fields,
+// actions of its drawings that start a program, open a file or run a
+// macro, the macros its form fields run, MACROBUTTON fields, HYPERLINK
+// fields whose address runs a script, and PRINT fields.
+type Active struct{ DDE, Actions, FormMacros, MacroButtons, ScriptLinks, PrintFields int }
 
 // count notes n pieces of content of a kind that is not read.
 func (r *reader) count(kind string, n int) {
@@ -737,6 +745,10 @@ type Body struct {
 	// Pages is the page count the extended properties give (props.Result),
 	// which the pages of Word's last layout must agree with to be given.
 	Pages int
+	// UnreadVBA counts the VBA projects of a WordprocessingML 2003
+	// document that could not be read (wordml.Result.UnreadVBA): active
+	// content, and content not read.
+	UnreadVBA int
 }
 
 // Open prepares the Word document whose main part is named main. Only
@@ -783,9 +795,10 @@ func (b *Body) Read(ctx context.Context, index int) *unit.Result {
 		return b.readStored(ctx)
 	}
 	doc := &gofastcore.Document{}
-	unread, active, buttons, scripts, prints, damaged := extract(ctx, b.pkg, b.main, b.opts, doc, b.Pages)
+	unread, active, damaged := extract(ctx, b.pkg, b.main, b.opts, doc, b.Pages)
 	res := &unit.Result{Part: doc.Parts[0]}
-	res.Unread, res.Programs, res.MacroButtons, res.ScriptLinks, res.PrintFields, res.Damaged = unread, active, buttons, scripts, prints, damaged
+	res.Unread, res.Programs, res.Actions, res.FormMacros, res.Damaged = unread, active.DDE, active.Actions, active.FormMacros, damaged
+	res.MacroButtons, res.ScriptLinks, res.PrintFields = active.MacroButtons, active.ScriptLinks, active.PrintFields
 	res.Warnings, res.Children = doc.Warnings, doc.Children
 	res.Limited = res.Part.Has(gofastcore.WarnLimitExceeded)
 	return res
@@ -797,8 +810,13 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	var out []gofastcore.Warning
 	var damaged warn.Names
 	unread := map[string]int{}
-	active, buttons, scripts, prints := 0, 0, 0, 0
+	active, actions, formMacros, buttons, scripts, prints := 0, 0, 0, 0, 0, 0
+	if b.UnreadVBA > 0 {
+		unread[warn.UnreadVBA] += b.UnreadVBA
+	}
 	for _, t := range tallies {
+		actions += t.Actions
+		formMacros += t.FormMacros
 		out = append(out, t.Warnings...)
 		for _, name := range t.Damaged {
 			damaged.AddOnce(clean.Label(name))
@@ -811,11 +829,15 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		scripts += t.ScriptLinks
 		prints += t.PrintFields
 	}
-	// The w:hyperlink elements to a script are counted by their
-	// relationships (opc.Package.ScriptLinks), the fields by their code.
-	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveDDE, N: active},
-		warn.ActiveCount{Kind: warn.ActiveMacroField, N: buttons}, warn.ActiveCount{Kind: warn.ActiveScriptLink, N: scripts + b.pkg.ScriptLinks()},
-		warn.ActiveCount{Kind: warn.ActivePrintField, N: prints}, warn.ActiveCount{Kind: warn.ActiveXControl, N: b.pkg.Controls()}); ok {
+	// A form field that runs a macro and a MACROBUTTON field are each a
+	// field that runs a macro. The w:hyperlink elements to a script are
+	// counted by their relationships (opc.Package.ScriptLinks), the
+	// fields by their code.
+	counts := append([]warn.ActiveCount{{Kind: warn.ActiveDDE, N: active}}, warn.Actions(actions, unread[warn.UnreadActions])...)
+	counts = append(counts, warn.ActiveCount{Kind: warn.ActiveMacroField, N: formMacros + buttons}, warn.ActiveCount{Kind: warn.ActiveVBANotRead, N: b.UnreadVBA},
+		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: scripts + b.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActivePrintField, N: prints},
+		warn.ActiveCount{Kind: warn.ActiveXControl, N: b.pkg.Controls()})
+	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), counts...); ok {
 		out = append(out, w)
 	}
 	if msg := warn.Unread(unread); msg != "" {

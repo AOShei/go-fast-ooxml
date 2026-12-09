@@ -80,12 +80,18 @@ func (pg *page) body(sh *props) (title bool) {
 		t.Base.Ink = dml.Fill{Paint: dml.PaintSolid, Color: textInk}
 	}
 	t.Styles, t.Link, t.SlideNumber = pg.p.opts.Spans, pg.link, pg.number
+	t.Target = pg.target
 	t.Cost = gofastcore.BlockCost
 	t.Positions = pg.anchors
 	t.Read(s)
 	t.Positions = false
 	pg.programs += t.Programs
 	t.Programs = 0
+	// What the actions of its text do, after its blocks, whether or not
+	// its text is given.
+	notText := t.NotText
+	t.NotText = 0
+	defer pg.giveText(sh, t.Actions, notText)
 
 	if len(t.Paras) == 0 || (sh.ph.has && (pg.role == roleLayout || pg.role == roleMaster)) {
 		return false
@@ -187,6 +193,7 @@ func (pg *page) said(n int) bool {
 func (pg *page) pic(g *group) {
 	s := &pg.s
 	var sh props
+	defer pg.giveActions(&sh)
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -273,6 +280,7 @@ func (pg *page) pic(g *group) {
 func (pg *page) frame(g *group) {
 	s := &pg.s
 	var sh props
+	defer pg.giveActions(&sh)
 	choice := -1
 	object := false // it holds an OLE object
 	// A fallback read after its choice holds the same object again: it

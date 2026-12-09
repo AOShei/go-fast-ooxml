@@ -64,6 +64,13 @@ type Diagram struct {
 	// names, once. The drawing shows the same pictures again, and its
 	// relationships are not counted.
 	External int
+	// Programs counts the actions of its text that start a program, open
+	// a file or run a macro (dml.StartsProgram), runs one after another
+	// with the same as one, as dml.Text counts them; Actions holds what
+	// each does, read as text (dml.ActionLines), and NotText counts those
+	// that name nothing of it as text.
+	Programs, NotText int
+	Actions           []gofastcore.Block
 }
 
 type point struct {
@@ -100,10 +107,10 @@ func Read(pkg *opc.Package, data string, rels map[string]opc.Rel, pal *dml.Palet
 	if err != nil {
 		return nil, err
 	}
-	// The relationships of the data model, by id, if any refers outside
-	// the document: a picture that fills a node is a place.
+	// The relationships of the data model, by id: a picture that fills a
+	// node is a place, and an action of its text names its target.
 	var own map[string]opc.Rel
-	if list, err := pkg.Rels(data); err == nil && outside.Rels(list) > 0 {
+	if list, err := pkg.Rels(data); err == nil && len(list) > 0 {
 		own = make(map[string]opc.Rel, len(list))
 		for _, rel := range list {
 			own[rel.ID] = rel
@@ -174,6 +181,10 @@ func (d *Diagram) model(s *xmlscan.Scanner, places *outside.Places, own map[stri
 				p.typ = string(v)
 			}
 			depth := s.Depth()
+			// The actions of the run before, as dml.Text keeps them: runs
+			// one after another with the same are one action.
+			var acted []byte
+			runActed := false
 			for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 				if s.Kind() != xmlscan.Start {
 					continue
@@ -212,7 +223,15 @@ func (d *Diagram) model(s *xmlscan.Scanner, places *outside.Places, own map[stri
 							buf = s.AppendText(buf)
 						case s.Is(ns.Draw, "br"):
 							buf = append(buf, '\n')
-						case s.Is(ns.Draw, "rPr"), s.Is(ns.Draw, "endParaRPr"):
+						case s.Is(ns.Draw, "r"), s.Is(ns.Draw, "fld"):
+							if !runActed {
+								acted = acted[:0]
+							}
+							runActed = false
+						case s.Is(ns.Draw, "rPr"):
+							acted = d.actions(s, own, acted)
+							runActed = len(acted) > 0
+						case s.Is(ns.Draw, "endParaRPr"):
 							s.Skip()
 						}
 					}
@@ -469,4 +488,37 @@ func (d *Diagram) Blocks(budget *gofastcore.TextBudget) (blocks []gofastcore.Blo
 		blocks = append(blocks, gofastcore.Block{Kind: gofastcore.KindListItem, Level: uint8(it.Level), Text: it.Text, Display: it.Display})
 	}
 	return blocks, taken, false
+}
+
+// actions reads the run properties whose Start is current for actions
+// that start a program, open a file or run a macro (a:hlinkClick,
+// a:hlinkMouseOver), counted and read as text as dml.Text reads a run's:
+// runs one after another with the same actions are one. before is what
+// the run before carried; it returns what this one carries.
+func (d *Diagram) actions(s *xmlscan.Scanner, own map[string]opc.Rel, before []byte) []byte {
+	var key []byte // a new slice: before is compared with it
+	var lines dml.ActionLines
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start || !(s.Is(ns.Draw, "hlinkClick") || s.Is(ns.Draw, "hlinkMouseOver")) {
+			continue
+		}
+		action, _ := s.Attr(xmlscan.NoSpace, "action")
+		if !dml.StartsProgram(action) {
+			continue
+		}
+		id, _ := s.Attr(ns.Rel, "id")
+		key = append(append(append(append(key, action...), 0), id...), 0)
+		d.Removed += lines.Add(action, own[string(id)].Target)
+	}
+	if len(key) == 0 || bytes.Equal(key, before) {
+		return key
+	}
+	d.Programs++
+	if len(lines) == 0 {
+		d.NotText++
+	} else {
+		d.Actions = append(d.Actions, lines.Block())
+	}
+	return key
 }

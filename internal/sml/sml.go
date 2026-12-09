@@ -345,6 +345,7 @@ func (sh *sheet) result() *unit.Result {
 		// and each of its relationships that counts and that nothing
 		// read names, once; and those of its drawings.
 		External: sh.external + sh.places.Total(sh.rels),
+		Actions:  sh.actions,
 		Limited:  sh.budget || sh.capped || sh.cut != "" && sh.cut != "cancelled",
 	}}
 }
@@ -366,9 +367,10 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		unread[unreadFormula] += b.unreadNames
 	}
 	damaged := append([]string(nil), b.damaged...)
-	macros := 0
+	macros, actions := 0, 0
 	external := b.external
 	for _, t := range tallies {
+		actions += t.Actions
 		for kind, n := range t.Unread {
 			unread[kind] += n
 		}
@@ -378,8 +380,8 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		}
 		external += t.External
 	}
-	if w, ok := warn.Active(b.wb.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveMacroSheet, N: macros},
-		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: b.wb.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActiveXControl, N: b.wb.pkg.Controls()}); ok {
+	if w, ok := warn.Active(b.wb.pkg.HasContentType(warn.VBAContentType), append(warn.Actions(actions, unread[warn.UnreadActions]), warn.ActiveCount{Kind: warn.ActiveMacroSheet, N: macros},
+		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: b.wb.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActiveXControl, N: b.wb.pkg.Controls()})...); ok {
 		out = append(out, w)
 	}
 	if external > 0 {

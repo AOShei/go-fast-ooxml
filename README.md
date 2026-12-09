@@ -133,7 +133,14 @@ with warnings that say what could not.
   field's `w:ddList`) gives its entries as a `choices` note after the
   block it stands in, one to a line, with its name in `field` (the
   control's title, else its tag; the form field's `w:name`); the note of
-  a legacy form field's code carries its name in `field` too. What is
+  a legacy form field's code carries its name in `field` too, and the
+  macros it runs when it is entered or left (`w:entryMacro`,
+  `w:exitMacro`) in `entry_macro` and `exit_macro`, as go-fast-rtf names
+  them; the field is counted once in `input.active_content` as a field
+  that runs a macro, however many it names, as go-fast-rtf and
+  go-fast-msbin count it; one whose field has no code, and so no note,
+  is counted in `input.unread_content` too ("field that runs a macro
+  (what it runs)", go-fast-rtf's words). What is
   chosen, or typed, is the text the document shows. A ticked check box
   gives a block `checked` after its paragraph, as go-fast-odf gives a form
   control's state, with its name in `field` and `control` `checkbox`: a
@@ -184,9 +191,10 @@ with warnings that say what could not.
   click link (`a:hlinkClick` of its `cNvPr`; Excel writes a place in the
   workbook as `#Sheet2!A1`), on a layout or master too; in Visio, a
   picture shape with a link, which is the shape's (its default link,
-  else its first). A PowerPoint action that starts a program, opens a
-  file or runs a macro is not a link: it is counted in
-  `input.active_content`. `Markdown()` writes the link around the
+  else its first). An action that starts a program, opens a file or
+  runs a macro, of a slide's shape or text or of a drawing in Word or
+  Excel, is not a link: it is counted in `input.active_content`, and
+  what it does is read as text (below). `Markdown()` writes the link around the
   picture. A picture not in the file is named by `Attrs["href"]`, which
   is apart from this.
 - **Symbol fonts are translated.** Text in Symbol, Wingdings, Wingdings 2,
@@ -257,12 +265,28 @@ with warnings that say what could not.
   words (`ActiveContentMessage`): "12 actions that start a program, open
   a file or run a macro, 1 VBA project (macros) (read as text into the
   stored part); none of it is run". The kinds are go-fast-msbin's: VBA
-  project (macros), DDE field, field that runs a macro (a Word
-  `MACROBUTTON` field), address that runs a script (a Word `HYPERLINK`
-  field, or a link of any of the four formats, to a `javascript:` or
-  `vbscript:` address), field that sends code to the printer (a Word
-  `PRINT` field), ActiveX control (go-fast-rtf's kind for `\objocx`),
-  PowerPoint action, macro sheet (Excel 4.0 macros). Two warnings of another code on the document become one:
+  project (macros), DDE field, action (of a slide, or of a drawing in
+  Word or Excel), action named by other than text, macro sheet (Excel
+  4.0 macros), address that runs a script (a Word `HYPERLINK` field, or
+  a link of any of the four formats, to a `javascript:` or `vbscript:`
+  address), field that sends code to the printer (a Word `PRINT`
+  field), ActiveX control (go-fast-rtf's kind for `\objocx`); and
+  go-fast-odf's field that runs a macro (a Word form field's entry or
+  exit macros, or a Word `MACROBUTTON` field). What each runs is read
+  as text: a VBA project's code and a macro sheet's formulas into the
+  stored part, a DDE, `MACROBUTTON` or `PRINT` field's code as its
+  field's note, a form field's macros on its note, a script's address
+  as its link's, an action as a `macro` code block where it is (below),
+  or in the stored part for the notes master's and the handout master's;
+  an ActiveX control's code is not in the file (the binary of its state
+  is handed to `Options.Child`). An
+  action that names nothing of what it runs as text is counted in
+  `input.unread_content` too ("action whose target is not text"), as
+  go-fast-msbin counts it, and so is a VBA project whose code
+  cannot be read, and so is
+  each module of a project whose source text is empty ("VBA module with
+  no source text (its compiled code not read)": removed, so that only
+  its compiled code runs, or none at all), in every format. Two warnings of another code on the document become one:
   their numbers added, each kind with its own in brackets, or their
   messages joined. Only `limit.exceeded` is given once for each bound
   reached. The text and decode budgets word it with core's
@@ -559,6 +583,13 @@ What is translated:
 - Pictures are VML whose `v:imagedata` names a `w:binData`, the picture in
   base64, by a `wordml://` name; each becomes a media part, counted
   against `Limits.MaxDecodedBytes`.
+- The VBA project is `w:docSuppData/w:binData` named `editdata.mso`, in
+  base64: an ActiveMime container that holds, compressed, the compound
+  file a `.docm` keeps as `word/vbaProject.bin`. It becomes that part, and
+  its modules' code is read into the stored part as a `.docm`'s is. One
+  that is not such a container, or whose compound file cannot be found,
+  is counted in `input.active_content` and `input.unread_content` ("VBA
+  project (macros) not read").
 - `wx:sect` and `wx:sub-section`, which only group, are left out around
   what they hold, as are smart tags and other elements of namespaces the
   format does not define; Word's hints (`wx:`) are dropped.
@@ -965,13 +996,38 @@ presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
 start a program, open a file or run a macro; none of it is run", "1 action
 that starts …" for one) and never
-run; on text, the address of a file it opens is given as a link's. Each
+run; so is an object's verb (`ppaction://ole`), which asks the program
+of an embedded object to open or run it. What each does is read as
+text, as go-fast-pdf reads a Launch action's: a `code` block,
+`stored=macro`, with no language, a line each, in go-fast-msbin's
+words: "Action run macro: <name>", "Action start program: <target>",
+"Action open file: <target>" (a file, or another presentation, with
+" (slide <n>)" where the action names one of its slides), "Action OLE
+verb: <n>", the target that of the action's relationship; a shape's
+actions in one block, after the shape's blocks at its place (a group's
+after its shapes, a table cell's after the table, a text's after its
+paragraphs, a SmartArt diagram's text's after the diagram), whether or
+not the shape gives text. The message says so ("read as text into the
+stored part"). An action that names nothing of what it runs as text (a
+macro with no name, a program or file with no relationship, an object
+verb left empty) gives no block: it is counted as an "action that
+starts a program, opens a file or runs a macro named by other than
+text", and in `input.unread_content` ("action whose target is not
+text"), as go-fast-msbin counts a `.ppt` file's. The same is true of a
+shape or text of a drawing on a sheet (the note at the shape's cell),
+of a Word drawing (after its blocks, an action Word writes on both
+`wp:docPr` and the picture once), and of the text of a SmartArt
+diagram in either. On text, the address of a file it opens is given as
+a link's. Each
 link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
 action and relationship are one link however many runs it is written
 in, and a shape's actions (on a click, on the mouse passing over it)
-are one. An action on a layout, a master, the notes master or the
-handout master counts once for it, however many slides show it.
+are one. An action on a layout or a master counts once for it, however
+many slides show it. The actions of the notes master and the handout
+master, which are on no slide, are read once into the stored part, as
+go-fast-msbin reads them, each block at the place of its elements in
+the master's part.
 
 ## Visio drawings
 
@@ -1216,7 +1272,7 @@ An ActiveX control (a part of the package's `word/activeX`,
 `ppt/activeX` or `xl/activeX` folder, of content type
 `application/vnd.ms-office.activeX+xml`) is `input.active_content`,
 counted once for each part as go-fast-rtf counts `\objocx` and
-go-fast-msbin a `CONTROL` field ("2 ActiveX controls; none of it is
+go-fast-msbin the object of one ("2 ActiveX controls; none of it is
 run"): its code is not in the file, the program it names runs it. The
 binary of its state that the part names (`activeXControlBinary`), if it
 has one, is handed to `Options.Child` as an embedded file, unwrapped as

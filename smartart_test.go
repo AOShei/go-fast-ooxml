@@ -126,6 +126,71 @@ func TestWordAndExcelSmartArt(t *testing.T) {
 	)
 }
 
+// The actions of a diagram's text that start a program, open a file or
+// run a macro are counted and read as text after the diagram, as a
+// slide's are, in each format.
+func TestSmartArtActions(t *testing.T) {
+	model, drawing := smartArt("rId3")
+	act := func(text, click string) {
+		model = strings.Replace(model, `<a:r><a:t>`+text+`</a:t>`, `<a:r><a:rPr>`+click+`</a:rPr><a:t>`+text+`</a:t>`, 1)
+	}
+	act("Ship", `<a:hlinkClick r:id="" action="ppaction://macro?name=Ship.Go"/>`)
+	act("Plan", `<a:hlinkClick r:id="rId1" action="ppaction://program"/>`)
+	act("Agree scope", `<a:hlinkClick r:id="" action="ppaction://program"/>`)
+	const active = "2 actions that start a program, open a file or run a macro (read as text into the stored part), 1 action that starts a program, opens a file or runs a macro named by other than text; none of it is run"
+	check := func(format string, doc *gofastcore.Document) {
+		t.Helper()
+		var got []string
+		for _, b := range doc.Parts[0].Blocks {
+			if b.Kind == gofastcore.KindCode {
+				got = append(got, b.Text+" "+b.Attrs[gofastcore.AttrStored])
+			}
+		}
+		if want := "Action run macro: Ship.Go macro|Action start program: C:/tools/plan.exe macro"; strings.Join(got, "|") != want {
+			t.Errorf("%s: code %q, want %q", format, got, want)
+		}
+		if msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent); len(msgs) != 1 || msgs[0] != active {
+			t.Errorf("%s: input.active_content %q, want %q", format, msgs, active)
+		}
+		if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); len(msgs) != 1 || msgs[0] != "1 action whose target is not text" {
+			t.Errorf("%s: input.unread_content %q", format, msgs)
+		}
+	}
+
+	pkg := deck(ooxmltest.Slide{Shapes: frame(3, 100, 50, 300, 200, diagramURI, `<dgm:relIds`+dgmNS+` r:dm="rId2" r:lo="rId9" r:qs="rId9" r:cs="rId9"/>`)})
+	pkg.Rel("ppt/slides/slide1.xml", relDiagramData, "../diagrams/data1.xml")
+	pkg.Rel("ppt/slides/slide1.xml", relDiagramDrawing, "../diagrams/drawing1.xml")
+	pkg.Add("ppt/diagrams/data1.xml", ctDiagramData, model)
+	pkg.ExternalRel("ppt/diagrams/data1.xml", ooxmltest.RelHyperlink, "C:/tools/plan.exe")
+	pkg.Add("ppt/diagrams/drawing1.xml", ctDiagramDrawing, drawing)
+	doc := powerpoint(t, pkg, nil)
+	check("pptx", doc)
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindCode && b.Loc.BBox != (gofastcore.Rect{X0: 100, Y0: 50, X1: 400, Y1: 250}) {
+			t.Errorf("pptx: %q at %v", b.Text, b.Loc.BBox)
+		}
+	}
+
+	wordModel := `<w:drawing><wp:inline><wp:extent cx="5486400" cy="3200400"/><wp:docPr id="1" name="Diagram 1"/>` +
+		`<a:graphic><a:graphicData uri="` + diagramURI + `"><dgm:relIds` + dgmNS + ` r:dm="rId1" r:lo="rId9" r:qs="rId9" r:cs="rId9"/></a:graphicData></a:graphic></wp:inline></w:drawing>`
+	docx := ooxmltest.Docx(para(run(text("Steps:")) + run(wordModel)))
+	docx.Rel("word/document.xml", relDiagramData, "diagrams/data1.xml")
+	docx.Add("word/diagrams/data1.xml", ctDiagramData, model)
+	docx.ExternalRel("word/diagrams/data1.xml", ooxmltest.RelHyperlink, "C:/tools/plan.exe")
+	check("docx", word(t, docx, nil))
+
+	sheet := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: `<drawing r:id="rId1"/>`})
+	sheet.Rel(firstSheet, relBase+"drawing", "../drawings/drawing1.xml")
+	sheet.Add("xl/drawings/drawing1.xml", ctDrawing, drawingHeader+`<xdr:twoCellAnchor><xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>`+
+		`<xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`+
+		`<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Diagram 1"/></xdr:nvGraphicFramePr><a:graphic><a:graphicData uri="`+diagramURI+`"><dgm:relIds`+dgmNS+` r:dm="rId1" r:lo="rId9" r:qs="rId9" r:cs="rId9"/></a:graphicData></a:graphic></xdr:graphicFrame>`+
+		`<xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`)
+	sheet.Rel("xl/drawings/drawing1.xml", relDiagramData, "../diagrams/data1.xml")
+	sheet.Add("xl/diagrams/data1.xml", ctDiagramData, model)
+	sheet.ExternalRel("xl/diagrams/data1.xml", ooxmltest.RelHyperlink, "C:/tools/plan.exe")
+	check("xlsx", excel(t, sheet, nil))
+}
+
 // The SmartArt of the corpus's presentations against LibreOffice, which
 // imports a diagram from the drawing Office made of it, or lays the model
 // out itself where there is none. On each slide: the items this library
