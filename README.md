@@ -755,9 +755,10 @@ unless asked for, as a Word document's are. Their left, centre and right
 sections are a tab apart; the fields Excel fills in are written as its
 dialog names them (`&[Page]`, `&[Pages]`, `&[Date]`, `&[Time]`,
 `&[File]`, `&[Tab]`, `&[Path]`, `&[Picture]`), and what sets how the text
-looks (fonts, sizes, colours, bold) is left out. An even page's where
-odd and even pages do not differ, and a first page's where the first
-does not differ, are declared `hidden`.
+looks (fonts, sizes, colours, bold) is left out, as go-fast-core's
+`headercode` reads the code, the same for go-fast-msbin's `.xls` sheets.
+An even page's where odd and even pages do not differ, and a first page's
+where the first does not differ, are declared `hidden`.
 
 The messages of a data validation (any kind, a list or a number range
 or another) are `attribute` notes at the cells it is for: a note for each
@@ -1250,7 +1251,7 @@ there too; attribute values of custom XML data.
 |---|---|
 | `extract.go`, `file.go` | The public entry points: `Extract`, `ExtractFile`, `Extractor`; `Open` and `File`, for reading a part at a time |
 | `cmd/gofastooxml` | The command |
-| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `blocktext` (building a block's text and placing display reasons on blocks and spans), `numfmt`, `fieldcode` (the type of a Word field) and `order` (the reading order of the shapes of a slide, a notes page or a Visio page, which go-fast-msbin sorts a `.ppt` file's shapes with too) |
+| go-fast-core | The readers the go-fast libraries share: `xmlscan` (the XML scanner), `charset`, `opc` (the package container), `ziprecover`, `inflate`, `cfb` (compound files), `vba`, `clean`, `symbol` (symbol fonts translated to Unicode), `label` (bullets and numerals), `blocktext` (building a block's text and placing display reasons on blocks and spans), `numfmt`, `fieldcode` (the type of a Word field), `headercode` (the code of a sheet's page headers and footers) and `order` (the reading order of the shapes of a slide, a notes page or a Visio page, which go-fast-msbin sorts a `.ppt` file's shapes with too) |
 | `internal/opc` | What is Office's own about a package, on go-fast-core's `opc` (the zip archive, content types, relationships, decompression budget; an archive that has lost its directory is read through `ziprecover`): which part is the document, a Visio package without content types, and a package written as XML (Flat OPC) or made of an Office 2003 file's elements, read by the same interface |
 | `internal/wordml` | WordprocessingML 2003 translated into the parts of a `.docx` |
 | `internal/xmlroot`, `internal/xmlindex` | Telling the Office formats saved as XML by their root element; finding where the elements of such a file are, without reading those not gone into |
