@@ -7,8 +7,8 @@ import (
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 )
 
-// Counts is what a scanner read as U+FFFD in a part, and what its bounds
-// cut.
+// Counts is what a scanner read as U+FFFD in a part, what its bounds
+// cut, and what it read past that breaks a rule of XML.
 type Counts struct {
 	// CharRefs: character references to no character XML allows (&#0;,
 	// a surrogate, a number past U+10FFFF), xmlscan's
@@ -22,15 +22,19 @@ type Counts struct {
 	// attributes past the most kept of one tag, values, names, namespace
 	// declarations and entities cut, elements nested too deep.
 	Cuts xmlscan.Stats
+	// Malformed: the places that break a rule of XML which the scanner
+	// read past, keeping what is written, by rule (Stats.Malformed).
+	Malformed xmlscan.Malformed
 }
 
-// CountsOf returns what s has read as U+FFFD, and cut, so far.
+// CountsOf returns what s has read as U+FFFD, cut, and read past that
+// breaks a rule of XML, so far.
 func CountsOf(s *xmlscan.Scanner) Counts {
 	st := &s.Stats
 	return Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: xmlscan.Stats{
 		AttrsCut: st.AttrsCut, ValuesCut: st.ValuesCut, NamesCut: st.NamesCut,
 		BindingsCut: st.BindingsCut, EntitiesCut: st.EntitiesCut, Flattened: st.Flattened,
-	}}
+	}, Malformed: st.Malformed}
 }
 
 // most returns, for each count, the larger of a and b.
@@ -59,7 +63,7 @@ type Replaced struct {
 
 // Add counts c in the part or section called name.
 func (r *Replaced) Add(name string, c Counts) {
-	if r == nil || c.CharRefs <= 0 && c.InvalidUTF8 <= 0 && c.Cuts.Cuts() <= 0 {
+	if r == nil || c.CharRefs <= 0 && c.InvalidUTF8 <= 0 && c.Cuts.Cuts() <= 0 && c.Malformed.Total() <= 0 {
 		return
 	}
 	r.mu.Lock()
@@ -68,7 +72,9 @@ func (r *Replaced) Add(name string, c Counts) {
 		r.n = map[string]Counts{}
 	}
 	was := r.n[name]
-	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: most(was.Cuts, c.Cuts)}
+	malformed := was.Malformed
+	malformed.Most(&c.Malformed)
+	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: most(was.Cuts, c.Cuts), Malformed: malformed}
 }
 
 // Total returns what was counted in all parts.
@@ -83,6 +89,7 @@ func (r *Replaced) Total() Counts {
 		total.CharRefs += c.CharRefs
 		total.InvalidUTF8 += c.InvalidUTF8
 		total.Cuts = SumCuts(total.Cuts, c.Cuts)
+		total.Malformed.Add(&c.Malformed)
 	}
 	return total
 }

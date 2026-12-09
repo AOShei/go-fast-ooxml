@@ -873,7 +873,8 @@ func (f *File) Warnings() []gofastcore.Warning {
 
 // replacedWarnings are the warnings of what the scanners read as U+FFFD
 // in the parts read so far: character references to no character, and
-// bytes that are not UTF-8.
+// bytes that are not UTF-8; of what their bounds cut; and of what they
+// read past that breaks a rule of XML, kept as written.
 func (f *File) replacedWarnings() []gofastcore.Warning {
 	n := f.replaced.Total()
 	var w []gofastcore.Warning
@@ -887,6 +888,9 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 	// kept of one tag, values cut, elements nested too deep.
 	if msg := n.Cuts.CutMessage(); msg != "" {
 		w = append(w, gofastcore.Warning{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: msg})
+	}
+	if msg := n.Malformed.Message(); msg != "" {
+		w = append(w, gofastcore.Warning{Code: gofastcore.WarnInputRepaired, Severity: gofastcore.SeverityWarning, Message: msg})
 	}
 	return w
 }
