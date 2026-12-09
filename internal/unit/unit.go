@@ -29,8 +29,11 @@ type Tally struct {
 	Damaged []string
 	// External counts references to things outside the file other than
 	// hyperlinks; Programs, actions that start a program, open a file or
-	// run a macro.
-	External, Programs int
+	// run a macro (in a Word document, DDE fields); MacroButtons, a Word
+	// document's MACROBUTTON fields, which run a macro when clicked;
+	// ScriptLinks, its HYPERLINK fields whose address runs a script
+	// (javascript:, vbscript:).
+	External, Programs, MacroButtons, ScriptLinks int
 	// Macros says the part is a sheet of macros.
 	Macros bool
 	// Limited says a limit cut the reading short, in this part or in

@@ -257,8 +257,10 @@ with warnings that say what could not.
   words (`ActiveContentMessage`): "12 actions that start a program, open
   a file or run a macro, 1 VBA project (macros) (read as text into the
   stored part); none of it is run". The kinds are go-fast-msbin's: VBA
-  project (macros), DDE field, PowerPoint action, macro sheet (Excel 4.0
-  macros). Two warnings of another code on the document become one:
+  project (macros), DDE field, field that runs a macro (a Word
+  `MACROBUTTON` field), address that runs a script (a Word `HYPERLINK`
+  field to a `javascript:` or `vbscript:` address), PowerPoint action,
+  macro sheet (Excel 4.0 macros). Two warnings of another code on the document become one:
   their numbers added, each kind with its own in brackets, or their
   messages joined. Only `limit.exceeded` is given once for each bound
   reached. The text and decode budgets word it with core's
@@ -1175,7 +1177,16 @@ word alone says it. An `INCLUDEPICTURE`,
 `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field is
 `input.external_reference`, and a `DDE` or `DDEAUTO` field is
 `input.active_content`, severity info ("1 DDE field, which asks another
-program for data; none of it is run"). Fields are counted in the body,
+program for data; none of it is run"). A `MACROBUTTON` field, which runs
+a macro when clicked, is `input.active_content` too, as go-fast-odf
+counts a `text:execute-macro` field ("1 field that runs a macro; none of
+it is run"); its code, which names the macro, is its note. A `HYPERLINK`
+field whose address is `javascript:` or `vbscript:` runs a script when
+followed: it is `input.active_content` as well, read by go-fast-core's
+`fieldcode.ScriptLink` and counted as go-fast-html counts such a link ("1
+address that runs a script (javascript:, vbscript:); none of it is run");
+its code is its note, and the address the link's. A `w:hyperlink`
+element to such an address is not counted. Fields are counted in the body,
 headers, footers, footnotes, endnotes and comments, a field in another's
 code too. A linked picture that is the result of an `INCLUDEPICTURE`
 field, and a `LINK` field whose object is itself a linked object, are

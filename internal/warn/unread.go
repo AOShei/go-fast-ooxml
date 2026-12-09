@@ -63,6 +63,14 @@ var (
 	ActiveVBA = gofastcore.Active{One: "VBA project (macros)", Many: "VBA projects (macros)", Stored: true}
 	// ActiveDDE is a Word DDE or DDEAUTO field.
 	ActiveDDE = gofastcore.Active{One: "DDE field, which asks another program for data", Many: "DDE fields, which ask another program for data"}
+	// ActiveMacroField is a Word MACROBUTTON field, which runs a macro
+	// when clicked, worded as go-fast-odf words a text:execute-macro
+	// field.
+	ActiveMacroField = gofastcore.Active{One: "field that runs a macro", Many: "fields that run a macro"}
+	// ActiveScriptLink is a Word HYPERLINK field whose address is
+	// javascript: or vbscript: (go-fast-core's fieldcode.ScriptLink),
+	// worded as go-fast-html words such a link.
+	ActiveScriptLink = gofastcore.Active{One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"}
 	// ActiveAction is a PowerPoint action that starts a program, opens a
 	// file or runs a macro.
 	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro"}
