@@ -22,7 +22,7 @@
   "not an archive, malformed": 8
  },
  "documents_with_warning": {
-  "input.active_content": 66,
+  "input.active_content": 69,
   "input.ambiguous": 6,
   "input.decrypted": 5,
   "input.external_reference": 261,
@@ -32,8 +32,8 @@
   "input.unread_content": 72,
   "limit.exceeded": 5,
   "part.failed": 47,
-  "part.image_only": 245,
-  "part.no_text": 929,
+  "part.image_only": 244,
+  "part.no_text": 928,
   "structure.heading_level_clamped": 18,
   "table.formula_no_value": 28,
   "text.control_characters_removed": 7,
@@ -52,5 +52,9 @@
   "poi/spreadsheet/deep-data.xlsx",
   "soak/tika/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_truncated.docx"
  ],
+ "archives_read_by_member_headers": {
+  "cut off before its directory": 16,
+  "damaged directory": 26
+ },
  "slowest": null
 }

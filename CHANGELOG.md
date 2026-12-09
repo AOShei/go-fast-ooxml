@@ -7,15 +7,22 @@ minor version may change the API.
 
 ## [Unreleased]
 
+- **What active content runs or does is given as text, and what cannot be is counted in `input.unread_content`**, following go-fast-core's rule (active content is info because what it runs is read as text):
+  - An action that starts a program, opens a file or runs a macro (`ppaction://program`, `macro`, `hlinkfile`, `hlinkpres`) is read as text, as go-fast-pdf reads a Launch action's: a `code` block, `stored=macro`, with no language, a line each ("Action run macro: Main", "Action start program: C:/tools/run.exe", "Action open file: …", "Action open presentation: … (slide 3)", "Action object verb: 0"), after the blocks of the shape, group, table or text that carries it, at its place. It was counted only; `input.active_content` now says "(read as text into the stored part)" of actions.
+  - An object's verb (`ppaction://ole`), which asks the program of an embedded object to open or run it, is such an action; it was not counted.
+  - The actions of a shape, picture or text in a drawing on a sheet, and of a Word drawing (`a:hlinkClick` or `a:hlinkHover` of `wp:docPr` or of a shape's or picture's properties), are counted in `input.active_content` and read the same way; they were not counted.
+  - A Word form field's macros (`w:entryMacro`, `w:exitMacro`) are named on its field's note (`entry_macro`, `exit_macro`, as go-fast-rtf and go-fast-msbin name them) and each is counted in `input.active_content` as a field that runs a macro (go-fast-odf's words); one whose field has no code, and no note, is counted in `input.unread_content` too ("form field macro whose name is not given").
+  - A WordprocessingML 2003 document's VBA project (`w:docSuppData/w:binData` `editdata.mso`, an ActiveMime container) is read as a `.docm`'s: its modules' code into the stored part. It was not read or counted. One that cannot be read is counted in `input.active_content` and `input.unread_content` ("VBA project (macros) not read").
+  - A VBA module whose source text is empty (removed, so that only its compiled code runs, or none at all) is counted in `input.unread_content` ("VBA module with no source text (its compiled code not read)"), in `.docm`, `.xlsm`, `.xlsb`, `.pptm`, `.vsdm` and WordprocessingML 2003 files alike; it was left out with nothing said. The project is still active content.
+  `TestVBAModuleWithNoSource`, `TestPowerPointActionsReadAsText`, `TestWordFormFieldMacros`, `TestWordDrawingActions`, `TestExcelShapeActions`, `TestWordMLVBAProject`; three PowerPoint tests now hold the blocks, and every test of the actions' message its new wording. Over the 7,686 files of the corpus, 9 change, all by these entries: 31 blocks of actions read as text, on 7 presentations; 4 form field notes on 2 Word files that gain their macros; the `input.active_content` message of all 9 (actions now read as text, object verbs on 3 presentations, fields that run a macro on the 2 Word files); and with the new blocks one slide is no longer `part.no_text` and one no longer `part.image_only`.
+- **The soak test's claims are measured again** (bench/README.md), on 2026-12-09 at the main branch after v0.14.0: the run under the race detector took 4 minutes 41 seconds (it said three minutes), its heap reaching 1,050 MB; the 48 archives whose directory cannot be read, 42 of them read by their members' headers, are now recorded in `soak.json` (`archives_read_by_member_headers`).
+- The links at the end of this file name every release by its tag under github.com/go-fast-docs, and `[Unreleased]` compares v0.14.0 with the main branch; the two Unreleased headings are one.
+
 - Pins go-fast-core v0.6.0, which the entries below use.
 - **The tracked-changes message counts in the singular for one**: `text.tracked_changes` says "1 insertion, 1 deletion; text is given with all changes accepted", where it said "1 insertions, 1 deletions"; other counts are unchanged. `TestTrackedChanges`.
 - `bench/README.md`: the fuzz campaign is the nightly workflow's, with the executions of each of the 18 targets in its run of 2026-12-08; the targets that moved to go-fast-core are named there, and the figures of 2026-11-21 are gone. `bench/soak.json` is recorded again, and the soak section's counts with it: the same 6,703 files, read or refused as before; the warnings and embedded documents counted are those of the releases since it was last recorded on 2026-11-26 (654 embedded documents, from 839, since v0.8.0, which unwrapped embedded OLE objects).
 - **The command writes Markdown and text a part at a time**, as it already wrote JSON: a sheet, a slide or a Word document's body as soon as it is read, so that it holds about one part and not the whole document; the bytes are those of the document read whole. With `-children=separate` a document is still read whole. The command's own JSON part writer is gone: JSON, Markdown and text are written by go-fast-core's `PartWriter` (`JSONWriter`, `Renderer`), the same bytes as before; go-fast-msbin's command does the same. Over the fixtures and the corpus files of its formats, its output is byte for byte that of the command before: JSON, Markdown and text with the default render options, Markdown and text with `-furniture -stored -part-markers -loc-markers`, JSON and Markdown with `-children=separate`. Needs the go-fast-core release that has `PartWriter`.
-## Unreleased
-
 - A sheet's page headers and footers are read by go-fast-core's `headercode`, which go-fast-msbin uses for `.xls` sheets too, in place of this library's copy of the same code. One fix comes with it: a character beyond ASCII written right after `&`, or within a colour's code (`&K` and six characters), was cut, and the bytes left of it were read as U+FFFD; it is kept whole now. Every other header and footer reads as before: JSON and Markdown (with headers and footers) over the 4 workbook fixtures and the 1,971 workbooks of the corpus and soak set (.xlsx, .xlsm, .xltx, .xltm, .xlsb) are byte for byte the same.
-## Unreleased
-
 - **XML nested deeper than 512 elements no longer loses the rest of the part.** The scanner ended a part at such an element, so everything after it was lost, with `limit.exceeded` "the document body is cut off" (or "the sheet is cut off"): a paragraph in 300 nested content controls took every paragraph after it with it. The elements past the bound are now read as part of the element around them and counted in the document's one warning of what the scanners' bounds cut ("bounds of the XML scanner reached: 93 elements nested too deep read as part of their ancestor"), and the part is read on (go-fast-core's `xmlscan.Options.FlattenDeep`, in every reader of Word, Excel, PowerPoint, Visio, chart, diagram and property parts, and of Word 2003 XML). What the deep elements hold is left out where it is in a tag the reader reads (the deep paragraph's text: its `w:p`, `w:r` and `w:t` are among the elements counted). Files nested no deeper read as before: JSON and Markdown (with headers and footers) over the 6,702 Office files of the corpus, the soak set and the fixtures are byte for byte the same but for the one nested that deep (Apache POI's `deep-table-cell.docx`), whose text is the same and whose warning is now the count, 57,965 elements, on the document, where it was "the document body is cut off" on the body. `TestDeepNesting` (a paragraph in 300 content controls, a run in 600 smart tags, a cell in a sheet; and nesting at the bound, read whole); `TestWordDamageAndLimits`'s deep case now checks that the paragraph after the deep tables is read, and `TestPowerPointDeeplyNestedGroups` that the warning gives the count encoding/xml finds; both find it on the document, where the scanners' cuts are said, no longer on the part.
 
 ## [0.14.0] - 2026-12-08
@@ -1800,25 +1807,34 @@ result: `ooxml.formula_no_value` no longer counts it.
 - The legacy binary formats (`.doc`, `.xls`, `.ppt`).
 - Files protected by rights management.
 
-[Unreleased]: https://github.com/AOShei/go-fast-ooxml/compare/v0.10.0...HEAD
-[0.10.1]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.10.1
-[0.10.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.10.0
-[0.9.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.9.0
-[0.8.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.8.0
-[0.7.6]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.6
-[0.7.5]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.5
-[0.7.4]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.4
-[0.7.3]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.3
-[0.7.2]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.2
-[0.7.1]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.1
-[0.7.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.7.0
-[0.6.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.6.0
-[0.5.3]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.5.3
-[0.5.2]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.5.2
-[0.5.1]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.5.1
-[0.5.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.5.0
-[0.4.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.4.0
-[0.3.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.3.0
-[0.2.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.2.0
-[0.1.1]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.1.1
-[0.1.0]: https://github.com/AOShei/go-fast-ooxml/releases/tag/v0.1.0
+[Unreleased]: https://github.com/go-fast-docs/go-fast-ooxml/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.14.0
+[0.13.4]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.13.4
+[0.13.3]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.13.3
+[0.13.2]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.13.2
+[0.13.1]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.13.1
+[0.13.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.13.0
+[0.12.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.12.0
+[0.11.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.11.0
+[0.10.2]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.10.2
+[0.10.1]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.10.1
+[0.10.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.10.0
+[0.9.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.9.0
+[0.8.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.8.0
+[0.7.6]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.6
+[0.7.5]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.5
+[0.7.4]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.4
+[0.7.3]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.3
+[0.7.2]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.2
+[0.7.1]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.1
+[0.7.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.7.0
+[0.6.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.6.0
+[0.5.3]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.5.3
+[0.5.2]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.5.2
+[0.5.1]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.5.1
+[0.5.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.5.0
+[0.4.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.4.0
+[0.3.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.3.0
+[0.2.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.2.0
+[0.1.1]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.1.1
+[0.1.0]: https://github.com/go-fast-docs/go-fast-ooxml/releases/tag/v0.1.0

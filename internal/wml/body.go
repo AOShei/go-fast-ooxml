@@ -115,6 +115,53 @@ type formData struct {
 	choices []string
 	// checkBox says it is a check box, and checked that it is ticked.
 	checkBox, checked bool
+	// entryMacro and exitMacro name the macros a legacy form field runs
+	// when it is entered and when it is left (w:entryMacro,
+	// w:exitMacro); their code is in the VBA project, if anywhere.
+	entryMacro, exitMacro string
+}
+
+// Attributes of a form field's note that name the macros it runs, as
+// go-fast-rtf names them.
+const (
+	attrEntryMacro = "entry_macro"
+	attrExitMacro  = "exit_macro"
+)
+
+// macros counts the macros the form field names.
+func (f *formData) macros() int {
+	n := 0
+	for _, m := range [...]string{f.entryMacro, f.exitMacro} {
+		if m != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// nameMacros gives the macros the form field names on its note's
+// attributes.
+func (f *formData) nameMacros(attrs map[string]string) {
+	if f.entryMacro != "" {
+		attrs[attrEntryMacro] = f.entryMacro
+	}
+	if f.exitMacro != "" {
+		attrs[attrExitMacro] = f.exitMacro
+	}
+}
+
+// formMacros counts the macros a form field runs as active content, and
+// those whose names no note gives (given false: a field with no code,
+// or one inside another's code) as content not read.
+func (p *parser) formMacros(f *formData, given bool) {
+	n := f.macros()
+	if n == 0 {
+		return
+	}
+	p.r.formMacros += n
+	if !given {
+		p.r.count(warn.UnreadFormMacro, n)
+	}
 }
 
 // control returns the block of a check box, as go-fast-odf gives a form
@@ -229,6 +276,7 @@ func (p *parser) fieldChar() {
 			f.typ = fieldcode.Type(code)
 		}
 		p.countField(f.typ, f.linked)
+		macrosGiven := false
 		switch {
 		case len(code) == 0:
 			if f.cut {
@@ -257,7 +305,13 @@ func (p *parser) fieldChar() {
 			if f.form.name != "" && len(p.after) > at {
 				p.after[at].Attrs[gofastcore.AttrField] = f.form.name
 			}
+			// And the macros it runs on entry and on exit.
+			if len(p.after) > at {
+				f.form.nameMacros(p.after[at].Attrs)
+				macrosGiven = true
+			}
 		}
+		p.formMacros(&f.form, macrosGiven)
 		// A drop-down list's entries follow, or a check box's state, at
 		// the field's place.
 		if b, ok := f.form.note(); ok {
@@ -1723,6 +1777,17 @@ func (p *parser) drawing(deleted bool) {
 	// wp:docPr or of a shape's or picture's properties, or a VML shape's
 	// href), if media.Links: the first given.
 	own := ""
+	// actions is what its actions that start a program, open a file or
+	// run a macro do (dml.ActionLines), once each however many of its
+	// elements carry the same: active content, read as text after the
+	// drawing's blocks.
+	var actions dml.ActionLines
+	defer func() {
+		if len(actions) > 0 {
+			p.r.actions++
+			p.after = append(p.after, actions.Block())
+		}
+	}()
 	boxes := len(p.after)
 	// The drawing is declared hidden whole by wp:docPr hidden. A part of
 	// it is by the element that holds it: a VML shape or group whose
@@ -1792,11 +1857,17 @@ func (p *parser) drawing(deleted bool) {
 			} else if v, ok := s.Attr(xmlscan.NoSpace, "title"); ok && alt == "" {
 				alt = p.clean(v, clean.Prose)
 			}
-		case s.Is(ns.Draw, "hlinkClick"):
+		case s.Is(ns.Draw, "hlinkClick"), s.Is(ns.Draw, "hlinkHover"):
 			// What clicking the drawing opens. An action that starts a
-			// program is not a link.
-			action, _ := s.Attr(xmlscan.NoSpace, "action")
-			if id, ok := s.Attr(ns.Rel, "id"); ok && own == "" && media.Links(p.r.opts) && !dml.StartsProgram(action) {
+			// program, opens a file or runs a macro is not a link: what
+			// it does is given as text.
+			act, _ := s.Attr(xmlscan.NoSpace, "action")
+			id, hasID := s.Attr(ns.Rel, "id")
+			if dml.StartsProgram(act) {
+				p.r.removed += actions.Add(act, p.rels[string(id)].Target)
+				continue
+			}
+			if hasID && s.Is(ns.Draw, "hlinkClick") && own == "" && media.Links(p.r.opts) {
 				if rel, found := p.rels[string(id)]; found && rel.External {
 					own = rel.Target // cleaned when the relationships were read
 				}
@@ -2488,6 +2559,15 @@ func (p *parser) formFieldData(f *formData) {
 			// Ticked, unless its value says not.
 			v, ok := s.Attr(ns.Word, "val")
 			f.checked = !ok || isOn(v)
+		case "entryMacro", "exitMacro":
+			if v, ok := s.Attr(ns.Word, "val"); ok && len(v) > 0 {
+				name := p.r.lost.Name(string(v))
+				if s.Local()[1] == 'n' {
+					f.entryMacro = name
+				} else {
+					f.exitMacro = name
+				}
+			}
 		}
 	}
 }

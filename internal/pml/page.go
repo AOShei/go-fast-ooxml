@@ -251,6 +251,9 @@ type group struct {
 	hide bool     // the group is marked hidden
 	top  bool     // the page's own shape tree
 	ids  [3]int64 // the identifiers of the groups it is in, innermost first
+	// actions is what the group's own actions that start a program,
+	// open a file or run a macro do (props.actions).
+	actions dml.ActionLines
 }
 
 // props is what is known of the shape being read.
@@ -272,6 +275,9 @@ type props struct {
 	// picture's is its Image.Href. Not an action that starts a
 	// program, opens a file or runs a macro, which is active content.
 	href string
+	// actions is what such actions of the shape do, given after its
+	// blocks (giveActions).
+	actions dml.ActionLines
 
 	// Worked out by place.
 	placed  bool
@@ -387,6 +393,32 @@ func (pg *page) reset() {
 			return ""
 		}
 	}
+}
+
+// target returns the target of the relationship id names, inside the
+// package or outside: what an action starts or opens (dml.Text.Target).
+func (pg *page) target(id []byte) string {
+	if pg.notesRels != "" {
+		pg.readNotesRels()
+	}
+	return pg.rels[string(id)].Target // cleaned when the relationships were read
+}
+
+// giveActions gives what the shape's actions that start a program, open
+// a file or run a macro do as a block (dml.ActionLines), after what the
+// shape gave, at its place, as a shape of its own in the same unit, so
+// that it stays beside the shape in reading order.
+func (pg *page) giveActions(sh *props) {
+	if len(sh.actions) == 0 {
+		return
+	}
+	b := sh.actions.Block()
+	if !pg.role.paper() && sh.placed {
+		b.Loc.BBox = bbox(sh)
+	}
+	first := len(pg.blocks)
+	pg.blocks = append(pg.blocks, b)
+	pg.shapes = append(pg.shapes, shape{box: sh.box, boxed: sh.boxed, first: first, end: len(pg.blocks), unit: pg.unit})
 }
 
 // readNotesRels reads the relationships of the notes page being read,
@@ -533,8 +565,23 @@ func (pg *page) items(g *group) {
 			pg.frame(g)
 		case s.Is(ns.Pres, "grpSp"):
 			inner := group{m: g.m, hide: g.hide, ids: [3]int64{0, g.ids[0], g.ids[1]}}
-			first := len(pg.blocks)
+			first, shapes := len(pg.blocks), len(pg.shapes)
 			pg.items(&inner)
+			if len(inner.actions) > 0 {
+				// The group's own actions, after its shapes, at the place
+				// of all of them.
+				sh := props{actions: inner.actions, placed: true}
+				for _, in := range pg.shapes[shapes:] {
+					switch {
+					case !in.boxed:
+					case !sh.boxed:
+						sh.box, sh.boxed = in.box, true
+					default:
+						sh.box = dml.Rect{X0: min(sh.box.X0, in.box.X0), Y0: min(sh.box.Y0, in.box.Y0), X1: max(sh.box.X1, in.box.X1), Y1: max(sh.box.Y1, in.box.Y1)}
+					}
+				}
+				pg.giveActions(&sh)
+			}
 			if pg.anchors && len(pg.blocks) > first {
 				pg.ids = append(pg.ids, idRange{id: inner.ids[0], first: first, end: len(pg.blocks)})
 			}
@@ -544,6 +591,11 @@ func (pg *page) items(g *group) {
 			g.hide = g.hide || sh.hide
 			if !g.top {
 				g.ids[0] = sh.id
+			}
+			if g.top {
+				pg.giveActions(&sh) // the page's own: at no place
+			} else {
+				g.actions = sh.actions
 			}
 		case s.Is(ns.Pres, "grpSpPr"):
 			outer := g.m
@@ -646,6 +698,12 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 					pg.programs++
 					acted = true
 				}
+				// What it does, as text: both actions in the one block.
+				target := ""
+				if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 {
+					target = pg.target(id)
+				}
+				pg.text.Removed += sh.actions.Add(action, target)
 			case s.Is(ns.Draw, "hlinkClick") && media.Links(pg.p.opts) && sh.href == "":
 				if id, ok := s.Attr(ns.Rel, "id"); ok && len(id) > 0 {
 					sh.href = pg.link(id)
@@ -778,6 +836,7 @@ type textAt struct {
 func (pg *page) sp(g *group) {
 	s := &pg.s
 	var sh props
+	defer pg.giveActions(&sh)
 	first := len(pg.blocks)
 	title := false
 	var list *dml.ListStyle // of its text

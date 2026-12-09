@@ -133,7 +133,14 @@ with warnings that say what could not.
   field's `w:ddList`) gives its entries as a `choices` note after the
   block it stands in, one to a line, with its name in `field` (the
   control's title, else its tag; the form field's `w:name`); the note of
-  a legacy form field's code carries its name in `field` too. What is
+  a legacy form field's code carries its name in `field` too, and the
+  macros it runs when it is entered or left (`w:entryMacro`,
+  `w:exitMacro`) in `entry_macro` and `exit_macro`, as go-fast-rtf names
+  them, each counted in `input.active_content` as a field that runs a
+  macro; one
+  whose field has no code, and so no note, is counted in
+  `input.unread_content` too ("form field macro whose name is not
+  given"). What is
   chosen, or typed, is the text the document shows. A ticked check box
   gives a block `checked` after its paragraph, as go-fast-odf gives a form
   control's state, with its name in `field` and `control` `checkbox`: a
@@ -184,9 +191,10 @@ with warnings that say what could not.
   click link (`a:hlinkClick` of its `cNvPr`; Excel writes a place in the
   workbook as `#Sheet2!A1`), on a layout or master too; in Visio, a
   picture shape with a link, which is the shape's (its default link,
-  else its first). A PowerPoint action that starts a program, opens a
-  file or runs a macro is not a link: it is counted in
-  `input.active_content`. `Markdown()` writes the link around the
+  else its first). An action that starts a program, opens a file or
+  runs a macro, of a slide's shape or text or of a drawing in Word or
+  Excel, is not a link: it is counted in `input.active_content`, and
+  what it does is read as text (below). `Markdown()` writes the link around the
   picture. A picture not in the file is named by `Attrs["href"]`, which
   is apart from this.
 - **Symbol fonts are translated.** Text in Symbol, Wingdings, Wingdings 2,
@@ -257,8 +265,16 @@ with warnings that say what could not.
   words (`ActiveContentMessage`): "12 actions that start a program, open
   a file or run a macro, 1 VBA project (macros) (read as text into the
   stored part); none of it is run". The kinds are go-fast-msbin's: VBA
-  project (macros), DDE field, PowerPoint action, macro sheet (Excel 4.0
-  macros). Two warnings of another code on the document become one:
+  project (macros), DDE field, action (of a slide, or of a drawing in
+  Word or Excel), macro sheet (Excel 4.0 macros); and go-fast-odf's field
+  that runs a macro (a Word form field's entry or exit macro). What each runs is read as text: a VBA project's code and a
+  macro sheet's formulas into the stored part, a DDE field's code as its
+  field's note, a form field's macros on its note, an action as a
+  `macro` code block where it is (below); a VBA project whose code
+  cannot be read is counted in `input.unread_content` too, and so is
+  each module of a project whose source text is empty ("VBA module with
+  no source text (its compiled code not read)": removed, so that only
+  its compiled code runs, or none at all), in every format. Two warnings of another code on the document become one:
   their numbers added, each kind with its own in brackets, or their
   messages joined. Only `limit.exceeded` is given once for each bound
   reached. The text and decode budgets word it with core's
@@ -555,6 +571,13 @@ What is translated:
 - Pictures are VML whose `v:imagedata` names a `w:binData`, the picture in
   base64, by a `wordml://` name; each becomes a media part, counted
   against `Limits.MaxDecodedBytes`.
+- The VBA project is `w:docSuppData/w:binData` named `editdata.mso`, in
+  base64: an ActiveMime container that holds, compressed, the compound
+  file a `.docm` keeps as `word/vbaProject.bin`. It becomes that part, and
+  its modules' code is read into the stored part as a `.docm`'s is. One
+  that is not such a container, or whose compound file cannot be found,
+  is counted in `input.active_content` and `input.unread_content` ("VBA
+  project (macros) not read").
 - `wx:sect` and `wx:sub-section`, which only group, are left out around
   what they hold, as are smart tags and other elements of namespaces the
   format does not define; Word's hints (`wx:`) are dropped.
@@ -961,7 +984,22 @@ presentation, `ppaction://hlinkpres`, is one too) or runs a macro
 is reported as `input.active_content` (severity info, "3 actions that
 start a program, open a file or run a macro; none of it is run", "1 action
 that starts …" for one) and never
-run; on text, the address of a file it opens is given as a link's. Each
+run; so is an object's verb (`ppaction://ole`), which asks the program
+of an embedded object to open or run it. What each does is read as
+text, as go-fast-pdf reads a Launch action's: a `code` block,
+`stored=macro`, with no language, a line each, "Action run macro:
+<name>", "Action start program: <target>", "Action open file: <target>",
+"Action open presentation: <target> (slide <n>)", "Action object verb:
+<verb>", the target that of the action's relationship (an action with
+none is given as written); a shape's actions in one block, after the
+shape's blocks at its place (a group's after its shapes, a table cell's
+after the table, a text's after its paragraphs), whether or not the
+shape gives text. The message says so ("read as text into the stored
+part"). The same is true of a
+shape or text of a drawing on a sheet (the note at the shape's cell) and
+of a Word drawing (after its blocks, an action Word writes on both
+`wp:docPr` and the picture once). On text, the address of a file it opens
+is given as a link's. Each
 link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
 action and relationship are one link however many runs it is written

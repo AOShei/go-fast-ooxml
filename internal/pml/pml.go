@@ -409,6 +409,7 @@ func (d *Deck) Read(ctx context.Context, index int) *unit.Result {
 		res := &unit.Result{}
 		res.Limited = p.Finish()
 		res.Part, res.Damaged = p.Part, p.Damaged
+		res.Unread = p.AddUnread(res.Unread)
 		return res
 	}
 	if len(d.refs) == 0 {

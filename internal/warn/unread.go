@@ -22,6 +22,14 @@ const (
 	// An OLE object of Equation Editor or MathType, in all three: as
 	// go-fast-rtf names an equation it does not read.
 	UnreadEquation = "equation"
+	// Word: a form field's macro whose name no note gives, worded as
+	// go-fast-rtf words it; a VBA project of a WordprocessingML 2003
+	// document that cannot be read (w:docSuppData).
+	UnreadFormMacro = "form field macro whose name is not given"
+	UnreadVBA       = "VBA project (macros) not read"
+	// A module of a VBA project whose source text is empty: removed, so
+	// that only its compiled code runs, or none at all.
+	UnreadVBAModule = "VBA module with no source text (its compiled code not read)"
 )
 
 // unreadMany names each kind for any number but one.
@@ -36,6 +44,9 @@ var unreadMany = map[string]string{
 	UnreadFormula:      "binary formulas not read back",
 	UnreadDialogSheet:  "dialog sheets",
 	UnreadEquation:     "equations",
+	UnreadFormMacro:    "form field macros whose names are not given",
+	UnreadVBA:          "VBA projects (macros) not read",
+	UnreadVBAModule:    "VBA modules with no source text (their compiled code not read)",
 }
 
 // Unread returns the message of input.unread_content for the counts of
@@ -61,11 +72,20 @@ var (
 	// ActiveVBA is a VBA project (macros), whose code is read as text
 	// into the stored part.
 	ActiveVBA = gofastcore.Active{One: "VBA project (macros)", Many: "VBA projects (macros)", Stored: true}
+	// ActiveVBANotRead is a VBA project whose code could not be read: a
+	// WordprocessingML 2003 document's that is not an ActiveMime
+	// container that can be read.
+	ActiveVBANotRead = gofastcore.Active{One: UnreadVBA, Many: "VBA projects (macros) not read"}
+	// ActiveMacroField is a macro a Word form field runs when it is
+	// entered or left, named on its field's note, worded as go-fast-odf
+	// words a field that runs a macro.
+	ActiveMacroField = gofastcore.Active{One: "field that runs a macro", Many: "fields that run a macro"}
 	// ActiveDDE is a Word DDE or DDEAUTO field.
 	ActiveDDE = gofastcore.Active{One: "DDE field, which asks another program for data", Many: "DDE fields, which ask another program for data"}
-	// ActiveAction is a PowerPoint action that starts a program, opens a
-	// file or runs a macro.
-	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro"}
+	// ActiveAction is an action that starts a program, opens a file or
+	// runs a macro: of a slide, or of a drawing in Word or Excel, read as
+	// text where it is (dml.ActionLines).
+	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro", Stored: true}
 	// ActiveMacroSheet is an Excel 4.0 macro sheet, whose formulas are
 	// read as text into the stored part (what its cells show is read).
 	ActiveMacroSheet = gofastcore.Active{One: "macro sheet (Excel 4.0 macros)", Many: "macro sheets (Excel 4.0 macros)", Stored: true}

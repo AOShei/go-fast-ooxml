@@ -34,7 +34,7 @@ test whose tool is missing skips itself.
 | File | Produced by | Content |
 |---|---|---|
 | `comparison.json`, `comparison.md` | `python bench/compare.py` | This library against the tools in use today, on the large files and the corpus, each measured as a process. The table in the top-level README is written by the same run |
-| `soak.json` | `go test -run TestSoak -soak-record .` | What became of each of 6,703 files: how many were read, what the rest were, which warnings and display reasons occur |
+| `soak.json` | `go test -run TestSoak -soak-record .` | What became of each of 6,703 files: how many were read, what the rest were, how many archives whose directory cannot be read were read by their members' headers, which warnings and display reasons occur |
 | `accuracy.json` | `go test -run TestBaselineAccuracy -update .` | How well each tool recovers the known text of each fixture: precision, recall, F1 and word order, scored by the same code that scores this library |
 | `baseline.json`, `baseline.md` | `python bench/run_baseline.py` | Speed and peak memory of each tool on the large generated files and on the corpus, and how many corpus files each could not read |
 | `word.txt` | `go test -run '^$' -bench 'Extract/large.docx/single' -count 3 .` | Word extraction on the large generated file, single-threaded |
@@ -145,10 +145,13 @@ that survives its JSON form; parts read one at a time equal to the
 document's. Nothing is asserted about what a file says.
 
 The run is also made under the race detector (`go test -race -run
-TestSoak`, three minutes): no data race in any of the readers. The test
+TestSoak`): no data race in any of the readers. On 2026-12-09, at the
+main branch after v0.14.0 (go-fast-core v0.6.0), with `GOMAXPROCS=4` on
+a machine of 24 threads, it took 4 minutes 41 seconds, its heap reaching
+1,050 MB; the run without the race detector took 26 seconds. The test
 program stops itself if its heap passes a ceiling (4 GiB, 2 GiB under the
-race detector; the run recorded in `soak.json`, on 2026-12-09, reached
-1.1 GiB),
+race detector; the run recorded in `soak.json`, the same day and
+version, reached 1,024 MB),
 and does not write out a document of more than 64 MB of text to compare
 it: two files of the set are made to produce that much.
 
@@ -171,8 +174,9 @@ it: two files of the set are made to produce that much.
 (20) or damaged there (28). Most are fuzzer and crash cases; four are
 test files made by cutting a file short, and none is among the files
 published on data.gov.uk. 42 of the 48 are read by their members' own
-headers and carry `input.repaired`; before recovery was added all of them
-were refused. `Divino_Revelado.pptx`, a presentation cut at 524 KB, gives 12
+headers and carry `input.repaired` (16 cut off, 26 damaged:
+`archives_read_by_member_headers` in `soak.json`; the 6 refused are
+under `refused`); before recovery was added all of them were refused. `Divino_Revelado.pptx`, a presentation cut at 524 KB, gives 12
 slides. The count is small, and says little about how often it happens:
 a file cut in transit in someone's pipeline is not in anybody's test
 suite.

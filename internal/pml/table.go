@@ -30,6 +30,17 @@ func (pg *page) table(sh *props) {
 	// gives it is not read.
 	t.Palette, t.Chain, t.Base = &pg.pal, nil, dml.RunProps{}
 	t.Styles, t.Link, t.SlideNumber = false, nil, pg.number
+	t.Target = pg.target
+	// What the actions of its cells' text do, after the table.
+	var acts []gofastcore.Block
+	defer func() {
+		for _, b := range acts {
+			if !pg.role.paper() {
+				b.Loc.BBox = bbox(sh)
+			}
+			pg.blocks = append(pg.blocks, b)
+		}
+	}()
 
 	header := false // the table says its first row is a header
 	var rows [][]string
@@ -127,6 +138,7 @@ func (pg *page) table(sh *props) {
 						t.Cost = gofastcore.BlockCost
 						pg.programs += t.Programs
 						t.Programs = 0
+						acts = append(acts, t.Actions...)
 						switch len(t.Paras) {
 						case 0:
 						case 1:

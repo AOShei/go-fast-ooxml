@@ -42,7 +42,12 @@ type soakReport struct {
 	// Truncated lists the files that are archives cut off before their
 	// directory: what recovery of truncated archives would be for.
 	Truncated []string `json:"truncated_archives"`
-	Slowest   []string `json:"slowest"`
+	// Recovered counts the archives whose directory cannot be read that
+	// were read by their members' own headers (input.repaired), by what
+	// is wrong with the directory as refusal words it: the archive cut off
+	// before it, or damaged there. Those refused for it are in Refused.
+	Recovered map[string]int `json:"archives_read_by_member_headers"`
+	Slowest   []string       `json:"slowest"`
 }
 
 // soakPasswords are the passwords of encrypted files in the soak set, by
@@ -150,6 +155,19 @@ func refusal(data []byte, err error) string {
 	}
 }
 
+// recovered reports whether the document was read from an archive whose
+// directory cannot be read, by its members' own headers: the
+// input.repaired of go-fast-core's ziprecover, on the document itself
+// (an embedded document's is its own).
+func recovered(doc *gofastcore.Document) bool {
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputRepaired && strings.HasPrefix(w.Message, "the archive's directory cannot be read") {
+			return true
+		}
+	}
+	return false
+}
+
 // TestSoak reads every file of the corpus and of the soak set
 // (testdata/soak.py) several ways and holds each to what holds for any
 // input: a valid document or a shared error, the same for any number of
@@ -190,7 +208,7 @@ func TestSoak(t *testing.T) {
 	}
 	stopWatching := watchHeap(ceiling)
 
-	report := soakReport{Formats: map[string]int{}, Refused: map[string]int{}, Warnings: map[string]int{}, Display: map[string]int{}}
+	report := soakReport{Formats: map[string]int{}, Refused: map[string]int{}, Warnings: map[string]int{}, Display: map[string]int{}, Recovered: map[string]int{}}
 	type timed struct {
 		name string
 		took time.Duration
@@ -328,6 +346,13 @@ func TestSoak(t *testing.T) {
 		codes, reasons := map[string]bool{}, map[string]bool{}
 		for _, w := range doc.AllWarnings() {
 			codes[w.Code] = true
+		}
+		if recovered(doc) {
+			if bytes.Contains(data, []byte("PK\x05\x06")) {
+				report.Recovered["damaged directory"]++
+			} else {
+				report.Recovered["cut off before its directory"]++
+			}
 		}
 		var hidden gofastcore.Display
 		for _, b := range doc.AllBlocks() {
