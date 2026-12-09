@@ -38,8 +38,8 @@ func noteLines(doc *gofastcore.Document, attrs ...string) []string {
 // A legacy form field that runs macros when it is entered or left
 // (w:ffData/w:entryMacro, w:exitMacro) names them on its field's note,
 // as go-fast-rtf and go-fast-msbin do (Attrs["entry_macro"],
-// Attrs["exit_macro"]), and each is counted as a field that runs a
-// macro.
+// Attrs["exit_macro"]), and the field is counted once as a field that
+// runs a macro, however many it names.
 func TestWordFormFieldMacros(t *testing.T) {
 	field := run(`<w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Amount"/><w:enabled/><w:entryMacro w:val="CheckIn"/><w:exitMacro w:val="Module1.Total"/><w:textInput/></w:ffData></w:fldChar>`) +
 		run(`<w:instrText xml:space="preserve"> FORMTEXT </w:instrText>`) + run(`<w:fldChar w:fldCharType="separate"/>`) +
@@ -50,7 +50,7 @@ func TestWordFormFieldMacros(t *testing.T) {
 		t.Errorf("notes %q, want %q", got, want)
 	}
 	msgs, sev := warningsOf(doc, gofastcore.WarnInputActiveContent)
-	if want := "2 fields that run a macro; none of it is run"; len(msgs) != 1 || msgs[0] != want || sev[0] != gofastcore.SeverityInfo {
+	if want := "1 field that runs a macro; none of it is run"; len(msgs) != 1 || msgs[0] != want || sev[0] != gofastcore.SeverityInfo {
 		t.Errorf("input.active_content %q %v, want %q", msgs, sev, want)
 	}
 	if warned(doc, gofastcore.WarnInputUnreadContent) {
@@ -62,7 +62,7 @@ func TestWordFormFieldMacros(t *testing.T) {
 	bare := run(`<w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Amount"/><w:entryMacro w:val="CheckIn"/></w:ffData></w:fldChar>`) +
 		run(`<w:fldChar w:fldCharType="separate"/>`) + run(text("12")) + run(`<w:fldChar w:fldCharType="end"/>`)
 	doc = word(t, ooxmltest.Docx(para(bare)), nil)
-	if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); len(msgs) != 1 || msgs[0] != "1 form field macro whose name is not given" {
+	if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); len(msgs) != 1 || msgs[0] != "1 field that runs a macro (what it runs)" {
 		t.Errorf("input.unread_content %q", msgs)
 	}
 }
@@ -77,7 +77,13 @@ func TestWordDrawingActions(t *testing.T) {
 	drawing := run(`<w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><wp:docPr id="1" name="Picture 1" descr="Start">` + click + `</wp:docPr>` +
 		`<a:graphic><a:graphicData><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture 1">` + click + `</pic:cNvPr><pic:cNvPicPr/></pic:nvPicPr>` +
 		`<pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`)
-	pkg := ooxmltest.Docx(para(run(text("Press ")) + drawing))
+	// A picture whose action names a macro by no name: nothing of what it
+	// runs is text.
+	nameless := run(`<w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><wp:docPr id="2" name="Picture 2">` +
+		`<a:hlinkClick xmlns:a="` + ooxmltest.NSDraw + `" r:id="" action="ppaction://macro"/></wp:docPr>` +
+		`<a:graphic><a:graphicData><pic:pic><pic:nvPicPr><pic:cNvPr id="2" name="Picture 2"/><pic:cNvPicPr/></pic:nvPicPr>` +
+		`<pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`)
+	pkg := ooxmltest.Docx(para(run(text("Press ")) + drawing + nameless))
 	pkg.AddBytes("word/media/image1.png", "image/png", pngBytes(t, 4, 4))
 	pkg.Rel("word/document.xml", ooxmltest.RelImage, "media/image1.png") // rId1
 	for pkg.ExternalRel("word/document.xml", ooxmltest.RelHyperlink, "C:/tools/run.exe") != "rId9" {
@@ -98,8 +104,11 @@ func TestWordDrawingActions(t *testing.T) {
 		}
 	}
 	msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent)
-	if want := "1 action that starts a program, opens a file or runs a macro (read as text into the stored part); none of it is run"; len(msgs) != 1 || msgs[0] != want {
+	if want := "1 action that starts a program, opens a file or runs a macro (read as text into the stored part), 1 action that starts a program, opens a file or runs a macro named by other than text; none of it is run"; len(msgs) != 1 || msgs[0] != want {
 		t.Errorf("input.active_content %q, want %q", msgs, want)
+	}
+	if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); len(msgs) != 1 || msgs[0] != "1 action whose target is not text" {
+		t.Errorf("input.unread_content %q", msgs)
 	}
 }
 
@@ -116,6 +125,11 @@ func TestExcelShapeActions(t *testing.T) {
 			`<a:p><a:r><a:rPr lang="en-GB"/><a:t>Recalculate</a:t></a:r></a:p></xdr:txBody></xdr:sp>`) +
 		anchor(5, `<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="3" name="Text"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/><xdr:txBody><a:bodyPr/><a:lstStyle/>`+
 			`<a:p><a:r><a:rPr lang="en-GB"><a:hlinkClick r:id="rId1" action="ppaction://hlinkfile"/></a:rPr><a:t>Open the report</a:t></a:r></a:p></xdr:txBody></xdr:sp>`) +
+		// A macro the action does not name, and a program with no
+		// relationship: nothing of what they run is text.
+		anchor(9, `<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="4" name="Nameless"><a:hlinkClick r:id="" action="ppaction://macro"/></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>`) +
+		anchor(13, `<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="5" name="Text"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/><xdr:txBody><a:bodyPr/><a:lstStyle/>`+
+			`<a:p><a:r><a:rPr lang="en-GB"><a:hlinkClick r:id="" action="ppaction://program"/></a:rPr><a:t>Run it</a:t></a:r></a:p></xdr:txBody></xdr:sp>`) +
 		`</xdr:wsDr>`
 	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "cell")), Extra: `<drawing r:id="rId1"/>`})
 	pkg.Rel(firstSheet, relBase+"drawing", "../drawings/drawing1.xml")
@@ -132,8 +146,11 @@ func TestExcelShapeActions(t *testing.T) {
 		t.Errorf("notes %q, want %q", got, want)
 	}
 	msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent)
-	if want := "2 actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run"; len(msgs) != 1 || msgs[0] != want {
+	if want := "2 actions that start a program, open a file or run a macro (read as text into the stored part), 2 actions that start a program, open a file or run a macro named by other than text; none of it is run"; len(msgs) != 1 || msgs[0] != want {
 		t.Errorf("input.active_content %q, want %q", msgs, want)
+	}
+	if msgs, _ := warningsOf(doc, gofastcore.WarnInputUnreadContent); len(msgs) != 1 || msgs[0] != "2 actions whose targets are not text" {
+		t.Errorf("input.unread_content %q", msgs)
 	}
 }
 

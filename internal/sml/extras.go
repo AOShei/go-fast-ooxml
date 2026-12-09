@@ -333,13 +333,18 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 		// ends.
 		var actions dml.ActionLines
 		var actRow, actCol int32
+		acted := false
 		giveAction := func() {
-			if len(actions) > 0 {
+			switch {
+			case len(actions) > 0:
 				b := actions.Block()
 				b.Loc.Range = cellName(actRow, actCol)
 				out = append(out, placed{row: actRow, col: actCol, block: b})
-				actions = nil
+			case acted:
+				// None of them names what it runs as text.
+				sh.count(warn.UnreadActions, 1)
 			}
+			actions, acted = nil, false
 		}
 		defer giveAction()
 		var ink dml.Color // the colour its style gives its text
@@ -412,8 +417,9 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 				act, _ := s.Attr(xmlscan.NoSpace, "action")
 				id, hasID := s.Attr(ns.Rel, "id")
 				if dml.StartsProgram(act) {
-					if len(actions) == 0 {
+					if !acted {
 						sh.actions++
+						acted = true
 					}
 					sh.removed += actions.Add(act, sh.shapes.Target(id))
 					actRow, actCol = row, col
@@ -525,7 +531,8 @@ func (sh *sheet) textBody(s *xmlscan.Scanner, out []placed, pal *dml.Palette, ro
 	sh.removed += t.Removed
 	sh.unmapped += t.Unmapped
 	sh.actions += t.Programs
-	t.Removed, t.Unmapped, t.Programs = 0, 0, 0
+	sh.count(warn.UnreadActions, t.NotText)
+	t.Removed, t.Unmapped, t.Programs, t.NotText = 0, 0, 0, 0
 	for i := range t.Paras {
 		p := &t.Paras[i]
 		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Text, Spans: p.Spans, Display: p.Display}

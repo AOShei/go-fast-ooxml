@@ -150,17 +150,17 @@ func (f *formData) nameMacros(attrs map[string]string) {
 	}
 }
 
-// formMacros counts the macros a form field runs as active content, and
-// those whose names no note gives (given false: a field with no code,
-// or one inside another's code) as content not read.
+// formMacros counts a form field that runs macros as active content,
+// once however many it names, and as content not read too where no note
+// gives their names (given false: a field with no code, or one inside
+// another's code).
 func (p *parser) formMacros(f *formData, given bool) {
-	n := f.macros()
-	if n == 0 {
+	if f.macros() == 0 {
 		return
 	}
-	p.r.formMacros += n
+	p.r.formMacros++
 	if !given {
-		p.r.count(warn.UnreadFormMacro, n)
+		p.r.count(warn.UnreadFormMacro, 1)
 	}
 }
 
@@ -539,12 +539,13 @@ func (p *parser) document(out *blockList) {
 
 // emitBody appends a block to the body. Consecutive code paragraphs are
 // one block of code, with or without spans: the blocks are the same
-// whether spans are asked for or not. The block's text is built in
-// p.code, so a run of n paragraphs costs time in proportion to its
-// length, not to n times it.
+// whether spans are asked for or not. What an action does (a code block
+// with a stored attribute, dml.ActionLines) is a block of its own. The
+// block's text is built in p.code, so a run of n paragraphs costs time
+// in proportion to its length, not to n times it.
 func (p *parser) emitBody(out *blockList, b gofastcore.Block) {
 	if last := out.last(); last != nil && b.Kind == gofastcore.KindCode && last.Kind == gofastcore.KindCode &&
-		b.Display == 0 && last.Display == 0 {
+		b.Display == 0 && last.Display == 0 && b.Attrs[gofastcore.AttrStored] == "" && last.Attrs[gofastcore.AttrStored] == "" {
 		n := out.len()
 		at := len(last.Text) + 1
 		if p.codeIn != out || p.codeAt != n-1 || p.code.Len() != len(last.Text) {
@@ -1782,10 +1783,16 @@ func (p *parser) drawing(deleted bool) {
 	// elements carry the same: active content, read as text after the
 	// drawing's blocks.
 	var actions dml.ActionLines
+	acted := false
 	defer func() {
-		if len(actions) > 0 {
+		switch {
+		case len(actions) > 0:
 			p.r.actions++
 			p.after = append(p.after, actions.Block())
+		case acted:
+			// None of them names what it runs as text.
+			p.r.actions++
+			p.r.count(warn.UnreadActions, 1)
 		}
 	}()
 	boxes := len(p.after)
@@ -1864,6 +1871,7 @@ func (p *parser) drawing(deleted bool) {
 			act, _ := s.Attr(xmlscan.NoSpace, "action")
 			id, hasID := s.Attr(ns.Rel, "id")
 			if dml.StartsProgram(act) {
+				acted = true
 				p.r.removed += actions.Add(act, p.rels[string(id)].Target)
 				continue
 			}

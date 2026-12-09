@@ -255,8 +255,9 @@ func readRunProps(s *xmlscan.Scanner, rp *RunProps, to *link) {
 
 // actionBlock returns what the actions a run carries do, written by
 // readRunProps as the element, the action and the relationship's id of
-// each, each ended by a zero byte.
-func (t *Text) actionBlock(written []byte) gofastcore.Block {
+// each, each ended by a zero byte; ok is false when none of them names
+// what it runs as text (ActionLines.Add).
+func (t *Text) actionBlock(written []byte) (b gofastcore.Block, ok bool) {
 	var lines ActionLines
 	for len(written) > 0 {
 		var action, id []byte
@@ -269,7 +270,10 @@ func (t *Text) actionBlock(written []byte) gofastcore.Block {
 		}
 		t.Removed += lines.Add(action, target)
 	}
-	return lines.Block()
+	if len(lines) == 0 {
+		return b, false
+	}
+	return lines.Block(), true
 }
 
 // ActionLines gathers what the actions of one shape or run do, a line
@@ -277,14 +281,15 @@ func (t *Text) actionBlock(written []byte) gofastcore.Block {
 type ActionLines []string
 
 // Add adds the line of an action that starts a program, opens a file or
-// runs a macro (StartsProgram), as the file writes it, with the target
-// of its relationship, if it has one: "Action run macro: <name>" (the
+// runs a macro (StartsProgram), with the target of its relationship, if
+// it has one, in go-fast-msbin's words: "Action run macro: <name>" (the
 // macro the action names), "Action start program: <target>", "Action
-// open file: <target>", "Action open presentation: <target>" (at the
-// slide the action names, which follows), "Action object verb: <verb>"
-// (ppaction://ole, the verb asked of the shape's object). An action with
-// no target of its own is given as written. It returns the number of
-// control characters removed.
+// open file: <target>" (a file, or another presentation, with
+// " (slide <n>)" where the action names one of its slides), "Action OLE
+// verb: <n>" (ppaction://ole, the verb asked of the shape's object). An
+// action that names nothing of what it runs as text (a program with no
+// relationship, a macro with no name) adds no line. It returns the
+// number of control characters removed.
 func (l *ActionLines) Add(action []byte, target string) (removed int) {
 	act, removed := clean.String(action, clean.Prose)
 	verb, query, _ := strings.Cut(act, "?")
@@ -299,20 +304,27 @@ func (l *ActionLines) Add(action []byte, target string) (removed int) {
 	line := ""
 	switch verb {
 	case "ppaction://macro":
-		line = "Action run macro: " + firstOf(param("name"), act)
+		if name := param("name"); name != "" {
+			line = "Action run macro: " + name
+		}
 	case "ppaction://program":
-		line = "Action start program: " + firstOf(target, act)
-	case "ppaction://hlinkfile":
-		line = "Action open file: " + firstOf(target, act)
-	case "ppaction://hlinkpres":
-		line = "Action open presentation: " + firstOf(target, act)
-		if n := param("slideindex"); n != "" {
-			line += " (slide " + n + ")"
+		if target != "" {
+			line = "Action start program: " + target
+		}
+	case "ppaction://hlinkfile", "ppaction://hlinkpres":
+		if target != "" {
+			line = "Action open file: " + target
+			if n := param("slideindex"); n != "" && verb == "ppaction://hlinkpres" {
+				line += " (slide " + n + ")"
+			}
 		}
 	case "ppaction://ole":
-		line = "Action object verb: " + firstOf(param("verb"), act)
-	default:
-		line = "Action: " + act
+		if n := param("verb"); n != "" {
+			line = "Action OLE verb: " + n
+		}
+	}
+	if line == "" {
+		return 0
 	}
 	for _, had := range *l {
 		if had == line {
@@ -321,14 +333,6 @@ func (l *ActionLines) Add(action []byte, target string) (removed int) {
 	}
 	*l = append(*l, line)
 	return removed
-}
-
-// firstOf returns a, or b if a is empty.
-func firstOf(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // Block returns what the actions do as one block, read as text as a VBA
@@ -431,6 +435,10 @@ type Text struct {
 	// or outside; nil gives none.
 	Actions []gofastcore.Block
 	Target  func(id []byte) string
+	// NotText counts the actions Programs counts that name nothing of
+	// what they run as text: they give no block, and are counted in
+	// input.unread_content (warn.UnreadActions).
+	NotText int
 
 	// The paragraph being read: its text, spans and display reasons are
 	// kept by core's builder. A run's text is gathered into piece, as
@@ -770,7 +778,11 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 	case !bytes.Equal(t.to.action, t.acted):
 		t.Programs++
 		t.acted = append(t.acted[:0], t.to.action...)
-		t.Actions = append(t.Actions, t.actionBlock(t.to.action))
+		if b, ok := t.actionBlock(t.to.action); ok {
+			t.Actions = append(t.Actions, b)
+		} else {
+			t.NotText++
+		}
 	}
 	if len(t.piece) == 0 {
 		return 0

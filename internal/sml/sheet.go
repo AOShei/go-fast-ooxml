@@ -914,3 +914,14 @@ func (sh *sheet) order() {
 	}
 	sh.hiddenRows = rows
 }
+
+// count notes n pieces of content of a kind that is not read.
+func (sh *sheet) count(kind string, n int) {
+	if n <= 0 {
+		return
+	}
+	if sh.unread == nil {
+		sh.unread = map[string]int{}
+	}
+	sh.unread[kind] += n
+}

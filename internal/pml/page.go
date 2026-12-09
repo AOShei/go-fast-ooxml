@@ -252,8 +252,10 @@ type group struct {
 	top  bool     // the page's own shape tree
 	ids  [3]int64 // the identifiers of the groups it is in, innermost first
 	// actions is what the group's own actions that start a program,
-	// open a file or run a macro do (props.actions).
+	// open a file or run a macro do (props.actions); acted says it has
+	// such actions.
 	actions dml.ActionLines
+	acted   bool
 }
 
 // props is what is known of the shape being read.
@@ -276,8 +278,9 @@ type props struct {
 	// program, opens a file or runs a macro, which is active content.
 	href string
 	// actions is what such actions of the shape do, given after its
-	// blocks (giveActions).
+	// blocks (giveActions); acted says it has such actions.
 	actions dml.ActionLines
+	acted   bool
 
 	// Worked out by place.
 	placed  bool
@@ -377,7 +380,7 @@ func (pg *page) reset() {
 	pg.title, pg.sawImage, pg.unread, pg.charts = "", false, nil, pg.charts[:0]
 	pg.external, pg.programs, pg.cut, pg.failure = 0, 0, "", nil
 	pg.places.Reset()
-	pg.text.Removed, pg.text.Unmapped, pg.text.Programs = 0, 0, 0
+	pg.text.Removed, pg.text.Unmapped, pg.text.Programs, pg.text.NotText = 0, 0, 0, 0
 	if pg.cells > 0 {
 		pg.p.cells.Add(pg.cells) // given back: the part is read again
 		pg.cells = 0
@@ -408,8 +411,17 @@ func (pg *page) target(id []byte) string {
 // a file or run a macro do as a block (dml.ActionLines), after what the
 // shape gave, at its place, as a shape of its own in the same unit, so
 // that it stays beside the shape in reading order.
+//
+// The notes and handout masters' are not: what they do is read into the
+// stored part, as go-fast-msbin reads them (presentation.paperActions).
+// Actions that name nothing of what they run as text give no block, and
+// are counted in input.unread_content (warn.UnreadActions).
 func (pg *page) giveActions(sh *props) {
+	if !sh.acted || pg.paperMaster() {
+		return
+	}
 	if len(sh.actions) == 0 {
+		pg.count(warn.UnreadActions)
 		return
 	}
 	b := sh.actions.Block()
@@ -419,6 +431,25 @@ func (pg *page) giveActions(sh *props) {
 	first := len(pg.blocks)
 	pg.blocks = append(pg.blocks, b)
 	pg.shapes = append(pg.shapes, shape{box: sh.box, boxed: sh.boxed, first: first, end: len(pg.blocks), unit: pg.unit})
+}
+
+// paperMaster reports whether the page is the notes master or the
+// handout master, whose actions are read once, into the stored part.
+func (pg *page) paperMaster() bool { return pg.role == roleNotesMaster || pg.role == roleHandout }
+
+// giveText gives what the actions of a text body or table do (t.Actions),
+// at the shape's place, and counts those that name nothing as text.
+func (pg *page) giveText(sh *props, blocks []gofastcore.Block, notText int) {
+	if pg.paperMaster() {
+		return
+	}
+	pg.countN(warn.UnreadActions, notText)
+	for _, b := range blocks {
+		if !pg.role.paper() {
+			b.Loc.BBox = bbox(sh)
+		}
+		pg.blocks = append(pg.blocks, b)
+	}
 }
 
 // readNotesRels reads the relationships of the notes page being read,
@@ -454,6 +485,9 @@ func (pg *page) count(kind string) { pg.countN(kind, 1) }
 
 // countN notes n pieces of content of a kind that is not read.
 func (pg *page) countN(kind string, n int) {
+	if n <= 0 {
+		return
+	}
 	if pg.unread == nil {
 		pg.unread = map[string]int{}
 	}
@@ -567,10 +601,10 @@ func (pg *page) items(g *group) {
 			inner := group{m: g.m, hide: g.hide, ids: [3]int64{0, g.ids[0], g.ids[1]}}
 			first, shapes := len(pg.blocks), len(pg.shapes)
 			pg.items(&inner)
-			if len(inner.actions) > 0 {
+			if inner.acted {
 				// The group's own actions, after its shapes, at the place
 				// of all of them.
-				sh := props{actions: inner.actions, placed: true}
+				sh := props{actions: inner.actions, acted: true, placed: true}
 				for _, in := range pg.shapes[shapes:] {
 					switch {
 					case !in.boxed:
@@ -595,7 +629,7 @@ func (pg *page) items(g *group) {
 			if g.top {
 				pg.giveActions(&sh) // the page's own: at no place
 			} else {
-				g.actions = sh.actions
+				g.actions, g.acted = sh.actions, sh.acted
 			}
 		case s.Is(ns.Pres, "grpSpPr"):
 			outer := g.m
@@ -696,7 +730,7 @@ func (pg *page) nonVisual(sh *props, alt bool) {
 			case dml.StartsProgram(action):
 				if !acted {
 					pg.programs++
-					acted = true
+					acted, sh.acted = true, true
 				}
 				// What it does, as text: both actions in the one block.
 				target := ""

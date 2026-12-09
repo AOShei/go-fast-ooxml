@@ -380,7 +380,7 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		}
 		external += t.External
 	}
-	if w, ok := warn.Active(b.wb.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveMacroSheet, N: macros}, warn.ActiveCount{Kind: warn.ActiveAction, N: actions}); ok {
+	if w, ok := warn.Active(b.wb.pkg.HasContentType(warn.VBAContentType), append(warn.Actions(actions, unread[warn.UnreadActions]), warn.ActiveCount{Kind: warn.ActiveMacroSheet, N: macros})...); ok {
 		out = append(out, w)
 	}
 	if external > 0 {

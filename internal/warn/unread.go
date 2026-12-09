@@ -22,11 +22,15 @@ const (
 	// An OLE object of Equation Editor or MathType, in all three: as
 	// go-fast-rtf names an equation it does not read.
 	UnreadEquation = "equation"
-	// Word: a form field's macro whose name no note gives, worded as
-	// go-fast-rtf words it; a VBA project of a WordprocessingML 2003
-	// document that cannot be read (w:docSuppData).
-	UnreadFormMacro = "form field macro whose name is not given"
+	// Word: a form field that runs a macro whose name no note gives,
+	// worded as go-fast-rtf words it; a VBA project of a
+	// WordprocessingML 2003 document that cannot be read (w:docSuppData).
+	UnreadFormMacro = "field that runs a macro (what it runs)"
 	UnreadVBA       = "VBA project (macros) not read"
+	// An action that starts a program, opens a file or runs a macro and
+	// names nothing of what it runs as text (dml.ActionLines), worded as
+	// go-fast-msbin words it.
+	UnreadActions = "action whose target is not text"
 	// A module of a VBA project whose source text is empty: removed, so
 	// that only its compiled code runs, or none at all.
 	UnreadVBAModule = "VBA module with no source text (its compiled code not read)"
@@ -44,7 +48,8 @@ var unreadMany = map[string]string{
 	UnreadFormula:      "binary formulas not read back",
 	UnreadDialogSheet:  "dialog sheets",
 	UnreadEquation:     "equations",
-	UnreadFormMacro:    "form field macros whose names are not given",
+	UnreadFormMacro:    "fields that run a macro (what they run)",
+	UnreadActions:      "actions whose targets are not text",
 	UnreadVBA:          "VBA projects (macros) not read",
 	UnreadVBAModule:    "VBA modules with no source text (their compiled code not read)",
 }
@@ -76,16 +81,20 @@ var (
 	// WordprocessingML 2003 document's that is not an ActiveMime
 	// container that can be read.
 	ActiveVBANotRead = gofastcore.Active{One: UnreadVBA, Many: "VBA projects (macros) not read"}
-	// ActiveMacroField is a macro a Word form field runs when it is
-	// entered or left, named on its field's note, worded as go-fast-odf
-	// words a field that runs a macro.
+	// ActiveMacroField is a Word form field that runs a macro when it is
+	// entered or left, once however many it names, the names on its
+	// field's note, worded as go-fast-odf words a field that runs a macro.
 	ActiveMacroField = gofastcore.Active{One: "field that runs a macro", Many: "fields that run a macro"}
 	// ActiveDDE is a Word DDE or DDEAUTO field.
 	ActiveDDE = gofastcore.Active{One: "DDE field, which asks another program for data", Many: "DDE fields, which ask another program for data"}
 	// ActiveAction is an action that starts a program, opens a file or
 	// runs a macro: of a slide, or of a drawing in Word or Excel, read as
-	// text where it is (dml.ActionLines).
-	ActiveAction = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro", Stored: true}
+	// text where it is (dml.ActionLines), and ActiveActionNotText one that
+	// names nothing of what it runs as text, also counted in
+	// input.unread_content (UnreadActions), as go-fast-msbin counts them.
+	ActiveAction        = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro", Many: "actions that start a program, open a file or run a macro", Stored: true}
+	ActiveActionNotText = gofastcore.Active{One: "action that starts a program, opens a file or runs a macro named by other than text",
+		Many: "actions that start a program, open a file or run a macro named by other than text"}
 	// ActiveMacroSheet is an Excel 4.0 macro sheet, whose formulas are
 	// read as text into the stored part (what its cells show is read).
 	ActiveMacroSheet = gofastcore.Active{One: "macro sheet (Excel 4.0 macros)", Many: "macro sheets (Excel 4.0 macros)", Stored: true}
@@ -112,6 +121,13 @@ func Active(vba bool, counts ...ActiveCount) (w gofastcore.Warning, ok bool) {
 		return gofastcore.Warning{}, false
 	}
 	return gofastcore.Warning{Code: gofastcore.WarnInputActiveContent, Severity: gofastcore.SeverityInfo, Message: msg}, true
+}
+
+// Actions returns the counts of a document's actions that start a
+// program, open a file or run a macro: n in all, notText of them naming
+// nothing of what they run as text.
+func Actions(n, notText int) []ActiveCount {
+	return []ActiveCount{{Kind: ActiveAction, N: n - notText}, {Kind: ActiveActionNotText, N: notText}}
 }
 
 // ActiveCount is a kind of active content and how many of it a document

@@ -136,11 +136,11 @@ with warnings that say what could not.
   a legacy form field's code carries its name in `field` too, and the
   macros it runs when it is entered or left (`w:entryMacro`,
   `w:exitMacro`) in `entry_macro` and `exit_macro`, as go-fast-rtf names
-  them, each counted in `input.active_content` as a field that runs a
-  macro; one
-  whose field has no code, and so no note, is counted in
-  `input.unread_content` too ("form field macro whose name is not
-  given"). What is
+  them; the field is counted once in `input.active_content` as a field
+  that runs a macro, however many it names, as go-fast-rtf and
+  go-fast-msbin count it; one whose field has no code, and so no note,
+  is counted in `input.unread_content` too ("field that runs a macro
+  (what it runs)", go-fast-rtf's words). What is
   chosen, or typed, is the text the document shows. A ticked check box
   gives a block `checked` after its paragraph, as go-fast-odf gives a form
   control's state, with its name in `field` and `control` `checkbox`: a
@@ -266,12 +266,17 @@ with warnings that say what could not.
   a file or run a macro, 1 VBA project (macros) (read as text into the
   stored part); none of it is run". The kinds are go-fast-msbin's: VBA
   project (macros), DDE field, action (of a slide, or of a drawing in
-  Word or Excel), macro sheet (Excel 4.0 macros); and go-fast-odf's field
-  that runs a macro (a Word form field's entry or exit macro). What each runs is read as text: a VBA project's code and a
-  macro sheet's formulas into the stored part, a DDE field's code as its
-  field's note, a form field's macros on its note, an action as a
-  `macro` code block where it is (below); a VBA project whose code
-  cannot be read is counted in `input.unread_content` too, and so is
+  Word or Excel), action named by other than text, macro sheet (Excel
+  4.0 macros); and go-fast-odf's field that runs a macro (a Word form
+  field's entry or exit macros). What each runs is read as text: a VBA
+  project's code and a macro sheet's formulas into the stored part, a
+  DDE field's code as its field's note, a form field's macros on its
+  note, an action as a `macro` code block where it is (below), or in
+  the stored part for the notes master's and the handout master's; an
+  action that names nothing of what it runs as text is counted in
+  `input.unread_content` too ("action whose target is not text"), as
+  go-fast-msbin counts it, and so is a VBA project whose code
+  cannot be read, and so is
   each module of a project whose source text is empty ("VBA module with
   no source text (its compiled code not read)": removed, so that only
   its compiled code runs, or none at all), in every format. Two warnings of another code on the document become one:
@@ -987,25 +992,35 @@ that starts …" for one) and never
 run; so is an object's verb (`ppaction://ole`), which asks the program
 of an embedded object to open or run it. What each does is read as
 text, as go-fast-pdf reads a Launch action's: a `code` block,
-`stored=macro`, with no language, a line each, "Action run macro:
-<name>", "Action start program: <target>", "Action open file: <target>",
-"Action open presentation: <target> (slide <n>)", "Action object verb:
-<verb>", the target that of the action's relationship (an action with
-none is given as written); a shape's actions in one block, after the
-shape's blocks at its place (a group's after its shapes, a table cell's
-after the table, a text's after its paragraphs), whether or not the
-shape gives text. The message says so ("read as text into the stored
-part"). The same is true of a
-shape or text of a drawing on a sheet (the note at the shape's cell) and
+`stored=macro`, with no language, a line each, in go-fast-msbin's
+words: "Action run macro: <name>", "Action start program: <target>",
+"Action open file: <target>" (a file, or another presentation, with
+" (slide <n>)" where the action names one of its slides), "Action OLE
+verb: <n>", the target that of the action's relationship; a shape's
+actions in one block, after the shape's blocks at its place (a group's
+after its shapes, a table cell's after the table, a text's after its
+paragraphs, a SmartArt diagram's text's after the diagram), whether or
+not the shape gives text. The message says so ("read as text into the
+stored part"). An action that names nothing of what it runs as text (a
+macro with no name, a program or file with no relationship, an object
+verb left empty) gives no block: it is counted as an "action that
+starts a program, opens a file or runs a macro named by other than
+text", and in `input.unread_content` ("action whose target is not
+text"), as go-fast-msbin counts a `.ppt` file's. The same is true of a
+shape or text of a drawing on a sheet (the note at the shape's cell),
 of a Word drawing (after its blocks, an action Word writes on both
-`wp:docPr` and the picture once). On text, the address of a file it opens
-is given as a link's. Each
+`wp:docPr` and the picture once), and of the text of a SmartArt
+diagram in either. On text, the address of a file it opens is given as
+a link's. Each
 link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
 action and relationship are one link however many runs it is written
 in, and a shape's actions (on a click, on the mouse passing over it)
-are one. An action on a layout, a master, the notes master or the
-handout master counts once for it, however many slides show it.
+are one. An action on a layout or a master counts once for it, however
+many slides show it. The actions of the notes master and the handout
+master, which are on no slide, are read once into the stored part, as
+go-fast-msbin reads them, each block at the place of its elements in
+the master's part.
 
 ## Visio drawings
 

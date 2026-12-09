@@ -819,9 +819,9 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		}
 		active += t.Programs
 	}
-	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), warn.ActiveCount{Kind: warn.ActiveDDE, N: active},
-		warn.ActiveCount{Kind: warn.ActiveAction, N: actions}, warn.ActiveCount{Kind: warn.ActiveMacroField, N: formMacros},
-		warn.ActiveCount{Kind: warn.ActiveVBANotRead, N: b.UnreadVBA}); ok {
+	counts := append([]warn.ActiveCount{{Kind: warn.ActiveDDE, N: active}}, warn.Actions(actions, unread[warn.UnreadActions])...)
+	counts = append(counts, warn.ActiveCount{Kind: warn.ActiveMacroField, N: formMacros}, warn.ActiveCount{Kind: warn.ActiveVBANotRead, N: b.UnreadVBA})
+	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), counts...); ok {
 		out = append(out, w)
 	}
 	if msg := warn.Unread(unread); msg != "" {

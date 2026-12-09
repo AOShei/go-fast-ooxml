@@ -89,14 +89,9 @@ func (pg *page) body(sh *props) (title bool) {
 	t.Programs = 0
 	// What the actions of its text do, after its blocks, whether or not
 	// its text is given.
-	defer func() {
-		for _, b := range t.Actions {
-			if !pg.role.paper() {
-				b.Loc.BBox = bbox(sh)
-			}
-			pg.blocks = append(pg.blocks, b)
-		}
-	}()
+	notText := t.NotText
+	t.NotText = 0
+	defer pg.giveText(sh, t.Actions, notText)
 
 	if len(t.Paras) == 0 || (sh.ph.has && (pg.role == roleLayout || pg.role == roleMaster)) {
 		return false
