@@ -39,7 +39,10 @@ type Config struct {
 // entries gave no measurable gain.
 const cachedNumbers = 256
 
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces}
+// scanOptions read elements nested deeper than the scanner's bound as part
+// of their ancestor, counted in the warning of what the scanners' bounds
+// cut, and read on past them (xmlscan's FlattenDeep).
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
 
 // workbook is what the sheets of a workbook share. Apart from the
 // budgets and the record of pictures, nothing in it changes once the

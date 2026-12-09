@@ -247,7 +247,11 @@ with warnings that say what could not.
   the 1,024th of one tag, values, names and namespace declarations cut,
   elements nested too deep) is said on the document with go-fast-core's
   words, each with its number ("bounds of the XML scanner reached: 76
-  attributes past the most kept of one tag not read").
+  attributes past the most kept of one tag not read"). Elements nested
+  deeper than 512 are read as part of the element around them, their
+  tags passed over, and the part is read on past them. The text they
+  hold is left out where the reader takes text only from a tag of its
+  own (a deep paragraph's `w:t`), and their number is in that warning.
 - **One warning for each shared code on a document**, as go-fast-core
   asks: `input.active_content` names every kind the file holds in core's
   words (`ActiveContentMessage`): "12 actions that start a program, open

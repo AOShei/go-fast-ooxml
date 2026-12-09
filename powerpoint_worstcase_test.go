@@ -27,8 +27,19 @@ func TestPowerPointDeeplyNestedGroups(t *testing.T) {
 		}
 		ooxmltest.CheckDocument(t, doc)
 		expectSlides(t, doc, `slide 1 ""`, `  paragraph "before the groups"`, `slide 2 ""`, `  paragraph "the next slide"`)
-		if !slideWarned(doc, 0, gofastcore.WarnLimitExceeded) || slideWarned(doc, 1, gofastcore.WarnLimitExceeded) {
-			t.Errorf("warnings: %v, %v", doc.Parts[0].Warnings, doc.Parts[1].Warnings)
+		// The groups past the scanner's bound are read as part of their
+		// ancestor, the shape at the bottom with them, and counted in the
+		// document's warning of what the scanners' bounds cut; the slide
+		// is read on to its end (TestDeepNesting).
+		var limits []string
+		for _, w := range doc.AllWarnings() {
+			if w.Code == gofastcore.WarnLimitExceeded || w.Code == gofastcore.WarnPartFailed {
+				limits = append(limits, w.Message)
+			}
+		}
+		want := deepMessage(deeperThan(t, data, "ppt/slides/slide1.xml", 512))
+		if len(limits) != 1 || limits[0] != want || len(doc.Warnings) == 0 || slideWarned(doc, 0, gofastcore.WarnLimitExceeded) || slideWarned(doc, 1, gofastcore.WarnLimitExceeded) {
+			t.Errorf("warnings: %q, want %q on the document", limits, want)
 		}
 	})
 }
