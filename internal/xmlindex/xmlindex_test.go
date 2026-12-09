@@ -101,3 +101,71 @@ func TestDamageAndRefusals(t *testing.T) {
 		t.Errorf("damage %v", x.Damage)
 	}
 }
+
+// TestScan: what the index reads of the file itself is read again by
+// xmlscan, and counted; the elements not gone into are left out, whole
+// or, with content, all but their tags.
+func TestScan(t *testing.T) {
+	descend := Options{Descend: func(e *Element, depth int) bool { return e.Local == "sheet" }}
+	for _, c := range []struct {
+		name, xml string
+		content   bool
+		want      xmlscan.Malformed
+		lenient   int
+	}{
+		{"well formed", `<?xml version="1.0"?><r><sheet a="1"><row/></sheet><t>x</t></r>`, false, xmlscan.Malformed{}, 0},
+		{"attribute given twice, on an element gone into", `<r><sheet a="1" a="2"><row/></sheet></r>`, false,
+			xmlscan.Malformed{xmlscan.RuleDuplicateAttr: 1}, 0},
+		{"what is in an element not gone into is not read", `<r><sheet><t a="1" a="2">]]></t></sheet><t a="1" a="2">]]></t></r>`, false,
+			xmlscan.Malformed{}, 0},
+		{"with content, its tags are", `<r><t a="1" a="2">]]&gt;</t><u>]]></u></r>`, true,
+			xmlscan.Malformed{xmlscan.RuleDuplicateAttr: 1}, 0},
+		{"the prolog and what follows the root", `<?xml version="1.0" standalone="maybe"?><r/>]]>`, false,
+			xmlscan.Malformed{xmlscan.RuleDeclarationSyntax: 1, xmlscan.RuleTextOutside: 1, xmlscan.RuleCDATAEnd: 1}, 0},
+		{"an end tag with no start tag", `<r></x></r>`, false, xmlscan.Malformed{}, 1},
+		// </x> closes nothing, and </r> closes <sheet> with <r>.
+		{"an end tag that does not match the element open", `<r><sheet></x></r>`, false, xmlscan.Malformed{}, 2},
+		{"a reference kept as written is not lenient", `<r><sheet>&nope; &</sheet></r>`, false,
+			xmlscan.Malformed{xmlscan.RuleAmpersand: 1, xmlscan.RuleEntity: 1}, 0},
+	} {
+		x := read(t, c.xml, descend)
+		st, lenient := x.Scan(c.content)
+		if st.Malformed != c.want || lenient != c.lenient {
+			t.Errorf("%s: %q, %d lenient; want %q, %d", c.name, st.Malformed.Message(), lenient, c.want.Message(), c.lenient)
+		}
+	}
+}
+
+// TestScanDamage: of a file the index cannot read to its end, what is
+// read stops where the markup it breaks off in begins, and the end of
+// the elements open there is not counted.
+func TestScanDamage(t *testing.T) {
+	for _, xml := range []string{`<r a="1" a="2"><sheet>x</sheet><sheet`, `<r a="1" a="2"><sheet>x`, `<r a="1" a="2"><t>x</t>`} {
+		x := read(t, xml, Options{Descend: func(e *Element, depth int) bool { return e.Local == "sheet" }})
+		if x.Damage == nil {
+			t.Fatalf("%q: no damage", xml)
+		}
+		st, lenient := x.Scan(false)
+		if st.Malformed != (xmlscan.Malformed{xmlscan.RuleDuplicateAttr: 1}) || lenient != 0 {
+			t.Errorf("%q: %q, %d lenient", xml, st.Malformed.Message(), lenient)
+		}
+	}
+}
+
+// TestScanConverted: of a file converted to UTF-8, the XML declaration is
+// read as it was written.
+func TestScanConverted(t *testing.T) {
+	var b []byte
+	for _, r := range `<?xml version="1.0" encoding="UTF-16" standalone="maybe"?><r a="1" a="2"/>` {
+		b = append(b, byte(r), 0)
+	}
+	b = append([]byte{0xFF, 0xFE}, b...)
+	x, err := Read(strings.NewReader(string(b)), int64(len(b)), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, lenient := x.Scan(false)
+	if want := (xmlscan.Malformed{xmlscan.RuleDuplicateAttr: 1, xmlscan.RuleDeclarationSyntax: 1}); st.Malformed != want || lenient != 0 {
+		t.Errorf("%q, %d lenient", st.Malformed.Message(), lenient)
+	}
+}

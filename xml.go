@@ -74,6 +74,7 @@ func (f *File) openSpreadsheetML(first bool, lim opc.Limits) (*session, error) {
 	}
 	layout := sml.SSIndex(x)
 	pkg := opc.NewSections(x.Src, lim, layout.Sections)
+	pkg.CountIndex(x, false)
 	pkg.CountReplaced(&f.replaced)
 	meta, err := props.Read2003(pkg, sml.SSProps)
 	if first {
@@ -138,6 +139,7 @@ func (f *File) openWordML(first bool, lim opc.Limits) (*session, error) {
 		return nil, fmt.Errorf("gofastooxml: a WordprocessingML 2003 document: %s: %w", clean.Label(err.Error()), gofastcore.ErrLimitExceeded)
 	}
 	pkg := opc.NewSections(x.Src, lim, tr.Sections)
+	pkg.CountIndex(x, false)
 	pkg.CountReplaced(&f.replaced)
 	// What was translated counts as one section, in no part's name.
 	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8, Cuts: tr.Cuts, Malformed: tr.Malformed})

@@ -74,6 +74,8 @@ type Element struct {
 	// element with; Own those declared on it, to read its content with
 	// (after Outer). Elements share Outer with their siblings.
 	Outer, Own []xmlscan.Binding
+
+	goneInto bool // its children were found (the root's always are)
 }
 
 // Attr returns the value of the attribute with the given namespace URI
@@ -128,6 +130,13 @@ type Index struct {
 	// element, and At where; elements found before are complete.
 	Damage error
 	At     int64
+
+	// The file as it was given, when Src is its conversion to UTF-8.
+	orig      io.ReaderAt
+	origSize  int64
+	converted bool
+	// stop is where the markup Damage is in begins: Read read no further.
+	stop int64
 }
 
 // Section returns a reader of the element, from its "<" to its end.
@@ -166,8 +175,94 @@ func Read(r io.ReaderAt, size int64, opts Options) (*Index, error) {
 			}
 		}
 		x.Src, x.Size = bytes.NewReader(data), int64(len(data))
+		x.orig, x.origSize, x.converted = r, size, true
 	}
 	return x, x.read(opts)
+}
+
+// Scan reads with xmlscan what Read read of the file itself, which its
+// lexer passes over leniently: the file but the elements it did not go
+// into, each read as a part of its own or not at all; with content, but
+// what is in them, where only that is read as a part (their tags are
+// then Read's own). That is the prolog, the tags of the elements gone
+// into and what is between them, and what follows the root element; for
+// a file that was converted, its XML declaration as it was written. It reads them with
+// xmlscan's Recover, as Read reads past what is not well formed, and
+// returns the scanner's counts: what breaks a rule of XML (Malformed),
+// what was read as U+FFFD (CharRefsReplaced, InvalidUTF8), and what its
+// bounds cut; and lenient, the places where the markup is not well
+// formed which Read reads past, as xmlscan's Recover does (an end tag
+// that does not match the element open, or closes nothing): what Read
+// cannot read past is Damage. Of a file with Damage, what is read ends
+// where the markup Damage is in begins, and the end of the elements open
+// there, which Damage says, is not counted again.
+func (x *Index) Scan(content bool) (st xmlscan.Stats, lenient int) {
+	if x.converted {
+		// The declaration was dropped from the copy: it is read where it
+		// was written, in the file's own encoding.
+		var s xmlscan.Scanner
+		s.Reset(io.NewSectionReader(x.orig, 0, x.origSize), &xmlscan.Options{Recover: true})
+		s.Next()
+		m := s.Stats.Malformed
+		for _, r := range []xmlscan.Rule{xmlscan.RuleDeclarationSyntax, xmlscan.RuleEncoding} {
+			st.Malformed[r] = m[r]
+		}
+		s.Release()
+	}
+	if x.Root == nil {
+		return st, 0
+	}
+	end := x.Size
+	if x.Damage != nil {
+		end = x.stop
+	}
+	// The ranges of the elements not gone into, in the order of the file.
+	var cuts [][2]int64
+	var walk func(e *Element)
+	walk = func(e *Element) {
+		for _, c := range e.Children {
+			switch {
+			case c.goneInto:
+				walk(c)
+			case c.End == 0 && content:
+				cuts = append(cuts, [2]int64{c.ContentStart, x.Size}) // the file breaks off in it
+			case c.End == 0:
+				cuts = append(cuts, [2]int64{c.Start, x.Size})
+			case content:
+				cuts = append(cuts, [2]int64{c.ContentStart, c.ContentEnd})
+			default:
+				cuts = append(cuts, [2]int64{c.Start, c.End})
+			}
+		}
+	}
+	walk(x.Root)
+	var parts []io.Reader
+	at := int64(0)
+	for _, c := range cuts {
+		if from := min(c[0], end); from > at {
+			parts = append(parts, io.NewSectionReader(x.Src, at, from-at))
+		}
+		at = max(at, c[1])
+	}
+	if at < end {
+		parts = append(parts, io.NewSectionReader(x.Src, at, end-at))
+	}
+	var s xmlscan.Scanner
+	s.Reset(io.MultiReader(parts...), &xmlscan.Options{Recover: true, Decoded: x.converted})
+	for s.Next() != xmlscan.EOF {
+	}
+	m := st.Malformed
+	st, st.Malformed = s.Stats, s.Stats.Malformed
+	st.Malformed.Add(&m)
+	s.Release()
+	// Repairs counts the references kept as written (Malformed) and
+	// those to no character (CharRefsReplaced) too.
+	lenient = st.Repairs - st.Malformed[xmlscan.RuleAmpersand] - st.Malformed[xmlscan.RuleCharRef] -
+		st.Malformed[xmlscan.RuleEntity] - st.CharRefsReplaced
+	if x.Damage != nil {
+		lenient-- // the end of the input inside the elements open
+	}
+	return st, max(lenient, 0)
 }
 
 var errEnd = errors.New("the file ends inside an element")
@@ -595,6 +690,7 @@ func (x *Index) read(opts Options) error {
 		inner [][]xmlscan.Binding
 		found int
 	)
+	at := int64(0) // where the markup being read begins
 	damaged := func(err error) error {
 		if x.Root == nil {
 			if err == errEnd {
@@ -602,7 +698,7 @@ func (x *Index) read(opts Options) error {
 			}
 			return err
 		}
-		x.Damage, x.At = err, lx.off
+		x.Damage, x.At, x.stop = err, lx.off, at
 		return nil
 	}
 	for {
@@ -610,9 +706,10 @@ func (x *Index) read(opts Options) error {
 			if err == errEnd && len(open) == 0 && x.Root != nil {
 				return nil
 			}
+			at = x.Size // the file ends in text
 			return damaged(err)
 		}
-		at := lx.off - 1
+		at = lx.off - 1
 		kind, err := lx.markup(true)
 		if err != nil {
 			if errors.Is(err, xmlscan.ErrDTD) {
@@ -685,6 +782,7 @@ func (x *Index) read(opts Options) error {
 			if depth > maxDepth {
 				return damaged(fmt.Errorf("elements gone into nested more than %d deep", maxDepth))
 			}
+			e.goneInto = true
 			open, marks = append(open, e), append(marks, mark)
 			// What its children are read with: shared by all of them.
 			in := e.Outer

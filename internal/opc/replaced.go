@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
+
+	"github.com/go-fast-docs/go-fast-ooxml/internal/xmlindex"
 )
 
 // Counts is what a scanner read as U+FFFD in a part, what its bounds
@@ -25,6 +27,10 @@ type Counts struct {
 	// Malformed: the places that break a rule of XML which the scanner
 	// read past, keeping what is written, by rule (Stats.Malformed).
 	Malformed xmlscan.Malformed
+	// Lenient: the places where the markup around the parts of a file
+	// that is one XML file is not well formed, which the index of its
+	// elements reads past (xmlindex's Index.Scan).
+	Lenient int
 }
 
 // CountsOf returns what s has read as U+FFFD, cut, and read past that
@@ -35,6 +41,25 @@ func CountsOf(s *xmlscan.Scanner) Counts {
 		AttrsCut: st.AttrsCut, ValuesCut: st.ValuesCut, NamesCut: st.NamesCut,
 		BindingsCut: st.BindingsCut, EntitiesCut: st.EntitiesCut, Flattened: st.Flattened,
 	}, Malformed: st.Malformed}
+}
+
+// indexName is the name what the index of a file that is one XML file
+// read of it is counted under: no part's canonical name begins with a
+// slash (Canonical drops it).
+const indexName = "/"
+
+// CountIndex counts what the index x read of the file itself, around the
+// parts (Index.Scan; content: the parts are what is in elements, not the
+// elements), in the package's Replaced once it has one.
+func (p *Package) CountIndex(x *xmlindex.Index, content bool) {
+	st, lenient := x.Scan(content)
+	p.index = Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: xmlscan.Stats{
+		AttrsCut: st.AttrsCut, ValuesCut: st.ValuesCut, NamesCut: st.NamesCut,
+		BindingsCut: st.BindingsCut, EntitiesCut: st.EntitiesCut, Flattened: st.Flattened,
+	}, Malformed: st.Malformed, Lenient: lenient}
+	if p.replaced != nil {
+		p.replaced.Add(indexName, p.index)
+	}
 }
 
 // most returns, for each count, the larger of a and b.
@@ -63,7 +88,7 @@ type Replaced struct {
 
 // Add counts c in the part or section called name.
 func (r *Replaced) Add(name string, c Counts) {
-	if r == nil || c.CharRefs <= 0 && c.InvalidUTF8 <= 0 && c.Cuts.Cuts() <= 0 && c.Malformed.Total() <= 0 {
+	if r == nil || c.CharRefs <= 0 && c.InvalidUTF8 <= 0 && c.Cuts.Cuts() <= 0 && c.Malformed.Total() <= 0 && c.Lenient <= 0 {
 		return
 	}
 	r.mu.Lock()
@@ -74,7 +99,8 @@ func (r *Replaced) Add(name string, c Counts) {
 	was := r.n[name]
 	malformed := was.Malformed
 	malformed.Most(&c.Malformed)
-	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: most(was.Cuts, c.Cuts), Malformed: malformed}
+	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: most(was.Cuts, c.Cuts), Malformed: malformed,
+		Lenient: max(was.Lenient, c.Lenient)}
 }
 
 // Total returns what was counted in all parts.
@@ -90,13 +116,27 @@ func (r *Replaced) Total() Counts {
 		total.InvalidUTF8 += c.InvalidUTF8
 		total.Cuts = SumCuts(total.Cuts, c.Cuts)
 		total.Malformed.Add(&c.Malformed)
+		total.Lenient += c.Lenient
 	}
 	return total
 }
 
 // CountReplaced has the parts' scanners count in r what they read as
 // U+FFFD, each part when its closer is closed.
-func (p *Package) CountReplaced(r *Replaced) { p.replaced = r }
+//
+// It counts there too what go-fast-core's package read itself breaks of
+// the rules of XML: the table of content types and the relationships
+// parts, each read by go-fast-core's scanner (Package.SetMalformedFunc);
+// and what the index of a file that is one XML file read (CountIndex).
+func (p *Package) CountReplaced(r *Replaced) {
+	p.replaced = r
+	r.Add(indexName, p.index)
+	if p.Package != nil {
+		p.Package.SetMalformedFunc(func(name string, m xmlscan.Malformed) {
+			r.Add(Canonical(name), Counts{Malformed: m})
+		})
+	}
+}
 
 // CountScanned counts what s read as U+FFFD in the part called name, for
 // a part a reader opened and scanned itself.

@@ -73,6 +73,7 @@ type Package struct {
 	flatDamage *FlatDamage // where a Flat OPC package breaks off
 	untyped    bool        // a Visio package with no content-types table, known by its relationships
 	replaced   *Replaced   // where what the parts' scanners read as U+FFFD is counted
+	index      Counts      // what the index of a file that is one XML file read of it (CountIndex)
 
 	// The package's own relationships (_rels/.rels), read once: the main
 	// part, the properties and the custom properties all look in them.

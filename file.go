@@ -874,7 +874,9 @@ func (f *File) Warnings() []gofastcore.Warning {
 // replacedWarnings are the warnings of what the scanners read as U+FFFD
 // in the parts read so far: character references to no character, and
 // bytes that are not UTF-8; of what their bounds cut; and of what they
-// read past that breaks a rule of XML, kept as written.
+// read past that breaks a rule of XML, kept as written, with what
+// go-fast-core's opc counted in the table of content types and the
+// relationships parts it read (CountReplaced).
 func (f *File) replacedWarnings() []gofastcore.Warning {
 	n := f.replaced.Total()
 	var w []gofastcore.Warning
@@ -889,8 +891,22 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 	if msg := n.Cuts.CutMessage(); msg != "" {
 		w = append(w, gofastcore.Warning{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: msg})
 	}
+	// What the index of a file that is one XML file read leniently
+	// around its parts (Counts.Lenient), then what breaks a rule of XML;
+	// one warning, as oneEach would join them.
+	var repaired []string
+	if n.Lenient > 0 {
+		what := "places"
+		if n.Lenient == 1 {
+			what = "place"
+		}
+		repaired = append(repaired, fmt.Sprintf("%d %s where the markup around the parts is not well formed read leniently (for example, an end tag that does not match the element open)", n.Lenient, what))
+	}
 	if msg := n.Malformed.Message(); msg != "" {
-		w = append(w, gofastcore.Warning{Code: gofastcore.WarnInputRepaired, Severity: gofastcore.SeverityWarning, Message: msg})
+		repaired = append(repaired, msg)
+	}
+	if len(repaired) > 0 {
+		w = append(w, gofastcore.Warning{Code: gofastcore.WarnInputRepaired, Severity: gofastcore.SeverityWarning, Message: strings.Join(repaired, "; ")})
 	}
 	return w
 }
