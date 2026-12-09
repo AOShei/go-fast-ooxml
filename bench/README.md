@@ -147,7 +147,8 @@ document's. Nothing is asserted about what a file says.
 The run is also made under the race detector (`go test -race -run
 TestSoak`, three minutes): no data race in any of the readers. The test
 program stops itself if its heap passes a ceiling (4 GiB, 2 GiB under the
-race detector; it reaches 1.5),
+race detector; the run recorded in `soak.json`, on 2026-12-09, reached
+1.1 GiB),
 and does not write out a document of more than 64 MB of text to compare
 it: two files of the set are made to produce that much.
 
@@ -176,11 +177,11 @@ slides. The count is small, and says little about how often it happens:
 a file cut in transit in someone's pipeline is not in anybody's test
 suite.
 
-Among the documents read, 39 have a part that failed (a sheet the
+Among the documents read, 47 have a part that failed (a sheet the
 workbook lists and does not contain, XML that breaks off, a member cut
-short) and 34 have a supporting part or document properties that could
+short) and 41 have a supporting part or document properties that could
 not be read to the end (`input.stream_damaged`); each says so in its
-warnings. 274 documents have text the file declares hidden,
+warnings. 286 documents have text the file declares hidden,
 and 6 text drawn with no ink.
 
 The run found one defect: asking for spans changed how consecutive
@@ -444,37 +445,50 @@ set carry the warning.
 
 ## Fuzz campaign
 
-Every fuzz target, run for the release on 2026-11-21 (three to four
-processes of four workers at a time). Times and executions are summed
-over the runs of a target:
+The nightly workflow (`.github/workflows/nightly.yml`) fuzzes every
+target listed in `.github/fuzz-targets.txt` for 20 minutes, each in a job
+of its own, with `-fuzzminimizetime 0s`, going on from the inputs earlier
+runs found (kept in the Actions cache). It runs on the nights it is due:
+after the code changed, twice a week while it changed in the last four
+weeks, monthly otherwise. A fuzz target in the code that the list leaves
+out is warned of there. Each run's summary, under the Nightly workflow in
+the repository's Actions, gives every target's executions and the inputs
+it found.
 
-| Target | What it is given | Time | Executions | Result |
-|---|---|---|---|---|
-| `FuzzOpen` | A whole file | 20 min | 19 million | clean |
-| `FuzzDocx` | The parts of a Word document in a sound package | 30 min | 3.3 million | clean |
-| `FuzzXlsx` | The parts of a workbook | 45 min | 5.5 million | clean, after two findings |
-| `FuzzPptx` | The parts of a presentation | 30 min | 0.9 million | clean |
-| `FuzzXlsb` | The parts of a binary workbook | 34 min | 8.8 million | clean, after two findings |
-| `FuzzXlsbLinksTablesPivots` | A binary workbook's links, tables, pivot tables and caches | 10 min | 2.4 million | clean |
-| `FuzzXML` | XML, compared token for token with `encoding/xml` | 10 min | 23 million | clean |
-| `FuzzRecords` | A binary part as records | 5 min | 54 million | clean |
-| `FuzzFormula` | A compiled formula and its place | 5 min | 76 million | clean |
-| `FuzzLinear` | An equation | 5 min | 33 million | clean, after one finding |
-| `FuzzCFB` | A compound file | 5 min | 5.5 million | clean |
-| `FuzzEncryptionInfo` | The encryption information of a protected file | 5 min | 18 million | clean |
-| `FuzzRecover` | Bytes behind the start of an archive, read by its members' own headers (since moved to go-fast-core's `ziprecover`, with its tests) | 5 min | 21 million | clean |
-| `FuzzNumFmt` | A number format and a value | 5 min | 79 million | clean |
-| `FuzzProject` | A VBA project | 5 min | 47 million | clean |
-| `FuzzChart` | A chart | 5 min | 6.4 million | clean |
-| `FuzzDiagram` | A SmartArt drawing | 5 min | 1.4 million | clean |
-| `FuzzShift` | A formula moved to another cell | 5 min | 79 million | clean |
-| `FuzzDecode` | Text in a legacy code page | 5 min | 81 million | clean |
+The run of 2026-12-08, on v0.13.4 (the code has changed since only in its
+import path and a comment), fuzzed all 18 targets for 20 minutes each;
+none failed:
 
-The four targets given whole documents find new paths through the
-readers for as long as they run, and Go spends a minute shrinking each
-new input it keeps, without counting those executions: the first ten
-minutes of `FuzzPptx` counted 52. They were run again with
-`-fuzzminimizetime 0s`, which is where most of their executions are.
+| Target | Package | What it is given | Executions |
+|---|---|---|---|
+| `FuzzOpen` | `.` | A whole file | 8.0 million |
+| `FuzzDocx` | `.` | The parts of a Word document in a sound package | 4.3 million |
+| `FuzzXlsx` | `.` | The parts of a workbook | 2.6 million |
+| `FuzzXlsb` | `.` | The parts of a binary workbook | 2.4 million |
+| `FuzzXlsbLinksTablesPivots` | `.` | A binary workbook's links, tables, pivot tables and caches | 2.2 million |
+| `FuzzPptx` | `.` | The parts of a presentation | 1.1 million |
+| `FuzzVsdx` | `.` | A Visio drawing's page, master, list of pages and comments | 2.3 million |
+| `FuzzFlatOPC` | `.` | A whole Office file saved as XML (Flat OPC) | 5.1 million |
+| `FuzzSpreadsheetML` | `.` | A whole SpreadsheetML 2003 workbook | 18 million |
+| `FuzzWordML` | `.` | A whole WordprocessingML 2003 document | 8.5 million |
+| `FuzzRecords` | `internal/xlsb` | A binary part as records | 62 million |
+| `FuzzFormula` | `internal/xlsb` | A compiled formula and the cell it is in | 142 million |
+| `FuzzFromR1C1` | `internal/formula` | A formula in R1C1 notation, turned into A1 | 119 million |
+| `FuzzShift` | `internal/formula` | A formula moved to another cell | 136 million |
+| `FuzzEncryptionInfo` | `internal/crypt` | The encryption information of a protected file | 25 million |
+| `FuzzChart` | `internal/chart` | A chart | 13 million |
+| `FuzzDiagram` | `internal/diagram` | A SmartArt drawing | 14 million |
+| `FuzzLinear` | `internal/omml` | An equation | 95 million |
+
+The XML reader, the compound-file container, the number-format engine,
+the VBA project reader and the recovery of archives without a directory
+moved to go-fast-core with their fuzz targets (`FuzzXML` in `xmlscan`,
+`FuzzCFB` in `cfb`, `FuzzNumFmt` in `numfmt`, `FuzzProject` in `vba`,
+`FuzzRecover` in `ziprecover`), and are fuzzed there; so are the legacy
+code pages `FuzzDecode` was given, which core's `charset` decodes.
+
+Before the nightly workflow, every target the library then had was run
+for the release on 2026-11-21, for 5 to 45 minutes each.
 
 The findings, each now a seed that every test run replays, and a test of
 its own:
