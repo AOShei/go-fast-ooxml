@@ -39,6 +39,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-fast-docs/go-fast-core/inflate"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
@@ -85,6 +86,11 @@ type Result struct {
 	// Malformed counts the places in what was translated that break a
 	// rule of XML the scanners read past (xmlscan's Stats.Malformed).
 	Malformed xmlscan.Malformed
+	// UnreadVBA counts the VBA projects (w:docSuppData, editdata.mso)
+	// that could not be read: not an ActiveMime container, or one whose
+	// compound file could not be found. One that could is a part of the
+	// translation, word/vbaProject.bin, as in a .docm.
+	UnreadVBA int
 }
 
 // Translate translates the document x indexes, within budget bytes of
@@ -92,7 +98,7 @@ type Result struct {
 func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 	t := &translator{x: x, budget: budget, rels: map[string]*part{}}
 	res := &Result{}
-	var body, styles, lists, docPr *xmlindex.Element
+	var body, styles, lists, docPr, supp *xmlindex.Element
 	for _, e := range x.Root.Children {
 		switch {
 		case e.Is(wordNS, "body"):
@@ -104,6 +110,8 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 			lists = e
 		case e.Is(wordNS, "docPr"):
 			docPr = e
+		case e.Is(wordNS, "docSuppData"):
+			supp = e
 		case e.Is(officeNS, "DocumentProperties"):
 			res.Sections = append(res.Sections, opc.Section{Name: Props, Off: e.Start, N: e.End - e.Start, Bindings: e.Outer})
 		case e.Is(officeNS, "CustomDocumentProperties"):
@@ -158,6 +166,9 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 			doc.rel(n.kind, path.Base(n.p.name), false)
 		}
 	}
+	if supp != nil {
+		t.section(supp, func(s *xmlscan.Scanner) { res.UnreadVBA = t.suppData(s, doc) })
+	}
 	if t.over {
 		return nil, ErrBudget
 	}
@@ -187,6 +198,7 @@ type translator struct {
 	headers, footers              int
 
 	media   []media
+	vba     bool              // a VBA project is a part of the translation
 	byName  map[string]string // a binData's wordml name -> its part, from the part's directory
 	refs    int               // character references to no character, as Result.CharRefs
 	invalid int               // bytes that are not UTF-8, as Result.InvalidUTF8
@@ -717,13 +729,47 @@ func (t *translator) furniture(s *xmlscan.Scanner, p *part, kind string) {
 	f.close()
 }
 
-// binData keeps a picture written in base64, by its name.
-func (t *translator) binData(s *xmlscan.Scanner) {
-	name := attrW(s, "name")
-	raw := s.AppendText(nil)
-	if name == "" || t.byName[name] != "" {
-		return
+// vbaContentType is the content type of a package's VBA project.
+const vbaContentType = "application/vnd.ms-office.vbaProject"
+
+// suppData reads w:docSuppData, whose Start is current: the document's
+// VBA project, an ActiveMime container in base64 (w:binData
+// w:name="editdata.mso"). The compound file it holds becomes the part
+// word/vbaProject.bin, which the main part names as a .docm's does, and
+// whose modules are read into the stored part as a .docm's are. It
+// returns the number of projects that could not be read.
+func (t *translator) suppData(s *xmlscan.Scanner, doc *part) (unread int) {
+	depth := s.Depth()
+	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+		if s.Kind() != xmlscan.Start || !s.Is(ns.Word2003, "binData") || attrW(s, "name") != "editdata.mso" {
+			continue
+		}
+		data, ok := t.decode(s.AppendText(nil))
+		if !ok {
+			if !t.over {
+				unread++
+			}
+			continue
+		}
+		project, err := activeMime(data, t.budget)
+		switch {
+		case errors.Is(err, inflate.ErrLimit):
+			t.over = true
+		case err != nil || t.vba:
+			unread++
+		default:
+			t.budget -= int64(len(project))
+			t.vba = true
+			doc.rel("vbaProject", "vbaProject.bin", false)
+			t.media = append(t.media, media{name: "word/vbaProject.bin", contentType: vbaContentType, data: project})
+		}
 	}
+	return unread
+}
+
+// decode decodes the base64 of a w:binData, charged to the budget; ok is
+// false if nothing could be decoded or the budget ran out (t.over).
+func (t *translator) decode(raw []byte) (data []byte, ok bool) {
 	data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, bytes.NewReader(bytes.Map(func(r rune) rune {
 		if r == ' ' || r == '\n' || r == '\r' || r == '\t' {
 			return -1
@@ -731,10 +777,24 @@ func (t *translator) binData(s *xmlscan.Scanner) {
 		return r
 	}, raw))))
 	if err != nil && len(data) == 0 {
-		return
+		return nil, false
 	}
 	if t.budget -= int64(len(data)); t.budget < 0 {
 		t.over = true
+		return nil, false
+	}
+	return data, true
+}
+
+// binData keeps a picture written in base64, by its name.
+func (t *translator) binData(s *xmlscan.Scanner) {
+	name := attrW(s, "name")
+	raw := s.AppendText(nil)
+	if name == "" || t.byName[name] != "" {
+		return
+	}
+	data, ok := t.decode(raw)
+	if !ok {
 		return
 	}
 	base := path.Base(strings.TrimPrefix(name, "wordml://"))

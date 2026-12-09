@@ -602,6 +602,7 @@ func (dr *Drawing) Read(ctx context.Context, index int) *unit.Result {
 		res := &unit.Result{}
 		res.Limited = p.Finish()
 		res.Part, res.Damaged = p.Part, p.Damaged
+		res.Unread = p.AddUnread(res.Unread)
 		return res
 	}
 	if len(dr.parts) == 0 {

@@ -253,13 +253,104 @@ func readRunProps(s *xmlscan.Scanner, rp *RunProps, to *link) {
 	}
 }
 
+// actionBlock returns what the actions a run carries do, written by
+// readRunProps as the element, the action and the relationship's id of
+// each, each ended by a zero byte; ok is false when none of them names
+// what it runs as text (ActionLines.Add).
+func (t *Text) actionBlock(written []byte) (b gofastcore.Block, ok bool) {
+	var lines ActionLines
+	for len(written) > 0 {
+		var action, id []byte
+		_, written, _ = bytes.Cut(written, []byte{0})
+		action, written, _ = bytes.Cut(written, []byte{0})
+		id, written, _ = bytes.Cut(written, []byte{0})
+		target := ""
+		if len(id) > 0 && t.Target != nil {
+			target = t.Target(id)
+		}
+		t.Removed += lines.Add(action, target)
+	}
+	if len(lines) == 0 {
+		return b, false
+	}
+	return lines.Block(), true
+}
+
+// ActionLines gathers what the actions of one shape or run do, a line
+// each, the same line once.
+type ActionLines []string
+
+// Add adds the line of an action that starts a program, opens a file or
+// runs a macro (StartsProgram), with the target of its relationship, if
+// it has one, in go-fast-msbin's words: "Action run macro: <name>" (the
+// macro the action names), "Action start program: <target>", "Action
+// open file: <target>" (a file, or another presentation, with
+// " (slide <n>)" where the action names one of its slides), "Action OLE
+// verb: <n>" (ppaction://ole, the verb asked of the shape's object). An
+// action that names nothing of what it runs as text (a program with no
+// relationship, a macro with no name) adds no line. It returns the
+// number of control characters removed.
+func (l *ActionLines) Add(action []byte, target string) (removed int) {
+	act, removed := clean.String(action, clean.Prose)
+	verb, query, _ := strings.Cut(act, "?")
+	param := func(key string) string {
+		for _, kv := range strings.Split(query, "&") {
+			if v, ok := strings.CutPrefix(kv, key+"="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	line := ""
+	switch verb {
+	case "ppaction://macro":
+		if name := param("name"); name != "" {
+			line = "Action run macro: " + name
+		}
+	case "ppaction://program":
+		if target != "" {
+			line = "Action start program: " + target
+		}
+	case "ppaction://hlinkfile", "ppaction://hlinkpres":
+		if target != "" {
+			line = "Action open file: " + target
+			if n := param("slideindex"); n != "" && verb == "ppaction://hlinkpres" {
+				line += " (slide " + n + ")"
+			}
+		}
+	case "ppaction://ole":
+		if n := param("verb"); n != "" {
+			line = "Action OLE verb: " + n
+		}
+	}
+	if line == "" {
+		return 0
+	}
+	for _, had := range *l {
+		if had == line {
+			return removed
+		}
+	}
+	*l = append(*l, line)
+	return removed
+}
+
+// Block returns what the actions do as one block, read as text as a VBA
+// project's code is: a code block, stored=macro, with no language, as
+// go-fast-pdf gives a Launch action's. Its Loc is the caller's to set.
+func (l ActionLines) Block() gofastcore.Block {
+	return gofastcore.Block{Kind: gofastcore.KindCode, Text: strings.Join(l, "\n"), Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro}}
+}
+
 // StartsProgram reports whether the action of a link is one that starts a
 // program, opens a file or runs a macro, as opposed to going somewhere:
 // what core counts as active content. A file is opened by the program
 // that opens its kind (ppaction://hlinkfile), so it may run what it holds;
 // so is another presentation, at one of its slides (ppaction://hlinkpres).
+// An object's verb (ppaction://ole) asks the program of an embedded
+// object to open, edit or run it.
 func StartsProgram(action []byte) bool {
-	for _, prefix := range [...]string{"ppaction://program", "ppaction://macro", "ppaction://hlinkfile", "ppaction://hlinkpres"} {
+	for _, prefix := range [...]string{"ppaction://program", "ppaction://macro", "ppaction://hlinkfile", "ppaction://hlinkpres", "ppaction://ole"} {
 		if len(action) >= len(prefix) && string(action[:len(prefix)]) == prefix {
 			return true
 		}
@@ -337,6 +428,17 @@ type Text struct {
 	// written in several runs is one link.
 	Programs int
 	acted    []byte // what the last run read did, if it had such actions
+	// Actions holds what each action Programs counts does, read as text
+	// (ActionBlock), in the order read, for the caller to give after the
+	// body's blocks. Target turns the relationship an action names into
+	// its target (the program, file or presentation), inside the package
+	// or outside; nil gives none.
+	Actions []gofastcore.Block
+	Target  func(id []byte) string
+	// NotText counts the actions Programs counts that name nothing of
+	// what they run as text: they give no block, and are counted in
+	// input.unread_content (warn.UnreadActions).
+	NotText int
 
 	// The paragraph being read: its text, spans and display reasons are
 	// kept by core's builder. A run's text is gathered into piece, as
@@ -360,6 +462,7 @@ type Text struct {
 // xdr:txBody, a:txBody) and consumes it.
 func (t *Text) Read(s *xmlscan.Scanner) {
 	t.Paras = t.Paras[:0]
+	t.Actions = t.Actions[:0]
 	t.Scale = 1
 	t.pos = 0
 	t.acted = t.acted[:0]
@@ -675,6 +778,11 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 	case !bytes.Equal(t.to.action, t.acted):
 		t.Programs++
 		t.acted = append(t.acted[:0], t.to.action...)
+		if b, ok := t.actionBlock(t.to.action); ok {
+			t.Actions = append(t.Actions, b)
+		} else {
+			t.NotText++
+		}
 	}
 	if len(t.piece) == 0 {
 		return 0

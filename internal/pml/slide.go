@@ -797,7 +797,8 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
-		p.paperPrograms[which] = pg.programs
+		// Their actions are read once at Open, for the stored part
+		// (Deck.paperActions), not here.
 		if which == 0 {
 			p.notesUnread = pg.unread
 		}

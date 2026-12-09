@@ -67,6 +67,7 @@ type sheet struct {
 	tables     []string       // parts of the tables the sheet declares
 	charts     []opc.Rel      // what the charts read embed: their workbooks
 	external   int            // places of what is drawn on the sheet that refer outside the file
+	actions    int            // actions of its drawings that start a program, open a file or run a macro
 	places     outside.Places // places of the sheet's own part that do
 	chartSheet bool           // a sheet that is one chart
 	lists      []choiceList
@@ -912,4 +913,15 @@ func (sh *sheet) order() {
 		}
 	}
 	sh.hiddenRows = rows
+}
+
+// count notes n pieces of content of a kind that is not read.
+func (sh *sheet) count(kind string, n int) {
+	if n <= 0 {
+		return
+	}
+	if sh.unread == nil {
+		sh.unread = map[string]int{}
+	}
+	sh.unread[kind] += n
 }

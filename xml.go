@@ -154,6 +154,8 @@ func (f *File) openWordML(first bool, lim opc.Limits) (*session, error) {
 		}
 	}
 	sess := &session{pkg: pkg}
-	sess.src = wml.Open(pkg, wordml.Main, &f.opts)
+	body := wml.Open(pkg, wordml.Main, &f.opts)
+	body.UnreadVBA = tr.UnreadVBA
+	sess.src = body
 	return sess, nil
 }

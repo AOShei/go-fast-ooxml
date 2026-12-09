@@ -313,6 +313,9 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 		}
 		return ""
 	}
+	// What an action that starts a program, opens a file or runs a macro
+	// starts or opens, inside the file or outside.
+	sh.shapes.Target = func(id []byte) string { return byID[string(id)].Target }
 	// The places of the drawing that refer outside the file.
 	var places outside.Places
 	defer func() { sh.external += places.Total(byID) }()
@@ -323,7 +326,27 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 		// properties), if media.Links: a picture's Image.Href.
 		var href string
 		var nameOver int64
-		var unseen bool   // the current shape is marked hidden
+		var unseen bool // the current shape is marked hidden
+		// What the current shape's actions that start a program, open a
+		// file or run a macro do (dml.ActionLines), given after its
+		// blocks, at its cell, when the next shape begins or the drawing
+		// ends.
+		var actions dml.ActionLines
+		var actRow, actCol int32
+		acted := false
+		giveAction := func() {
+			switch {
+			case len(actions) > 0:
+				b := actions.Block()
+				b.Loc.Range = cellName(actRow, actCol)
+				out = append(out, placed{row: actRow, col: actCol, block: b})
+			case acted:
+				// None of them names what it runs as text.
+				sh.count(warn.UnreadActions, 1)
+			}
+			actions, acted = nil, false
+		}
+		defer giveAction()
 		var ink dml.Color // the colour its style gives its text
 		choice := -1      // blocks there were when the current choice of alternatives began
 		// A fallback read after its choice holds the same pictures:
@@ -369,7 +392,10 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 						}
 					}
 				}
+			case s.Is(ns.SheetDraw, "grpSp"):
+				giveAction()
 			case s.Is(ns.SheetDraw, "sp"), s.Is(ns.SheetDraw, "pic"), s.Is(ns.SheetDraw, "graphicFrame"):
+				giveAction()
 				alt, name, nameOver, unseen, ink, href = "", "", 0, false, dml.Color{}, ""
 			case s.Is(ns.SheetDraw, "cNvPr"):
 				if v, ok := s.Attr(xmlscan.NoSpace, "descr"); ok && len(v) > 0 {
@@ -381,13 +407,25 @@ func (sh *sheet) drawing(target string, out []placed) ([]placed, bool) {
 				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
 					name, nameOver = clean.Name(string(v)), warn.Over(string(v))
 				}
-			case s.Is(ns.Draw, "hlinkClick"):
+			case s.Is(ns.Draw, "hlinkClick"), s.Is(ns.Draw, "hlinkHover"):
 				// What clicking the shape opens: an address, or a place
 				// in the workbook ("#Sheet2!A1"), which Excel too writes
 				// as a relationship outside the file. An action that
-				// starts a program is not a link.
-				action, _ := s.Attr(xmlscan.NoSpace, "action")
-				if id, ok := s.Attr(ns.Rel, "id"); ok && href == "" && media.Links(sh.wb.opts) && !dml.StartsProgram(action) {
+				// starts a program, opens a file or runs a macro is not a
+				// link: it is active content, and what it does is given
+				// as text.
+				act, _ := s.Attr(xmlscan.NoSpace, "action")
+				id, hasID := s.Attr(ns.Rel, "id")
+				if dml.StartsProgram(act) {
+					if !acted {
+						sh.actions++
+						acted = true
+					}
+					sh.removed += actions.Add(act, sh.shapes.Target(id))
+					actRow, actCol = row, col
+					continue
+				}
+				if hasID && s.Is(ns.Draw, "hlinkClick") && href == "" && media.Links(sh.wb.opts) {
 					href = link(id)
 				}
 			case s.Is(ns.Draw2010, "compatExt"):
@@ -492,7 +530,9 @@ func (sh *sheet) textBody(s *xmlscan.Scanner, out []placed, pal *dml.Palette, ro
 	t.Read(s)
 	sh.removed += t.Removed
 	sh.unmapped += t.Unmapped
-	t.Removed, t.Unmapped = 0, 0
+	sh.actions += t.Programs
+	sh.count(warn.UnreadActions, t.NotText)
+	t.Removed, t.Unmapped, t.Programs, t.NotText = 0, 0, 0, 0
 	for i := range t.Paras {
 		p := &t.Paras[i]
 		b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: p.Text, Spans: p.Spans, Display: p.Display}
@@ -503,6 +543,11 @@ func (sh *sheet) textBody(s *xmlscan.Scanner, out []placed, pal *dml.Palette, ro
 			// All of it, whatever is true of parts.
 			b.SetDisplayWhole(gofastcore.DisplayHidden)
 		}
+		b.Loc.Range = cellName(row, col)
+		out = append(out, placed{row: row, col: col, block: b})
+	}
+	// What the actions of its text do, after its paragraphs.
+	for _, b := range t.Actions {
 		b.Loc.Range = cellName(row, col)
 		out = append(out, placed{row: row, col: col, block: b})
 	}

@@ -135,6 +135,7 @@ func (b *Book) readStored(ctx context.Context) *unit.Result {
 	b.extra.AfterEnd(b.wb.pkg, p)
 	res.Limited = p.Finish()
 	res.Part, res.Damaged = p.Part, p.Damaged
+	res.Unread = p.AddUnread(res.Unread)
 	return res
 }
 
