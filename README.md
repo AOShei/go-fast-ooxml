@@ -1016,11 +1016,20 @@ link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
 action and relationship are one link however many runs it is written
 in, and a shape's actions (on a click, on the mouse passing over it)
-are one. An action on a layout or a master counts once for it, however
-many slides show it. The actions of the notes master and the handout
-master, which are on no slide, are read once into the stored part, as
-go-fast-msbin reads them, each block at the place of its elements in
-the master's part.
+are one. The actions of the masters and their layouts, of the notes
+master and of the handout master are the presentation's, as
+go-fast-msbin reads a `.ppt` file's masters: each is read once into the
+stored part, each block at the place of its elements in the master's or
+layout's part, and counted once, however many slides show it or none
+(a layout no slide uses is in the file all the same), whichever slides
+are asked for. Every master the presentation names and every layout a
+master names is read for them when the file is opened; one with no
+`ppaction` in its bytes (nor a character reference, which could write
+it) is not read as XML. That costs about 18% more CPU over the corpus's
+1,280 presentations (one worker, in the library: 0.47 s to 0.55 s), most
+of it decompressing layouts no slide uses. A layout or master only a
+slide names, in a damaged file, has its actions given on the slides
+that show it.
 
 ## Visio drawings
 
@@ -1191,7 +1200,7 @@ is not judged.
 
 | `stored` | What |
 |---|---|
-| `macro` | The code of a VBA project, in all four formats: a `code` block for each module, `Language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
+| `macro` | What an action that starts a program, opens a file or runs a macro does, a `code` block with no language: where the action is, and in the stored part for a PowerPoint master's, layout's, notes master's or handout master's (see PowerPoint). The code of a VBA project, in all four formats: a `code` block for each module, `Language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
 | `custom_xml` | Custom XML data with text, in all four formats: a block for each part, a line for each element with text of its own (`Abstract: …`). Attribute values are not read. Data a content control is bound to is also in the body, where the control shows it |
 | `custom_property` | The custom properties of the document (`docProps/custom.xml`, `o:CustomDocumentProperties` in 2003's XML formats), in all four formats: a block for each, `name: value`, with the name as written in `name`, in the order of the file; at most 256, names to 4 KiB and values to 64 KiB, with `limit.exceeded` on the stored part past that. As go-fast-core asks of every library; before v0.8.0 they were in `Metadata.Extra` (`custom.<name>`) |
 | `document_variable` | Word's document variables, `name: value` |

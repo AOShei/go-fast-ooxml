@@ -318,6 +318,10 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 	}
 	l.cmap, l.show, l.phs = colors, pg.showMaster, pg.phs
 	l.external, l.programs, l.unread = pg.places.Total(pg.rels)+pg.external, pg.programs, pg.unread
+	if pg.actsRead() {
+		// Its actions are counted where they are read, at Open.
+		l.programs = 0
+	}
 	// Its own text, from the top down.
 	l.static = append([]gofastcore.Block(nil), pg.blocks...)
 	sort.SliceStable(l.static, func(i, j int) bool {
@@ -798,7 +802,7 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
 		// Their actions are read once at Open, for the stored part
-		// (Deck.paperActions), not here.
+		// (Deck.sheetActions), not here.
 		if which == 0 {
 			p.notesUnread = pg.unread
 		}

@@ -412,12 +412,13 @@ func (pg *page) target(id []byte) string {
 // shape gave, at its place, as a shape of its own in the same unit, so
 // that it stays beside the shape in reading order.
 //
-// The notes and handout masters' are not: what they do is read into the
-// stored part, as go-fast-msbin reads them (presentation.paperActions).
+// The masters', layouts', notes master's and handout master's are not:
+// what they do is read into the stored part, as go-fast-msbin reads them
+// (Deck.sheetActions).
 // Actions that name nothing of what they run as text give no block, and
 // are counted in input.unread_content (warn.UnreadActions).
 func (pg *page) giveActions(sh *props) {
-	if !sh.acted || pg.paperMaster() {
+	if !sh.acted || pg.actsRead() {
 		return
 	}
 	if len(sh.actions) == 0 {
@@ -433,14 +434,17 @@ func (pg *page) giveActions(sh *props) {
 	pg.shapes = append(pg.shapes, shape{box: sh.box, boxed: sh.boxed, first: first, end: len(pg.blocks), unit: pg.unit})
 }
 
-// paperMaster reports whether the page is the notes master or the
-// handout master, whose actions are read once, into the stored part.
-func (pg *page) paperMaster() bool { return pg.role == roleNotesMaster || pg.role == roleHandout }
+// actsRead reports whether the page is a master, a layout, the notes
+// master or the handout master whose actions are read once, into the
+// stored part (Deck.sheetActions).
+func (pg *page) actsRead() bool {
+	return pg.role != roleSlide && pg.role != roleNotes && pg.p.actsRead[pg.name]
+}
 
 // giveText gives what the actions of a text body or table do (t.Actions),
 // at the shape's place, and counts those that name nothing as text.
 func (pg *page) giveText(sh *props, blocks []gofastcore.Block, notText int) {
-	if pg.paperMaster() {
+	if pg.actsRead() {
 		return
 	}
 	pg.countN(warn.UnreadActions, notText)

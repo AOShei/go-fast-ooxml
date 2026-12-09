@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,6 +54,11 @@ type presentation struct {
 	first                   int            // the number the first slide shows
 	defaults                *dml.ListStyle // the text style under every other
 	authorParts             []string       // the parts that name the authors of comments
+	// actsRead names the masters, layouts, notes master and handout
+	// master whose actions are read at Open, for the stored part
+	// (Deck.sheetActions): not given where they are read for slides.
+	// Not changed once Open returns.
+	actsRead map[string]bool
 
 	maxCells int64
 	*shared
@@ -194,6 +200,11 @@ type slideRef struct {
 // maxSlides bounds the slides of a presentation that are listed at all.
 const maxSlides = warn.MaxSlides
 
+// maxSheets bounds the masters and layouts whose actions are read at Open
+// (Deck.sheetActions); those past it, as those a damaged file names
+// nowhere else, have their actions given on the slides that show them.
+const maxSheets = maxSlides
+
 // Deck is a presentation opened for reading a slide at a time. The list
 // of slides and the presentation's own settings are read when it is
 // opened; layouts, masters and whatever else slides share are read when
@@ -210,13 +221,14 @@ type Deck struct {
 	// outline holds the presentation's sections (p14:sectionLst), its
 	// own table of contents: each section's name and its first slide.
 	outline []gofastcore.OutlineItem
-	// paperActs is what the actions of the notes and handout masters
-	// that start a program, open a file or run a macro do, read as text
-	// for the stored part (paperActions); paperPrograms counts those
-	// actions, paperNotText those that name nothing as text;
-	// paperRemoved, the control characters taken out of their lines.
-	paperActs                                 []gofastcore.Block
-	paperPrograms, paperNotText, paperRemoved int
+	// sheetActs is what the actions of the masters, the layouts and the
+	// notes and handout masters that start a program, open a file or run
+	// a macro do, read as text for the stored part (sheetActions);
+	// sheetPrograms counts those actions, sheetNotText those that name
+	// nothing as text; sheetRemoved, the control characters taken out of
+	// their lines.
+	sheetActs                                 []gofastcore.Block
+	sheetPrograms, sheetNotText, sheetRemoved int
 }
 
 // Outline returns the presentation's sections, each with the number of
@@ -235,6 +247,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 	p.note(opc.RelsName(main), err)
 	d.extra = stored.Find(pkg, rels)
 	byID := make(map[string]opc.Rel, len(rels))
+	var slideMasters []string
 	for _, rel := range rels {
 		byID[rel.ID] = rel
 		switch {
@@ -248,9 +261,11 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			p.masters[0] = rel.Target
 		case ns.IsRel(rel.Type, ns.RelHandoutMaster) && p.masters[1] == "":
 			p.masters[1] = rel.Target
+		case ns.IsRel(rel.Type, ns.RelSlideMaster):
+			slideMasters = append(slideMasters, rel.Target)
 		}
 	}
-	d.paperActions()
+	d.sheetActions(slideMasters)
 	slideOf := map[string]int{} // a slide's id (p:sldId id), its number
 	p.load(main, func(s *xmlscan.Scanner) {
 		for s.Next() != xmlscan.EOF {
@@ -386,7 +401,7 @@ func (d *Deck) Len() int {
 // has nothing for one: what it stores and shows on no slide is the code of
 // its VBA project and custom XML data.
 func (d *Deck) Stored() int {
-	if d.extra.Empty() && len(d.paperActs) == 0 {
+	if d.extra.Empty() && len(d.sheetActs) == 0 {
 		return -1
 	}
 	return max(len(d.refs), 1)
@@ -410,13 +425,13 @@ func (d *Deck) Read(ctx context.Context, index int) *unit.Result {
 	if index == d.Stored() {
 		p := stored.NewPart(ctx, index+1)
 		d.extra.Properties(p)
-		for _, b := range d.paperActs {
+		for _, b := range d.sheetActs {
 			if !p.Add(b) {
 				break
 			}
 		}
-		if d.paperRemoved > 0 {
-			p.Part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, strconv.Itoa(d.paperRemoved))
+		if d.sheetRemoved > 0 {
+			p.Part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, strconv.Itoa(d.sheetRemoved))
 		}
 		d.extra.Macros(ctx, d.p.pkg, p)
 		d.extra.XML(ctx, d.p.pkg, p)
@@ -466,9 +481,9 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	d.p.mu.Unlock()
 	external += d.p.paperExternal[0] + d.p.paperExternal[1]
 	// The notes and handout masters' actions, read once at Open.
-	programs += d.paperPrograms
-	if d.paperNotText > 0 {
-		unread[warn.UnreadActions] += d.paperNotText
+	programs += d.sheetPrograms
+	if d.sheetNotText > 0 {
+		unread[warn.UnreadActions] += d.sheetNotText
 	}
 	for kind, n := range d.p.notesUnread {
 		unread[kind] += n
@@ -544,27 +559,75 @@ func intAttr(s *xmlscan.Scanner, name string) (int64, bool) {
 
 func isTrue(v []byte) bool { return string(v) == "1" || string(v) == "true" }
 
-// paperActions reads what the actions of the notes master and the
-// handout master that start a program, open a file or run a macro do,
-// for the stored part, as go-fast-msbin reads them: what they put on the
-// printed pages is not a slide's, and each is one place however many
-// pages show it. They are counted as the slides' are: the actions of one
-// element (a shape's a:hlinkClick and a:hlinkHover) are one action, and
-// runs one after another with the same actions are one (dml.Text). Each
-// gives a block of its lines (dml.ActionLines) at the place of its
-// elements; one that names nothing as text gives none, and is counted
-// in input.unread_content.
-func (d *Deck) paperActions() {
+// sheetActions reads what the actions of the masters, the layouts, the
+// notes master and the handout master that start a program, open a file
+// or run a macro do, for the stored part, as go-fast-msbin reads them:
+// each is the presentation's, one place however many slides or printed
+// pages show it, not repeated on each. The masters are those the
+// presentation names (slideMasters), the layouts those the masters name,
+// each part once. A layout or master a slide names that none of these
+// is, in a damaged file, has its actions given on the slide as before
+// (presentation.actsRead). They are counted as the slides' are: the
+// actions of one element (a shape's a:hlinkClick and a:hlinkHover) are
+// one action, and runs one after another with the same actions are one
+// (dml.Text). Each gives a block of its lines (dml.ActionLines) at the
+// place of its elements; one that names nothing as text gives none, and
+// is counted in input.unread_content.
+func (d *Deck) sheetActions(slideMasters []string) {
 	p := d.p
-	for _, name := range p.masters {
-		if name == "" || !p.pkg.Has(name) {
+	p.actsRead = map[string]bool{}
+	names := slideMasters[:min(len(slideMasters), maxSheets)]
+	slideMasters = names
+	add := func(name string) {
+		if len(names) < maxSheets {
+			names = append(names, name)
+		}
+	}
+	for i := 0; i < len(names)+2; i++ {
+		var name string
+		switch {
+		case i < len(names):
+			name = names[i]
+		default:
+			name = p.masters[i-len(names)]
+		}
+		if name == "" || p.actsRead[name] || !p.pkg.Has(name) {
 			continue
 		}
-		rels, err := p.pkg.Rels(name)
-		p.note(opc.RelsName(name), err)
-		byID := make(map[string]opc.Rel, len(rels))
-		for _, rel := range rels {
-			byID[rel.ID] = rel
+		p.actsRead[name] = true
+		// The relationships: a master's, for its layouts; another's only
+		// when an action names one, for its target.
+		var rels []opc.Rel
+		var byID map[string]opc.Rel
+		readRels := func() {
+			if byID != nil {
+				return
+			}
+			var err error
+			rels, err = p.pkg.Rels(name)
+			p.note(opc.RelsName(name), err)
+			byID = make(map[string]opc.Rel, len(rels))
+			for _, rel := range rels {
+				byID[rel.ID] = rel
+			}
+		}
+		target := func(id []byte) string {
+			if len(id) == 0 {
+				return ""
+			}
+			readRels()
+			return byID[string(id)].Target
+		}
+		if i < len(slideMasters) {
+			readRels()
+			for _, rel := range rels {
+				if !rel.External && ns.IsRel(rel.Type, ns.RelSlideLayout) {
+					add(rel.Target) // a layout of the master
+				}
+			}
+		}
+		if !p.mayAct(name) {
+			continue
 		}
 		p.load(name, func(s *xmlscan.Scanner) {
 			// The element whose actions are being gathered: where its
@@ -589,13 +652,13 @@ func (d *Deck) paperActions() {
 					return
 				}
 				if !inRun || !bytes.Equal(key, last) {
-					d.paperPrograms++
+					d.sheetPrograms++
 					if len(lines) == 0 {
-						d.paperNotText++
+						d.sheetNotText++
 					} else {
 						b := lines.Block()
 						b.Loc = partLoc(p.pkg, name, from, end)
-						d.paperActs = append(d.paperActs, b)
+						d.sheetActs = append(d.sheetActs, b)
 					}
 				}
 				if inRun {
@@ -650,7 +713,7 @@ func (d *Deck) paperActions() {
 					continue
 				}
 				id, _ := s.Attr(ns.Rel, "id")
-				target := byID[string(id)].Target
+				to := target(id)
 				up, run := int64(-2), false
 				if depth-1 >= 0 && depth-1 < len(starts) {
 					up, run = starts[depth-1], names[depth-1]
@@ -660,13 +723,64 @@ func (d *Deck) paperActions() {
 					parent, inRun, from = up, run, at
 				}
 				key = append(append(append(append(append(append(key, s.Local()...), 0), action...), 0), id...), 0)
-				d.paperRemoved += lines.Add(action, target)
+				d.sheetRemoved += lines.Add(action, to)
 				s.Skip()
 				end = s.Offset()
 				at = end
 			}
 			flush()
 		})
+	}
+}
+
+// actBufs holds mayAct's buffers.
+var actBufs = sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}
+
+// mayAct reports whether the named part may hold an action that starts a
+// program, open a file or runs a macro: whether its bytes hold
+// "ppaction", the start of each such action's name, or anything that
+// could write it otherwise (a character reference, "&#"; a zero byte, of
+// a part in UTF-16 or UTF-32; a first character other than '<', a byte
+// order mark or white space). A part that cannot be read to its end
+// may: Deck.sheetActions reads it, and says it is damaged. Most masters
+// and layouts hold no action, and are not read as XML.
+func (p *presentation) mayAct(name string) bool {
+	if p.exceeded.Load() {
+		return false
+	}
+	r, err := p.pkg.Open(name)
+	if err != nil {
+		return true
+	}
+	defer r.Close()
+	const keep = len("ppaction") - 1 // bytes kept from one read to the next
+	bp := actBufs.Get().(*[]byte)
+	defer actBufs.Put(bp)
+	buf := *bp
+	n, start := 0, true
+	for {
+		m, err := r.Read(buf[n:])
+		n += m
+		if start && n > 0 {
+			switch c := buf[0]; c {
+			case '<', ' ', '\t', '\r', '\n', 0xEF: // 0xEF: UTF-8's byte order mark
+			default:
+				return true
+			}
+			start = false
+		}
+		if chunk := buf[:n]; bytes.Contains(chunk, []byte("ppaction")) || bytes.Contains(chunk, []byte("&#")) || bytes.IndexByte(chunk, 0) >= 0 {
+			return true
+		}
+		switch {
+		case err == io.EOF:
+			return false
+		case err != nil:
+			return true
+		}
+		if n > keep {
+			n = copy(buf, buf[n-keep:n])
+		}
 	}
 }
 
