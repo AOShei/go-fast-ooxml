@@ -5,6 +5,11 @@ What changes for someone who uses the library. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0 a
 minor version may change the API.
 
+## [Unreleased]
+
+- **The tracked-changes message counts in the singular for one**: `text.tracked_changes` says "1 insertion, 1 deletion; text is given with all changes accepted", where it said "1 insertions, 1 deletions"; other counts are unchanged. `TestTrackedChanges`.
+- `bench/README.md`: the fuzz campaign is the nightly workflow's, with the executions of each of the 18 targets in its run of 2026-12-08; the targets that moved to go-fast-core are named there, and the figures of 2026-11-21 are gone. `bench/soak.json` is recorded again, and the soak section's counts with it: the same 6,703 files, read or refused as before; the warnings and embedded documents counted are those of the releases since it was last recorded on 2026-11-26 (654 embedded documents, from 839, since v0.8.0, which unwrapped embedded OLE objects).
+
 ## [0.14.0] - 2026-12-08
 
 - **The module moved to `github.com/go-fast-docs/go-fast-ooxml`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-ooxml`, from the Go module proxy.

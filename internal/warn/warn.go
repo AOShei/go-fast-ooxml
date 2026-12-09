@@ -46,6 +46,23 @@ func InvalidUTF8(n int) string {
 	return strconv.Itoa(n) + " byte sequences are not valid UTF-8 and are read as U+FFFD"
 }
 
+// TrackedChanges is the message of gofastcore.WarnTextTrackedChanges for
+// a part with inserted insertions and deleted deletions, each count
+// worded for one or for more.
+func TrackedChanges(inserted, deleted int) string {
+	return counted(inserted, "insertion", "insertions") + ", " +
+		counted(deleted, "deletion", "deletions") +
+		"; text is given with all changes accepted"
+}
+
+// counted is n followed by one when n is 1, by many otherwise.
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
 // FitRows returns how many of rows rows of cols cells a table block can
 // have and stay within what budget has left, taking
 // gofastcore.BlockCost for the block and gofastcore.CellCost for each
