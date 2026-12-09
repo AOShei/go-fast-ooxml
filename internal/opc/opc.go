@@ -16,7 +16,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/go-fast-docs/go-fast-core/fieldcode"
 	"github.com/go-fast-docs/go-fast-core/opc"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
 )
 
@@ -80,6 +82,73 @@ type Package struct {
 	rootOnce sync.Once
 	rootRels []Rel
 	rootErr  error
+
+	// The hyperlink relationships to an address that runs a script
+	// (javascript:, vbscript:) of the parts whose relationships were
+	// read, each once, by its part and id (ScriptLinks).
+	scriptMu sync.Mutex
+	scripts  map[[2]string]struct{}
+}
+
+// Rels is go-fast-core's Rels, noting the hyperlinks to a script
+// (ScriptLinks).
+func (p *Package) Rels(source string) ([]Rel, error) {
+	rels, err := p.Package.Rels(source)
+	p.noteScripts(source, rels)
+	return rels, err
+}
+
+// RelsWith is go-fast-core's RelsWith, noting the hyperlinks to a script
+// (ScriptLinks).
+func (p *Package) RelsWith(source string, s *xmlscan.Scanner) ([]Rel, error) {
+	rels, err := p.Package.RelsWith(source, s)
+	p.noteScripts(source, rels)
+	return rels, err
+}
+
+func (p *Package) noteScripts(source string, rels []Rel) {
+	for _, rel := range rels {
+		if !rel.External || !ns.IsRel(rel.Type, ns.RelHyperlink) || !fieldcode.ScriptAddress(rel.Target) {
+			continue
+		}
+		p.scriptMu.Lock()
+		if p.scripts == nil {
+			p.scripts = map[[2]string]struct{}{}
+		}
+		p.scripts[[2]string{Canonical(source), rel.ID}] = struct{}{}
+		p.scriptMu.Unlock()
+	}
+}
+
+// ScriptLinks returns the number of hyperlink relationships to an
+// address that runs a script (javascript:, vbscript:, go-fast-core's
+// fieldcode.ScriptAddress) of the parts read so far, each once however
+// often its part's relationships were read: a link of a Word document
+// (w:hyperlink), of a slide's text or shape, of a sheet's cells or of a
+// drawing's shape, for input.active_content.
+func (p *Package) ScriptLinks() int {
+	p.scriptMu.Lock()
+	defer p.scriptMu.Unlock()
+	return len(p.scripts)
+}
+
+// ActiveXContentType is the content type of the part that holds an
+// ActiveX control (word/activeX, ppt/activeX, xl/activeX).
+const ActiveXContentType = "application/vnd.ms-office.activeX+xml"
+
+// Controls returns the number of the package's ActiveX controls: its
+// parts of ActiveXContentType, for input.active_content.
+func (p *Package) Controls() int {
+	if !p.HasContentType(ActiveXContentType) {
+		return 0
+	}
+	n := 0
+	for _, name := range p.Names() {
+		if p.ContentType(name) == ActiveXContentType {
+			n++
+		}
+	}
+	return n
 }
 
 // RootRels returns the package's own relationships (Rels("")), read the

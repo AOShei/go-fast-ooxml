@@ -118,6 +118,9 @@ type reader struct {
 	active            int                    // DDE fields, which ask another program for data
 	actions           int                    // actions of drawings that start a program, open a file or run a macro
 	formMacros        int                    // macros form fields run on entry or exit
+	buttons           int                    // MACROBUTTON fields, which run a macro when clicked
+	scripts           int                    // HYPERLINK fields whose address runs a script
+	prints            int                    // PRINT fields, which send code to the printer
 	budget            bool                   // the decompression budget ran out
 	text              *gofastcore.TextBudget // what the document may still hold of text
 	charts            []opc.Rel              // what the charts read embed: their workbooks
@@ -129,7 +132,9 @@ type reader struct {
 // it appends one body part, and puts the warnings about the document and
 // the files it embeds on doc. It returns what the document holds of
 // kinds that are not read, by kind, for input.unread_content, and its
-// DDE fields, for input.active_content.
+// DDE fields (active), MACROBUTTON fields (buttons), HYPERLINK fields
+// whose address runs a script (scripts) and PRINT fields (prints), for
+// input.active_content.
 //
 // It does not return an error for a damaged or over-budget document: what
 // could be read is in the part, and warnings say what could not.
@@ -319,13 +324,14 @@ func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	// The workbooks the charts embed are files the document embeds.
 	r.embedded(append(rels[:len(rels):len(rels)], r.charts...))
 	r.finish()
-	return r.unread, Active{DDE: r.active, Actions: r.actions, FormMacros: r.formMacros}, r.damagedList
+	return r.unread, Active{DDE: r.active, Actions: r.actions, FormMacros: r.formMacros, MacroButtons: r.buttons, ScriptLinks: r.scripts, PrintFields: r.prints}, r.damagedList
 }
 
 // Active counts a Word document's active content by kind: DDE fields,
 // actions of its drawings that start a program, open a file or run a
-// macro, and the macros its form fields run.
-type Active struct{ DDE, Actions, FormMacros int }
+// macro, the macros its form fields run, MACROBUTTON fields, HYPERLINK
+// fields whose address runs a script, and PRINT fields.
+type Active struct{ DDE, Actions, FormMacros, MacroButtons, ScriptLinks, PrintFields int }
 
 // count notes n pieces of content of a kind that is not read.
 func (r *reader) count(kind string, n int) {
@@ -792,6 +798,7 @@ func (b *Body) Read(ctx context.Context, index int) *unit.Result {
 	unread, active, damaged := extract(ctx, b.pkg, b.main, b.opts, doc, b.Pages)
 	res := &unit.Result{Part: doc.Parts[0]}
 	res.Unread, res.Programs, res.Actions, res.FormMacros, res.Damaged = unread, active.DDE, active.Actions, active.FormMacros, damaged
+	res.MacroButtons, res.ScriptLinks, res.PrintFields = active.MacroButtons, active.ScriptLinks, active.PrintFields
 	res.Warnings, res.Children = doc.Warnings, doc.Children
 	res.Limited = res.Part.Has(gofastcore.WarnLimitExceeded)
 	return res
@@ -803,7 +810,7 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	var out []gofastcore.Warning
 	var damaged warn.Names
 	unread := map[string]int{}
-	active, actions, formMacros := 0, 0, 0
+	active, actions, formMacros, buttons, scripts, prints := 0, 0, 0, 0, 0, 0
 	if b.UnreadVBA > 0 {
 		unread[warn.UnreadVBA] += b.UnreadVBA
 	}
@@ -818,9 +825,18 @@ func (b *Body) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 			unread[kind] += n
 		}
 		active += t.Programs
+		buttons += t.MacroButtons
+		scripts += t.ScriptLinks
+		prints += t.PrintFields
 	}
+	// A form field that runs a macro and a MACROBUTTON field are each a
+	// field that runs a macro. The w:hyperlink elements to a script are
+	// counted by their relationships (opc.Package.ScriptLinks), the
+	// fields by their code.
 	counts := append([]warn.ActiveCount{{Kind: warn.ActiveDDE, N: active}}, warn.Actions(actions, unread[warn.UnreadActions])...)
-	counts = append(counts, warn.ActiveCount{Kind: warn.ActiveMacroField, N: formMacros}, warn.ActiveCount{Kind: warn.ActiveVBANotRead, N: b.UnreadVBA})
+	counts = append(counts, warn.ActiveCount{Kind: warn.ActiveMacroField, N: formMacros + buttons}, warn.ActiveCount{Kind: warn.ActiveVBANotRead, N: b.UnreadVBA},
+		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: scripts + b.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActivePrintField, N: prints},
+		warn.ActiveCount{Kind: warn.ActiveXControl, N: b.pkg.Controls()})
 	if w, ok := warn.Active(b.pkg.HasContentType(warn.VBAContentType), counts...); ok {
 		out = append(out, w)
 	}

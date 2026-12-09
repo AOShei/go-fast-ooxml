@@ -545,7 +545,8 @@ func (d *Deck) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 	out = append(out, d.lost.Warnings()...)
 	out = append(out, d.p.lost.Warnings()...)
 	out = append(out, warn.Package(d.p.pkg)...)
-	if w, ok := warn.Active(d.p.pkg.HasContentType(warn.VBAContentType), warn.Actions(programs, unread[warn.UnreadActions])...); ok {
+	if w, ok := warn.Active(d.p.pkg.HasContentType(warn.VBAContentType), append(warn.Actions(programs, unread[warn.UnreadActions]),
+		warn.ActiveCount{Kind: warn.ActiveScriptLink, N: d.p.pkg.ScriptLinks()}, warn.ActiveCount{Kind: warn.ActiveXControl, N: d.p.pkg.Controls()})...); ok {
 		out = append(out, w)
 	}
 	if external > 0 {

@@ -202,6 +202,7 @@ const maxChoices = warn.MaxChoices
 // of its element.
 type simpleField struct {
 	word   string
+	script bool // a HYPERLINK field whose address runs a script (fieldcode.ScriptLink)
 	depth  int
 	linked linkedResult
 	from   int64 // where its element begins in the part
@@ -275,7 +276,7 @@ func (p *parser) fieldChar() {
 		if !f.typed {
 			f.typ = fieldcode.Type(code)
 		}
-		p.countField(f.typ, f.linked)
+		p.countField(f.typ, f.linked, fieldcode.ScriptLink(code))
 		macrosGiven := false
 		switch {
 		case len(code) == 0:
@@ -382,16 +383,19 @@ func (p *parser) fieldNote(code []byte) {
 // of its code, fieldcode.Type), as go-fast-rtf and go-fast-msbin count
 // the same fields of Word's field language with the same package,
 // go-fast-core's fieldcode: INCLUDEPICTURE, INCLUDETEXT, INCLUDE, LINK
-// and IMPORT bring in a file (input.external_reference); DDE and DDEAUTO
-// ask another program for data (input.active_content). Nothing is
-// fetched or run. A .docx stores no number for the type, so the word
-// alone says it.
+// and IMPORT, DATABASE and RD bring in a file or data
+// (input.external_reference); DDE and DDEAUTO ask another program for
+// data, MACROBUTTON runs a macro when clicked, PRINT sends code to the
+// printer, and a HYPERLINK field whose address is javascript: or vbscript: (script,
+// fieldcode.ScriptLink) runs a script when followed
+// (input.active_content). Nothing is fetched or run. A .docx stores no
+// number for the type, so the word alone says it.
 //
 // Each place is counted once. An INCLUDEPICTURE field whose result is a
 // picture linked to a file, and a LINK field whose result is an object
 // linked to one, are one place with that picture or object (linked,
 // parser.place), not two.
-func (p *parser) countField(typ string, linked linkedResult) {
+func (p *parser) countField(typ string, linked linkedResult, script bool) {
 	switch fieldcode.KindOf(typ) {
 	case fieldcode.External:
 		switch {
@@ -401,6 +405,16 @@ func (p *parser) countField(typ string, linked linkedResult) {
 		}
 	case fieldcode.Active:
 		p.r.active++
+	case fieldcode.Macro:
+		p.r.buttons++
+	case fieldcode.Print:
+		p.r.prints++
+	case fieldcode.Control:
+		// A CONTROL field's result is the control's w:object, whose
+		// ActiveX part is counted (opc.Package.Controls): not again.
+	}
+	if script {
+		p.r.scripts++
 	}
 }
 
@@ -440,7 +454,7 @@ func (p *parser) endSimple(depth int) {
 		f := p.simple[n-1]
 		p.simple = p.simple[:n-1]
 		if f.word != "" {
-			p.countField(f.word, f.linked)
+			p.countField(f.word, f.linked, f.script)
 		}
 		if f.note >= 0 && f.note < len(p.after) {
 			p.after[f.note].Loc = p.loc(f.from) // the element, its result in it
@@ -864,7 +878,7 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 				// Counted when it ends, by what its result holds; its
 				// note is placed then.
 				if (w != "" || note >= 0) && len(p.simple) < maxFieldDepth {
-					p.simple = append(p.simple, simpleField{word: w, depth: s.Depth(), from: at, note: note})
+					p.simple = append(p.simple, simpleField{word: w, script: w == "HYPERLINK" && fieldcode.ScriptLink(code), depth: s.Depth(), from: at, note: note})
 				}
 			}
 		}

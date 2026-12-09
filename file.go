@@ -595,15 +595,17 @@ func (seen once) keep(part *gofastcore.Part) {
 // parts find out nothing, and of those nothing is kept: what a File holds
 // on to does not grow with the parts read.
 func (f *File) record(index int, t *unit.Tally) {
-	// Of its relationships only those that embed a file are needed.
+	// Of its relationships only those that embed a file are needed, an
+	// ActiveX control's among them (media.Embedded hands on its state).
 	var embeds []opc.Rel
 	for _, rel := range t.Rels {
-		if !rel.External && ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk) {
+		if !rel.External && ns.IsRel(rel.Type, ns.RelOLEObject, ns.RelPackage, ns.RelAltChunk, ns.RelControl) {
 			embeds = append(embeds, rel)
 		}
 	}
 	t.Rels = embeds
-	empty := len(t.Unread) == 0 && len(t.Damaged) == 0 && t.External == 0 && t.Programs == 0 && t.Actions == 0 && t.FormMacros == 0 && !t.Macros && !t.Limited &&
+	empty := len(t.Unread) == 0 && len(t.Damaged) == 0 && t.External == 0 && t.Programs == 0 && t.Actions == 0 && t.FormMacros == 0 &&
+		t.MacroButtons == 0 && t.ScriptLinks == 0 && t.PrintFields == 0 && !t.Macros && !t.Limited &&
 		len(t.Rels) == 0 && len(t.Warnings) == 0 && len(t.Children) == 0
 	f.mu.Lock()
 	if empty {

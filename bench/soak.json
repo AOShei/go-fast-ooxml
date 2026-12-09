@@ -22,11 +22,11 @@
   "not an archive, malformed": 8
  },
  "documents_with_warning": {
-  "input.active_content": 69,
+  "input.active_content": 107,
   "input.ambiguous": 6,
   "input.decrypted": 5,
   "input.external_reference": 262,
-  "input.repaired": 56,
+  "input.repaired": 45,
   "input.stream_damaged": 41,
   "input.trailing_data": 5,
   "input.unread_content": 73,
@@ -44,7 +44,7 @@
   "hidden": 286,
   "no_ink": 6
  },
- "embedded_documents": 654,
+ "embedded_documents": 1258,
  "opened_with_their_password": 14,
  "truncated_archives": [
   "poi/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5636439151607808.xlsx",

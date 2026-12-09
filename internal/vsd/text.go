@@ -6,6 +6,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/blocktext"
 	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/fieldcode"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/dml"
 )
 
@@ -61,6 +62,21 @@ func (v view) format(ix int32) (gofastcore.Style, gofastcore.Display) {
 		}
 	}
 	return st, disp
+}
+
+// scriptLinks returns the number of the shape's links (its Hyperlink
+// rows, its own and its master's) whose address runs a script
+// (javascript:, vbscript:; go-fast-core's fieldcode.ScriptAddress), for
+// input.active_content: each is followed when clicked, whichever is the
+// default.
+func (v view) scriptLinks() int {
+	n := 0
+	for _, r := range v.namedRows(sHyperlink) {
+		if addr, _ := r.cell("Address"); fieldcode.ScriptAddress(addr) {
+			n++
+		}
+	}
+	return n
 }
 
 // link returns the address the shape links to: its default link, else
