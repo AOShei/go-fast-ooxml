@@ -693,7 +693,7 @@ func (r *reader) finish() {
 	}
 	if r.inserted+r.deleted > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextTrackedChanges,
-			strconv.Itoa(r.inserted)+" insertions, "+strconv.Itoa(r.deleted)+" deletions; text is given with all changes accepted")
+			warn.TrackedChanges(r.inserted, r.deleted))
 	}
 	if r.removed > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, strconv.Itoa(r.removed))

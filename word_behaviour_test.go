@@ -372,7 +372,7 @@ func TestWordTrackedMoves(t *testing.T) {
 			msg = w.Message
 		}
 	}
-	if msg != "1 insertions, 1 deletions; text is given with all changes accepted" {
+	if msg != "1 insertion, 1 deletion; text is given with all changes accepted" {
 		t.Errorf("text.tracked_changes: %q", msg)
 	}
 }
