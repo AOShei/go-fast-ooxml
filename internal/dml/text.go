@@ -170,6 +170,9 @@ type link struct {
 	// file or run a macro do: each one's kind, action and relationship.
 	// Runs one after another with the same are one action.
 	action []byte
+	// from and end are where those action elements start and end in
+	// the part.
+	from, end int64
 }
 
 // readRunProps reads run properties (a:rPr, a:defRPr) and consumes the
@@ -240,14 +243,23 @@ func readRunProps(s *xmlscan.Scanner, rp *RunProps, to *link) {
 			rp.Sym, rp.SymSaid = symbol.ByName(string(v)), true
 		case to != nil && (s.Is(ns.Draw, "hlinkClick") || s.Is(ns.Draw, "hlinkMouseOver")):
 			id, _ := s.Attr(ns.Rel, "id")
+			acts := false
 			if action, ok := s.Attr(xmlscan.NoSpace, "action"); ok && StartsProgram(action) {
-				to.program = true
+				if len(to.action) == 0 {
+					to.from, _ = s.Span()
+				}
+				acts, to.program = true, true
 				to.action = append(append(append(append(append(to.action, s.Local()...), 0), action...), 0), id...)
 				to.action = append(to.action, 0)
 			}
 			if len(id) > 0 && s.Is(ns.Draw, "hlinkClick") {
 				to.id = append(to.id[:0], id...)
 			}
+			s.Skip()
+			if acts {
+				to.end = s.Offset()
+			}
+			continue
 		}
 		s.Skip()
 	}
@@ -428,9 +440,14 @@ type Text struct {
 	// written in several runs is one link.
 	Programs int
 	acted    []byte // what the last run read did, if it had such actions
+	// chain is the index in Actions of the block of the actions acted
+	// holds, -1 if they gave none: runs one after another with the same
+	// extend its place.
+	chain int
 	// Actions holds what each action Programs counts does, read as text
 	// (ActionBlock), in the order read, for the caller to give after the
-	// body's blocks. Target turns the relationship an action names into
+	// body's blocks; each Loc holds the Offset and Length of its action
+	// elements in the part read, for the caller to keep or replace. Target turns the relationship an action names into
 	// its target (the program, file or presentation), inside the package
 	// or outside; nil gives none.
 	Actions []gofastcore.Block
@@ -778,11 +795,19 @@ func (t *Text) run(s *xmlscan.Scanner, level int, slideNumber bool) float64 {
 	case !bytes.Equal(t.to.action, t.acted):
 		t.Programs++
 		t.acted = append(t.acted[:0], t.to.action...)
+		t.chain = -1
 		if b, ok := t.actionBlock(t.to.action); ok {
+			b.Loc.Offset, b.Loc.Length = t.to.from, max(t.to.end-t.to.from, 0)
+			t.chain = len(t.Actions)
 			t.Actions = append(t.Actions, b)
 		} else {
 			t.NotText++
 		}
+	case t.chain >= 0 && t.chain < len(t.Actions):
+		// The same actions as the run before: one action, its place
+		// running to the end of this run's.
+		l := &t.Actions[t.chain].Loc
+		l.Length = max(t.to.end-l.Offset, l.Length)
 	}
 	if len(t.piece) == 0 {
 		return 0

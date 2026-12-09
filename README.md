@@ -1016,20 +1016,18 @@ link counts once, as go-fast-msbin counts a `.ppt` file's: runs one
 after another in a text body, across paragraphs too, with the same
 action and relationship are one link however many runs it is written
 in, and a shape's actions (on a click, on the mouse passing over it)
-are one. The actions of the masters and their layouts, of the notes
-master and of the handout master are the presentation's, as
+are one. The actions of the layouts and masters the slides use, of the
+notes master (where a slide has notes) and of the handout master are
+the presentation's, as
 go-fast-msbin reads a `.ppt` file's masters: each is read once into the
 stored part, each block at the place of its elements in the master's or
-layout's part, and counted once, however many slides show it or none
-(a layout no slide uses is in the file all the same), whichever slides
-are asked for. Every master the presentation names and every layout a
-master names is read for them when the file is opened; one with no
-`ppaction` in its bytes (nor a character reference, which could write
-it) is not read as XML. That costs about 18% more CPU over the corpus's
-1,280 presentations (one worker, in the library: 0.47 s to 0.55 s), most
-of it decompressing layouts no slide uses. A layout or master only a
-slide names, in a damaged file, has its actions given on the slides
-that show it.
+layout's part (a text's from its first run's element to its last's),
+and counted once, however many slides show it, whichever slides are
+asked for. For that, each slide's relationships and the layout and
+master it uses are read when the file is opened, and kept for its
+slide, not read again: reading the whole presentation reads nothing
+more than before. A layout no slide uses is not read, and its actions
+are not read or counted.
 
 ## Visio drawings
 

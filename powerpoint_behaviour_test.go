@@ -1222,13 +1222,13 @@ func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
 	}
 }
 
-// A layout no slide uses is in the file all the same: its actions are
-// read into the stored part and counted, as go-fast-msbin reads every
-// master. An action's name written with a character reference is read as
-// any other.
+// A layout no slide uses is not read, as before: its actions are not
+// read or counted. Looking in every such layout for actions would cost
+// about 17% more instructions over the corpus's presentations, most of
+// it decompressing them.
 func TestPowerPointUnusedLayoutActions(t *testing.T) {
 	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))})
-	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="&#112;paction://macro?name=Spare"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
+	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Spare"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
 		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr></p:sp>`
 	pkg.Add("ppt/slideLayouts/slideLayout2.xml", ooxmltest.CTSlideLayout,
 		`<p:sldLayout xmlns:a="`+ooxmltest.NSDraw+`" xmlns:r="`+ooxmltest.NSRel+`" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld name="Spare"><p:spTree>`+
@@ -1236,19 +1236,11 @@ func TestPowerPointUnusedLayoutActions(t *testing.T) {
 	pkg.Rel("ppt/slideMasters/slideMaster1.xml", ooxmltest.RelSlideLayout, "../slideLayouts/slideLayout2.xml")
 	pkg.Rel("ppt/slideLayouts/slideLayout2.xml", ooxmltest.RelSlideMaster, "../slideMasters/slideMaster1.xml")
 	doc := powerpoint(t, pkg, nil)
-	if len(doc.Parts) != 2 {
-		t.Fatalf("%d parts, want the slide and the stored part", len(doc.Parts))
+	if len(doc.Parts) != 1 {
+		t.Errorf("%d parts, want the slide alone", len(doc.Parts))
 	}
-	var got []string
-	for _, b := range doc.Parts[1].Blocks {
-		got = append(got, fmt.Sprintf("%s %q %s", b.Kind, b.Text, b.Loc.Path))
-	}
-	if want := `code "Action run macro: Spare" ppt/slidelayouts/slidelayout2.xml`; strings.Join(got, "|") != want {
-		t.Errorf("stored part %q, want %q", got, want)
-	}
-	msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent)
-	if want := "1 action that starts a program, opens a file or runs a macro (read as text into the stored part); none of it is run"; len(msgs) != 1 || msgs[0] != want {
-		t.Errorf("input.active_content %q, want %q", msgs, want)
+	if warned(doc, gofastcore.WarnInputActiveContent) {
+		t.Errorf("warnings %+v", doc.Warnings)
 	}
 }
 
@@ -1401,15 +1393,18 @@ func TestPowerPointPaperMasterActions(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s %q %s %s", b.Kind, b.Text, b.Attrs[gofastcore.AttrStored], b.Loc.Path))
 	}
 	want := []string{
-		`code "Action run macro: Notes.Hello\nAction run macro: Notes.Glow" macro ppt/notesmasters/notesmaster1.xml`,
 		`code "Action start program: C:/tools/run.exe" macro ppt/notesmasters/notesmaster1.xml`,
+		`code "Action run macro: Notes.Hello\nAction run macro: Notes.Glow" macro ppt/notesmasters/notesmaster1.xml`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("stored part:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 	data, _ := pkg.Part("ppt/notesMasters/notesMaster1.xml")
 	for _, b := range doc.Parts[1].Blocks {
-		if at := string(data[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]); !strings.HasPrefix(at, "<a:hlinkClick") {
+		at := string(data[b.Loc.Offset : b.Loc.Offset+b.Loc.Length])
+		// The run's action is written in two runs: its place runs from
+		// the first's element to the second's.
+		if n := strings.Count(at, "<a:hlink"); !strings.HasPrefix(at, "<a:hlinkClick") || !strings.HasSuffix(at, "/>") || n != 2 {
 			t.Errorf("%q is at %q", b.Text, at)
 		}
 	}
