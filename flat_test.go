@@ -25,10 +25,27 @@ import (
 
 var atByte = regexp.MustCompile(`at byte [0-9]+`)
 
+// sayNoByte writes "at byte N" for each byte offset the JSON gives. It
+// returns the JSON itself where there is none, as most often: a
+// replacement is a copy, and a document's JSON can be hundreds of
+// megabytes.
+func sayNoByte(b []byte) []byte {
+	if !atByte.Match(b) {
+		return b
+	}
+	return atByte.ReplaceAll(b, []byte("at byte N"))
+}
+
 // flatSame reads data as the package it is and as Flat OPC, and returns
 // the two documents' JSON, the packaging note taken out of the second;
 // skip is set for a file whose package reading is not comparable (one
 // that is refused, or read by a recovery path).
+//
+// The package's document is written to JSON, its places kept aside for
+// samePlaces, before the Flat OPC form is made and read, so that one
+// document at a time is held: several files are compared at once, and
+// the corpus has large ones (a 12 MB workbook whose Flat OPC form is
+// over 300 MB, a 110 KB one whose JSON is over 250 MB).
 func flatSame(t *testing.T, name string, data []byte, opts *gofastcore.Options) (want, got []byte, skip string) {
 	t.Helper()
 	ctx := context.Background()
@@ -42,27 +59,14 @@ func flatSame(t *testing.T, name string, data []byte, opts *gofastcore.Options) 
 			return nil, nil, "read by a recovery path: " + code
 		}
 	}
-	flat, ok := ooxmltest.FlatOPC(data)
-	if !ok {
-		return nil, nil, "cannot be written as Flat OPC"
-	}
-	doc, err := gofastooxml.Extract(ctx, bytes.NewReader(flat), int64(len(flat)), opts)
+	size := zipped.Source.Size
+	var places []partPlaces
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		t.Errorf("as Flat OPC: %v", err)
-		return nil, nil, ""
-	}
-	ooxmltest.CheckDocument(t, doc)
-	if doc.Metadata.Extra["packaging"] != "flat_opc" {
-		t.Errorf("Flat OPC not noted: %v", doc.Metadata.Extra)
-	}
-	delete(doc.Metadata.Extra, "packaging")
-	if len(doc.Metadata.Extra) == 0 {
-		doc.Metadata.Extra = nil
-	}
-	doc.Source.Size = zipped.Source.Size
-	// A picture whose part is missing has the type an archive's table
-	// gives its extension; Flat OPC states types for the parts it has.
-	if zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data))); err == nil {
+		zr = nil
+	} else {
+		// A picture whose part is missing has the type an archive's table
+		// gives its extension; Flat OPC states types for the parts it has.
 		have := map[string]bool{}
 		for _, f := range zr.File {
 			have[strings.ToLower(strings.TrimLeft(f.Name, "/"))] = true
@@ -74,17 +78,44 @@ func flatSame(t *testing.T, name string, data []byte, opts *gofastcore.Options) 
 				}
 			}
 		}
+		places = takePlaces(zipped)
+	}
+	want, _ = json.Marshal(zipped)
+	// From here on only the JSON and the places are used: the document is
+	// no longer reachable, nor the Flat OPC bytes once the places are
+	// compared.
+	flat, ok := ooxmltest.FlatOPC(data)
+	if !ok {
+		return nil, nil, "cannot be written as Flat OPC"
+	}
+	doc, err := gofastooxml.Extract(ctx, bytes.NewReader(flat), int64(len(flat)), opts)
+	if err != nil {
+		t.Errorf("as Flat OPC: %v", err)
+		return nil, nil, ""
 	}
 	// Places differ: in the package they are in a member, in Flat OPC in
 	// the file. The bytes they point at must be the same; then they are
-	// set aside.
-	samePlaces(t, name, data, flat, zipped, doc)
-	want, _ = json.Marshal(zipped)
+	// set aside. They are compared first, so that the Flat OPC bytes,
+	// needed for that alone, are not held while the document is checked.
+	if zr != nil {
+		samePlaces(t, name, zr, flat, places, doc)
+	}
+	ooxmltest.CheckDocument(t, doc)
+	if doc.Metadata.Extra["packaging"] != "flat_opc" {
+		t.Errorf("Flat OPC not noted: %v", doc.Metadata.Extra)
+	}
+	delete(doc.Metadata.Extra, "packaging")
+	if len(doc.Metadata.Extra) == 0 {
+		doc.Metadata.Extra = nil
+	}
+	doc.Source.Size = size
+	if zr != nil {
+		clearPlaces(places, doc)
+	}
 	got, _ = json.Marshal(doc)
 	// Where a part's XML is malformed is said in bytes of the part, which
 	// in Flat OPC has no declaration.
-	want, got = atByte.ReplaceAll(want, []byte("at byte N")), atByte.ReplaceAll(got, []byte("at byte N"))
-	return want, got, ""
+	return sayNoByte(want), sayNoByte(got), ""
 }
 
 // TestFlatOPCReadsAsItsPackage: a Word, Excel or PowerPoint file written
@@ -268,15 +299,57 @@ func TestFlatOPCWorstCase(t *testing.T) {
 	costsAtMost(t, 8, "long base64", read(with("", b64(1_000_000))), read(with("", b64(4_000_000))))
 }
 
-// samePlaces checks that each block of the package and of its Flat OPC
-// form points at the same bytes (in the member its Loc.Path or its part's
-// Path names, and in the flat file), then clears the places of both.
-func samePlaces(t *testing.T, file string, data, flat []byte, zipped, doc *gofastcore.Document) {
-	t.Helper()
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return
+// partPlaces is what samePlaces needs of a part of the package's
+// document: its number, its path, and its blocks' places.
+type partPlaces struct {
+	number int
+	path   string
+	blocks []blockPlaces
+}
+
+// blockPlaces is a block's place and, if it has a table, its rows'.
+type blockPlaces struct {
+	loc   gofastcore.Location
+	table bool
+	rows  []gofastcore.Location
+}
+
+// takePlaces copies out the places of the package's document for
+// samePlaces and clears them in the document. It clears every block's and
+// row's; clearPlaces clears those of the Flat OPC document that have a
+// counterpart, and a block or row without one makes the two documents
+// differ whatever its place.
+func takePlaces(doc *gofastcore.Document) []partPlaces {
+	unset := func(l *gofastcore.Location) {
+		l.Offset, l.Length, l.Path = 0, 0, ""
 	}
+	parts := make([]partPlaces, len(doc.Parts))
+	for i := range doc.Parts {
+		p := &doc.Parts[i]
+		parts[i] = partPlaces{number: p.Number, path: p.Path, blocks: make([]blockPlaces, len(p.Blocks))}
+		for j := range p.Blocks {
+			b := &p.Blocks[j]
+			bp := &parts[i].blocks[j]
+			bp.loc = b.Loc
+			unset(&b.Loc)
+			if b.Table != nil {
+				bp.table = true
+				bp.rows = append([]gofastcore.Location(nil), b.Table.RowLocs...)
+				for r := range b.Table.RowLocs {
+					unset(&b.Table.RowLocs[r])
+				}
+			}
+		}
+		p.Path = ""
+	}
+	return parts
+}
+
+// samePlaces checks that each block of the package (its places taken out
+// by takePlaces) and of its Flat OPC form points at the same bytes: in the
+// member its Loc.Path or its part's Path names, and in the flat file.
+func samePlaces(t *testing.T, file string, zr *zip.Reader, flat []byte, zipped []partPlaces, doc *gofastcore.Document) {
+	t.Helper()
 	members := map[string][]byte{}
 	member := func(name string) []byte {
 		if b, ok := members[name]; ok {
@@ -301,7 +374,7 @@ func samePlaces(t *testing.T, file string, data, flat []byte, zipped, doc *gofas
 		}
 		return b[l.Offset : l.Offset+l.Length]
 	}
-	same := func(where string, partPath, flatPartPath string, zl, fl *gofastcore.Location) {
+	eachPlace(zipped, doc, func(where, partPath string, zl, fl *gofastcore.Location) {
 		if zl.Length > 0 || fl.Length > 0 {
 			name := zl.Path
 			if name == "" {
@@ -320,29 +393,45 @@ func samePlaces(t *testing.T, file string, data, flat []byte, zipped, doc *gofas
 				t.Errorf("%s: %s: the package's place %+v in %s and Flat OPC's %+v are not the same bytes", file, where, *zl, name, *fl)
 			}
 		}
-		zl.Offset, zl.Length, zl.Path = 0, 0, ""
+	})
+}
+
+// clearPlaces clears the places of the Flat OPC document that samePlaces
+// compared, and the paths of its parts that have a part of the package
+// to compare with.
+func clearPlaces(zipped []partPlaces, doc *gofastcore.Document) {
+	eachPlace(zipped, doc, func(_, _ string, _, fl *gofastcore.Location) {
 		fl.Offset, fl.Length, fl.Path = 0, 0, ""
+	})
+	for i := range min(len(zipped), len(doc.Parts)) {
+		doc.Parts[i].Path = ""
 	}
-	for i := range zipped.Parts {
+}
+
+// eachPlace calls fn with each place of the package's document and the
+// Flat OPC document's at the same block, or row of the block's table,
+// where both have it; where says which, partPath is the package part's
+// path.
+func eachPlace(zipped []partPlaces, doc *gofastcore.Document, fn func(where, partPath string, zl, fl *gofastcore.Location)) {
+	for i := range zipped {
 		if i >= len(doc.Parts) {
 			break
 		}
-		zp, fp := &zipped.Parts[i], &doc.Parts[i]
-		for j := range zp.Blocks {
+		zp, fp := &zipped[i], &doc.Parts[i]
+		for j := range zp.blocks {
 			if j >= len(fp.Blocks) {
 				break
 			}
-			zb, fb := &zp.Blocks[j], &fp.Blocks[j]
-			where := fmt.Sprintf("part %d block %d", zp.Number, j)
-			same(where, zp.Path, fp.Path, &zb.Loc, &fb.Loc)
-			if zb.Table != nil && fb.Table != nil {
-				for r := range zb.Table.RowLocs {
+			zb, fb := &zp.blocks[j], &fp.Blocks[j]
+			where := fmt.Sprintf("part %d block %d", zp.number, j)
+			fn(where, zp.path, &zb.loc, &fb.Loc)
+			if zb.table && fb.Table != nil {
+				for r := range zb.rows {
 					if r < len(fb.Table.RowLocs) {
-						same(fmt.Sprintf("%s row %d", where, r), zp.Path, fp.Path, &zb.Table.RowLocs[r], &fb.Table.RowLocs[r])
+						fn(fmt.Sprintf("%s row %d", where, r), zp.path, &zb.rows[r], &fb.Table.RowLocs[r])
 					}
 				}
 			}
 		}
-		zp.Path, fp.Path = "", ""
 	}
 }
