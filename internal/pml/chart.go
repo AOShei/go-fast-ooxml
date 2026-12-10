@@ -6,6 +6,7 @@ import (
 	"github.com/go-fast-docs/go-fast-ooxml/internal/chart"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/diagram"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/warn"
 )
 
@@ -43,6 +44,8 @@ func (pg *page) chart(sh *props, g *group) {
 	}
 	pg.text.Removed += c.Removed
 	pg.external += c.External
+	pg.fail(opc.RelsName(rel.Target), c.RelsErr, false)
+	pg.fail(opc.RelsName(c.Shapes), c.ShapesRelsErr, false)
 	pg.fail(c.Shapes, c.ShapesErr, false)
 	for kind, n := range c.Unread {
 		pg.countN(kind, n)
@@ -97,6 +100,7 @@ func (pg *page) diagram(sh *props, g *group) {
 	if d == nil {
 		return
 	}
+	pg.fail(opc.RelsName(rel.Target), d.RelsErr, false)
 	pg.text.Removed += d.Removed
 	pg.external += d.External
 	pg.lost.Merge(&d.Lost)

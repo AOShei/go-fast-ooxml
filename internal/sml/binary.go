@@ -255,7 +255,8 @@ func (b *Book) binaryTables() map[uint32]xlsb.Table {
 		if ref.target == "" || !pkg.Has(ref.target) {
 			continue
 		}
-		rels, _ := pkg.Rels(ref.target)
+		rels, err := pkg.Rels(ref.target)
+		b.noteLate(opc.RelsName(ref.target), err)
 		for _, rel := range rels {
 			if rel.External || !ns.IsRel(rel.Type, ns.RelTable) || !binary(pkg, rel.Target) || !pkg.Has(rel.Target) {
 				continue
@@ -982,36 +983,47 @@ func (sh *sheet) loadBin(name string, read func(*xlsb.Reader)) {
 // the part could not be opened at all.
 func (sh *sheet) readOwn(chunks bool) (opened bool, err error) {
 	pkg, ahead := sh.wb.pkg, opc.Spare(sh.wb.opts.Workers)
-	var rc io.ReadCloser
-	if chunks {
-		rc, err = pkg.Chunks(sh.name, ahead)
-	} else {
-		rc, err = pkg.OpenPart(sh.name, ahead)
-	}
-	if err != nil {
-		return false, err
-	}
-	defer rc.Close()
 	if sh.bin {
+		var rc io.ReadCloser
+		if chunks {
+			rc, err = pkg.Chunks(sh.name, ahead)
+		} else {
+			rc, err = pkg.OpenPart(sh.name, ahead)
+		}
+		if err != nil {
+			return false, err
+		}
+		defer rc.Close()
 		r := xlsb.NewReader(rc)
 		sh.readBin(r)
 		return true, r.Err()
 	}
+	var c io.Closer
 	if chunks {
-		sh.s.Reset(rc, pkg.Options(sh.name, scanOptions))
+		c, err = pkg.ScanChunks(sh.name, &sh.s, scanOptions, ahead)
 	} else {
-		sh.s.Reset(rc, pkg.Window(sh.name, scanOptions))
+		c, err = pkg.ScanPart(sh.name, &sh.s, scanOptions, ahead)
 	}
-	if sh.wb.ss {
-		sh.readSS()
-	} else {
+	if err != nil {
+		return false, err
+	}
+	read := func() {
+		if sh.wb.ss {
+			sh.readSS()
+			return
+		}
 		if sh.pass == passWhole {
 			sh.partSize = pkg.Size(sh.name)
 		}
 		sh.read()
 	}
-	pkg.CountScanned(sh.name, &sh.s)
-	return true, sh.s.Err()
+	read()
+	for pkg.Again(c) {
+		read()
+	}
+	err = sh.s.Err()
+	c.Close()
+	return true, err
 }
 
 // binMacroCode is macroCode for a binary macro sheet: its formulas, one

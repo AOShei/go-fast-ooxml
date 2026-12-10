@@ -542,6 +542,9 @@ func (pg *page) read(m dml.ColorMap) {
 		return
 	}
 	pg.part()
+	for pg.p.pkg.Again(c) {
+		pg.part()
+	}
 	c.Close()
 	pg.fail(pg.name, pg.s.Err(), true)
 }

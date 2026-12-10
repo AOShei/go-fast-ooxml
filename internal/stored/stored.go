@@ -109,9 +109,14 @@ func hasText(pkg *opc.Package, name string) bool {
 		return false
 	}
 	defer c.Close()
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() == xmlscan.Text && s.Depth() > 0 && len(bytes.TrimSpace(s.Text())) > 0 {
-			return true
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() == xmlscan.Text && s.Depth() > 0 && len(bytes.TrimSpace(s.Text())) > 0 {
+				return true
+			}
+		}
+		if !pkg.Again(c) {
+			break
 		}
 	}
 	return false
@@ -420,28 +425,33 @@ func customXML(pkg *opc.Package, name string, room int64, lost *warn.Lost) (text
 	defer c.Close()
 	var sb strings.Builder
 	var own []byte // the text since the last tag
-	for s.Next() != xmlscan.EOF {
-		switch s.Kind() {
-		case xmlscan.Start:
-			own = own[:0]
-		case xmlscan.Text:
-			own = append(own, s.Text()...)
-		case xmlscan.End:
-			value, _ := clean.String(own, clean.Prose)
-			own = own[:0]
-			if value == "" {
-				continue
+	for {
+		for s.Next() != xmlscan.EOF {
+			switch s.Kind() {
+			case xmlscan.Start:
+				own = own[:0]
+			case xmlscan.Text:
+				own = append(own, s.Text()...)
+			case xmlscan.End:
+				value, _ := clean.String(own, clean.Prose)
+				own = own[:0]
+				if value == "" {
+					continue
+				}
+				local := lost.Name(string(s.Local()))
+				if int64(sb.Len()+len(local)+len(value)+3) > room {
+					return sb.String(), true, s.Err()
+				}
+				if sb.Len() > 0 {
+					sb.WriteByte('\n')
+				}
+				sb.WriteString(local)
+				sb.WriteString(": ")
+				sb.WriteString(strings.ReplaceAll(value, "\n", " "))
 			}
-			local := lost.Name(string(s.Local()))
-			if int64(sb.Len()+len(local)+len(value)+3) > room {
-				return sb.String(), true, s.Err()
-			}
-			if sb.Len() > 0 {
-				sb.WriteByte('\n')
-			}
-			sb.WriteString(local)
-			sb.WriteString(": ")
-			sb.WriteString(strings.ReplaceAll(value, "\n", " "))
+		}
+		if !pkg.Again(c) {
+			break
 		}
 	}
 	return sb.String(), false, s.Err()

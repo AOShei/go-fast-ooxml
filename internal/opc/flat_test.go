@@ -189,11 +189,16 @@ func TestFlatDamage(t *testing.T) {
 		"cut in the first part": flatDoc[:strings.Index(flatDoc, "</pkg:part>")],
 		"empty":                 "",
 		"no package":            `<?xml version="1.0"?>`,
-		"a document type":       `<!DOCTYPE pkg:package [<!ENTITY a "b">]><pkg:package ` + pkgNS + `/>`,
 	} {
 		if _, err := OpenFlat(strings.NewReader(xml), int64(len(xml)), noLimits); !errors.Is(err, ErrDamaged) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// A document type declaration with an internal subset is passed
+	// over, nothing it declares read (up to v0.6.3 it refused the file).
+	dtd := `<!DOCTYPE pkg:package [<!ENTITY a "b">]>` + flatDoc[strings.Index(flatDoc, "<pkg:package"):]
+	if p := openFlat(t, dtd, noLimits); p.FlatDamage() != nil || len(p.Names()) == 0 {
+		t.Errorf("a document type: damage %v, parts %v", p.FlatDamage(), p.Names())
 	}
 	other := `<root xmlns="urn:x"/>`
 	if _, err := OpenFlat(strings.NewReader(other), int64(len(other)), noLimits); !errors.Is(err, ErrNotPackage) {

@@ -642,6 +642,25 @@ func (p *parser) wrapper() (transparent, skip bool) {
 	return false, false
 }
 
+// isMarkup reports whether k is a comment, a processing instruction or a
+// document type declaration, which only a part read with Markup gives
+// (opc's Again). The readers that take the place of a block from the
+// offset before its token read past them (pastMarkup), so that the
+// place is the one a reading without Markup, which passes over them in
+// the scanner, gives.
+func isMarkup(k xmlscan.Kind) bool {
+	return k == xmlscan.Comment || k == xmlscan.PI || k == xmlscan.Doctype
+}
+
+// pastMarkup reads past the comments, processing instructions and
+// declarations from the token k on, and returns the first other token.
+func (p *parser) pastMarkup(k xmlscan.Kind) xmlscan.Kind {
+	for isMarkup(k) {
+		k = p.s.Next()
+	}
+	return k
+}
+
 // container reads block-level content up to the end of the element whose
 // start tag is current: a body, a table cell, a text box, a note.
 func (p *parser) container(emit func(gofastcore.Block)) {
@@ -650,6 +669,9 @@ func (p *parser) container(emit func(gofastcore.Block)) {
 	for {
 		at := s.Offset()
 		k := s.Next()
+		if isMarkup(k) {
+			k = p.pastMarkup(k)
+		}
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			return
 		}
@@ -845,6 +867,9 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 	for {
 		at := s.Offset()
 		k := s.Next()
+		if isMarkup(k) {
+			k = p.pastMarkup(k)
+		}
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
 		}
@@ -1286,6 +1311,9 @@ func (p *parser) run(deleted bool) {
 	for {
 		at := s.Offset()
 		k := s.Next()
+		if isMarkup(k) {
+			k = p.pastMarkup(k)
+		}
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
 		}
@@ -2249,6 +2277,9 @@ func (p *parser) table(emit func(gofastcore.Block)) {
 	for {
 		at := s.Offset()
 		k := s.Next()
+		if isMarkup(k) {
+			k = p.pastMarkup(k)
+		}
 		if k == xmlscan.EOF || (k == xmlscan.End && s.Depth() < depth) {
 			break
 		}

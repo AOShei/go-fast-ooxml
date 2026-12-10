@@ -158,8 +158,9 @@ type binCalc struct {
 // binaryFields is cacheFields for a definition in records: the fields,
 // with the values each takes and how a record packs its value, and the
 // records part.
-func (b *Book) binaryFields(target string, lost *warn.Lost) (fields []cacheField, recordsPart string, err error) {
-	rels, _ := b.wb.pkg.Rels(target)
+func (b *Book) binaryFields(target string, lost *warn.Lost, note func(string, error)) (fields []cacheField, recordsPart string, err error) {
+	rels, relsErr := b.wb.pkg.Rels(target)
+	note(opc.RelsName(target), relsErr)
 	byID := map[string]opc.Rel{}
 	for _, rel := range rels {
 		byID[rel.ID] = rel

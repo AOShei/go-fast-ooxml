@@ -87,9 +87,16 @@ type Book struct {
 	refs []sheetRef
 	cfg  Config
 
-	after       int64      // the decompression budget once the shared parts were read
-	budget      bool       // it ran out while they were read
-	damaged     []string   // shared parts that could not be read to their end
+	after   int64    // the decompression budget once the shared parts were read
+	budget  bool     // it ran out while they were read
+	damaged []string // shared parts that could not be read to their end
+
+	// What stopped a shared part read while the sheets are (the tables
+	// of a binary workbook, read when a formula first names one) being
+	// read to its end: noted apart, as sheets may be read at once.
+	lateMu      sync.Mutex
+	lateDamaged []string
+	lateBudget  bool
 	external    int        // links to other workbooks and files
 	removed     int        // control characters removed from shared strings
 	stringsFull bool       // the shared strings were cut off at their limit
@@ -111,6 +118,33 @@ type Book struct {
 	lost, docLost warn.Lost
 }
 
+// note records a failure to read a part the sheets share, while the
+// workbook is opened.
+func (b *Book) note(name string, err error) {
+	switch {
+	case err == nil:
+	case errors.Is(err, opc.ErrBudget):
+		b.budget = true
+	default:
+		b.damaged = append(b.damaged, name)
+	}
+}
+
+// noteLate is note for a shared part read while the sheets are: it may be
+// called from several goroutines at once.
+func (b *Book) noteLate(name string, err error) {
+	if err == nil {
+		return
+	}
+	b.lateMu.Lock()
+	defer b.lateMu.Unlock()
+	if errors.Is(err, opc.ErrBudget) {
+		b.lateBudget = true
+	} else {
+		b.lateDamaged = append(b.lateDamaged, name)
+	}
+}
+
 // SheetInfo is a sheet as the workbook lists it.
 type SheetInfo struct {
 	Name   string
@@ -123,15 +157,7 @@ type SheetInfo struct {
 func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *Book {
 	wb := &workbook{pkg: pkg, opts: opts, images: map[string]*gofastcore.Image{}}
 	b := &Book{wb: wb, cfg: cfg}
-	note := func(name string, err error) {
-		switch {
-		case err == nil:
-		case errors.Is(err, opc.ErrBudget):
-			b.budget = true
-		default:
-			b.damaged = append(b.damaged, name)
-		}
-	}
+	note := b.note
 	load := func(name string, read func(*xmlscan.Scanner)) {
 		if b.budget || !pkg.Has(name) {
 			return
@@ -143,6 +169,9 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			return
 		}
 		read(&s)
+		for pkg.Again(c) {
+			read(&s)
+		}
 		c.Close()
 		note(name, s.Err())
 	}
@@ -205,7 +234,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 		}
 	}
 	if wanted {
-		wb.loadCellImages(rels, load)
+		wb.loadCellImages(rels, load, note)
 	}
 	// The styles first: whether the workbook has a symbol font decides
 	// whether the fonts of its strings' runs are kept, and a binary
@@ -367,6 +396,13 @@ func (b *Book) Summary(tallies []*unit.Tally) []gofastcore.Warning {
 		unread[unreadFormula] += b.unreadNames
 	}
 	damaged := append([]string(nil), b.damaged...)
+	b.lateMu.Lock()
+	damaged = append(damaged, b.lateDamaged...)
+	lateBudget := b.lateBudget
+	b.lateMu.Unlock()
+	if lateBudget {
+		add(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the tables the sheets declare are not all read"))
+	}
 	macros, actions := 0, 0
 	external := b.external
 	for _, t := range tallies {
@@ -716,6 +752,9 @@ func (sh *sheet) load(name string, read func(*xmlscan.Scanner)) {
 		return
 	}
 	read(&s)
+	for sh.wb.pkg.Again(c) {
+		read(&s)
+	}
 	c.Close()
 	sh.noteErr(name, s.Err())
 }

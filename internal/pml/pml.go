@@ -148,6 +148,9 @@ func (p *presentation) load(name string, read func(*xmlscan.Scanner)) {
 		return
 	}
 	read(&s)
+	for p.pkg.Again(c) {
+		read(&s)
+	}
 	c.Close()
 	p.note(name, s.Err())
 }

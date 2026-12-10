@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-ooxml"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ooxmltest"
 )
@@ -527,16 +527,19 @@ func FuzzSpreadsheetML(f *testing.F) {
 
 // A document type declaration that declares nothing is passed over, as
 // go-fast-core's xmlscan passes over it; one with an internal subset is
-// refused.
+// passed over too, nothing it declares read, and said with
+// input.repaired (up to v0.6.3 the file was refused).
 func TestSpreadsheetMLDoctype(t *testing.T) {
 	body := `<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="S"><Table><Row><Cell><Data ss:Type="String">hello</Data></Cell></Row></Table></Worksheet></Workbook>`
 	doc, err := extract(t, []byte("<?xml version=\"1.0\"?>\n<!DOCTYPE Workbook>\n"+body), nil)
 	if err != nil || !strings.Contains(doc.Text(), "hello") {
 		t.Errorf("a declaration of nothing: %v", err)
 	}
-	if _, err := extract(t, []byte(`<!DOCTYPE Workbook [<!ENTITY e "x">]>`+body), nil); !errors.Is(err, gofastcore.ErrUnsupported) {
-		t.Errorf("an internal subset: %v", err)
+	doc, err = extract(t, []byte(`<!DOCTYPE Workbook [<!ENTITY e "x">]>`+body), nil)
+	if err != nil || !strings.Contains(doc.Text(), "hello") {
+		t.Fatalf("an internal subset: %v", err)
 	}
+	expectWarning(t, doc, gofastcore.WarnInputRepaired, gofastcore.SeverityWarning, xmlscan.InternalSubsetMessage(1))
 }
 
 // Past 4,096 merged ranges reaching below their rows at once, a range is
