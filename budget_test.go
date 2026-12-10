@@ -86,9 +86,17 @@ func TestAllocationBudgets(t *testing.T) {
 		allocs     float64 // allocations for one more unit
 		bytes      float64 // bytes allocated for one more unit
 	}{
-		{"Word", "paragraph", word, 4000, 1.5, 1800},       // measured: 1.0 and 1,290 (a block and its text)
-		{"Excel", "cell", excel, 40000, 0.02, 120},         // measured: 0.000 and 59 to 75, since the cells are foreseen (before, 208)
-		{"PowerPoint", "slide", powerpoint, 200, 95, 7500}, // measured: 77 and 6,666 (a part of the archive, its relationships, its blocks)
+		{"Word", "paragraph", word, 4000, 1.5, 1800}, // measured: 1.0 and 1,290 (a block and its text)
+		{"Excel", "cell", excel, 40000, 0.02, 120},   // measured: 0.000 and 59 to 75, since the cells are foreseen (before, 208)
+		// PowerPoint, measured: 77 and 6,666 (a part of the archive, its
+		// relationships, its blocks). go-fast-core v0.6.5 gave
+		// Location a string, PageLabel, so a Block is 264 bytes where it
+		// was 248; a slide copies about 8 blocks, and on 2026-12-10 one
+		// more slide cost 7,600 bytes, at the default GOGC, where it cost
+		// 7,472 on v0.6.4 with only v0.6.5's fix of the decompressor's
+		// pool (77 allocations both). Andrew raised the budget from 7,500
+		// to 7,650 for it (2026-12-10).
+		{"PowerPoint", "slide", powerpoint, 200, 95, 7650},
 	} {
 		opts := &gofastcore.Options{Workers: 1}
 		cost := func(n int) (float64, float64) {
@@ -138,10 +146,14 @@ func TestLargeFileBudgets(t *testing.T) {
 		// 411 MB).
 		{"large.xlsx", 2_000, 200, 800 * time.Millisecond, 300 * time.Millisecond},
 		// Each of its tables has a name (about 3,200 allocations).
-		// Measured on 2026-12-01: 211,514 allocations and 19 MB when the
-		// test runs alone; up to 214,793 and 22 MB after the other budget
-		// tests, whose heap brings a collection that empties the pools of
-		// buffers in the middle of the reading.
+		// Measured on 2026-12-10 with go-fast-core v0.6.5: 211,592 to
+		// 211,614 allocations and 23 MB in each of 200 runs of this test
+		// alone and of 20 after the other budget tests. Up to go-fast-core
+		// v0.6.4 it was up to 214,653 and 25 MB in some runs (38 of 200
+		// alone, the same day): core's decompressor put back in its pool
+		// a buffer too small for the part it read, the pool gave that
+		// buffer out again first, and every larger part after it had a
+		// buffer made for it, about 3,000 buffers and 2 MB more.
 		{"large.pptx", 220_000, 24, 100 * time.Millisecond, 40 * time.Millisecond},
 	} {
 		data, err := os.ReadFile(filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "generated", c.name))
