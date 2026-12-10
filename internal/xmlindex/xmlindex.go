@@ -11,9 +11,11 @@
 // reads, fails when it is read, alone, as a part of an archive would.
 //
 // Skipping needs to know only where markup begins and ends: comments,
-// CDATA sections, processing instructions, and tags, whose quoted values
-// may hold ">". A document type declaration before the root, or among
-// the elements gone into, is refused: it could declare entities.
+// CDATA sections, processing instructions, tags, whose quoted values
+// may hold ">", and document type declarations, whose literals and
+// internal subset may too. A declaration is passed over: nothing it
+// declares is read (Scan counts it), and an entity it declares is not
+// expanded where it is used, but kept as written.
 package xmlindex
 
 import (
@@ -193,10 +195,13 @@ func Read(r io.ReaderAt, size int64, opts Options) (*Index, error) {
 // bounds cut; and lenient, the places where the markup is not well
 // formed which Read reads past, as xmlscan's Recover does (an end tag
 // that does not match the element open, or closes nothing): what Read
-// cannot read past is Damage. Of a file with Damage, what is read ends
+// cannot read past is Damage; and doctypes, the document type
+// declarations with an internal subset passed over, which a reader
+// reports with input.repaired (xmlscan.InternalSubsetMessage). Of a file
+// with Damage, what is read ends
 // where the markup Damage is in begins, and the end of the elements open
 // there, which Damage says, is not counted again.
-func (x *Index) Scan(content bool) (st xmlscan.Stats, lenient int) {
+func (x *Index) Scan(content bool) (st xmlscan.Stats, lenient, doctypes int) {
 	if x.converted {
 		// The declaration was dropped from the copy: it is read where it
 		// was written, in the file's own encoding.
@@ -210,7 +215,7 @@ func (x *Index) Scan(content bool) (st xmlscan.Stats, lenient int) {
 		s.Release()
 	}
 	if x.Root == nil {
-		return st, 0
+		return st, 0, 0
 	}
 	end := x.Size
 	if x.Damage != nil {
@@ -247,13 +252,42 @@ func (x *Index) Scan(content bool) (st xmlscan.Stats, lenient int) {
 	if at < end {
 		parts = append(parts, io.NewSectionReader(x.Src, at, end-at))
 	}
+	// Read without Markup, as everywhere; again with it if the scanner
+	// stops at a document type declaration (xmlscan.ErrDTD), which is
+	// then a token passed over, as Read passes over it.
 	var s xmlscan.Scanner
-	s.Reset(io.MultiReader(parts...), &xmlscan.Options{Recover: true, Decoded: x.converted})
+	opts := &xmlscan.Options{Recover: true, Decoded: x.converted}
+	s.Reset(io.MultiReader(parts...), opts)
 	for s.Next() != xmlscan.EOF {
+	}
+	if errors.Is(s.Err(), xmlscan.ErrDTD) {
+		for i := range parts {
+			parts[i].(*io.SectionReader).Seek(0, io.SeekStart)
+		}
+		opts.Markup = true
+		s.Reset(io.MultiReader(parts...), opts)
+		for {
+			invalid := s.Stats.InvalidUTF8
+			k := s.Next()
+			if k == xmlscan.EOF {
+				break
+			}
+			switch k {
+			case xmlscan.Comment, xmlscan.PI:
+				// Without Markup, the scanner counts no byte of them.
+				s.Stats.InvalidUTF8 = invalid
+			case xmlscan.Doctype:
+				s.Stats.InvalidUTF8 = invalid
+				if xmlscan.InternalSubset(s.Text()) {
+					doctypes++
+				}
+			}
+		}
 	}
 	m := st.Malformed
 	st, st.Malformed = s.Stats, s.Stats.Malformed
 	st.Malformed.Add(&m)
+	doctypes += st.InternalSubsets // out of place, without Markup
 	s.Release()
 	// Repairs counts the references kept as written (Malformed) and
 	// those to no character (CharRefsReplaced) too.
@@ -262,7 +296,7 @@ func (x *Index) Scan(content bool) (st xmlscan.Stats, lenient int) {
 	if x.Damage != nil {
 		lenient-- // the end of the input inside the elements open
 	}
-	return st, max(lenient, 0)
+	return st, max(lenient, 0), doctypes
 }
 
 var errEnd = errors.New("the file ends inside an element")
@@ -279,9 +313,6 @@ type lexer struct {
 	name []byte
 	open []byte
 	ends []int
-	// started: the root element has begun. doctyped: a document type
-	// declaration has been passed over.
-	started, doctyped bool
 }
 
 func (x *lexer) readByte() (byte, error) {
@@ -297,14 +328,16 @@ func (x *lexer) readByte() (byte, error) {
 // skipPast consumes input up to and including end, of at most 3 bytes.
 // The bytes read last are compared with it, so that "]]]>" ends a CDATA
 // section as "]]>" does.
-// doctype consumes a document type declaration after its "<!", if it
-// declares nothing; see markup.
+// doctype consumes a document type declaration after its "<!", and its
+// internal subset if it has one, as go-fast-core's xmlscan with Markup
+// passes over one: nothing it declares is read. Its literals are read to
+// their closing quote, and in its internal subset the comments and
+// processing instructions to their end, so that no "]" or ">" in them
+// ends it. One out of place, inside the root element or a second one, is
+// passed over too, as xmlscan does: Scan counts it.
 func (x *lexer) doctype() error {
-	if x.started || x.doctyped {
-		return fmt.Errorf("%w (at byte %d)", xmlscan.ErrDTD, x.off-2)
-	}
-	start := x.off - 2
 	var quote byte
+	subset := false
 	for {
 		c, err := x.readByte()
 		if err != nil {
@@ -317,12 +350,24 @@ func (x *lexer) doctype() error {
 			}
 		case c == '"' || c == '\'':
 			quote = c
-		case c == '[':
-			return fmt.Errorf("%w (at byte %d)", xmlscan.ErrDTD, start)
+		case !subset && c == '[':
+			subset = true
+		case subset && c == ']':
+			subset = false
+		case subset && c == '<':
+			peek, _ := x.r.Peek(3)
+			switch {
+			case bytes.HasPrefix(peek, []byte("!--")):
+				err = x.skipPast("-->")
+			case bytes.HasPrefix(peek, []byte("?")):
+				err = x.skipPast("?>")
+			}
+			if err != nil {
+				return err
+			}
 		case c == '<':
 			return errors.New("an unterminated document type declaration")
 		case c == '>':
-			x.doctyped = true
 			return nil
 		}
 	}
@@ -370,11 +415,9 @@ func (x *lexer) text(count func([]byte)) error {
 
 // markup consumes what follows a "<" up to the end of that markup, and
 // says what it was. For a tag, x.tag holds what is between "<" and ">"
-// when keep is set, which is for the package's own elements. There, and
-// only there, a document type declaration is judged as go-fast-core's
-// xmlscan judges it: one that declares nothing (before the root element,
-// the only one, with no internal subset) is passed over, and any other is
-// xmlscan.ErrDTD.
+// when keep is set, which is for the package's own elements. A document
+// type declaration is passed over whole, its internal subset too
+// (doctype), wherever it is.
 func (x *lexer) markup(keep bool) (kind byte, err error) {
 	c, err := x.readByte()
 	if err != nil {
@@ -390,7 +433,7 @@ func (x *lexer) markup(keep bool) (kind byte, err error) {
 			return '!', x.skipPast("-->")
 		case bytes.HasPrefix(peek, []byte("[CDATA[")):
 			return '!', x.skipPast("]]>")
-		case keep && bytes.HasPrefix(peek, []byte("DOCTYPE")):
+		case bytes.HasPrefix(peek, []byte("DOCTYPE")):
 			return '!', x.doctype()
 		}
 		return '!', x.skipPast(">")
@@ -712,9 +755,6 @@ func (x *Index) read(opts Options) error {
 		at = lx.off - 1
 		kind, err := lx.markup(true)
 		if err != nil {
-			if errors.Is(err, xmlscan.ErrDTD) {
-				return err
-			}
 			return damaged(err)
 		}
 		switch kind {
@@ -772,7 +812,6 @@ func (x *Index) read(opts Options) error {
 			open[parent-1].Children = append(open[parent-1].Children, e)
 		} else {
 			x.Root = e
-			lx.started = true
 		}
 		switch {
 		case selfClosing:

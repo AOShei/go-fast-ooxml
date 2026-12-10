@@ -245,8 +245,11 @@ func TestExtractSurvivesDamagedProperties(t *testing.T) {
 		if doc.Metadata.Title != "Kept" || !warned(doc, gofastcore.WarnInputStreamDamaged) {
 			t.Errorf("%s: title %q, warnings %+v", name, doc.Metadata.Title, doc.Warnings)
 		}
-		if doc.Metadata.Subject != "" && name == "entity expansion bomb" {
-			t.Errorf("%s: an entity was expanded: %q", name, doc.Metadata.Subject)
+		// The declaration, out of place, is passed over, and the
+		// reference to the entity it declares kept as written (up to
+		// v0.14.0 the properties stopped there).
+		if name == "entity expansion bomb" && doc.Metadata.Subject != "&b;" {
+			t.Errorf("%s: subject %q, want the reference as written", name, doc.Metadata.Subject)
 		}
 		if err := doc.Validate(); err != nil {
 			t.Errorf("%s: %v", name, err)

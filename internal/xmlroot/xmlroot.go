@@ -58,17 +58,18 @@ var options = &xmlscan.Options{
 	MaxTokenBytes: maxHead,
 }
 
-// DTD is the root Detect gives for XML with a document type declaration,
-// which is not read: it can declare entities, and none of the formats
-// has one.
-const DTD = "<!DOCTYPE>"
-
 // maxHead bounds how far into the input the root is looked for.
 const maxHead = 64 << 10
 
 // Detect reads the start of the input, up to the root element, and says
 // what it is. root is the root element's name as written, for a message;
 // empty unless kind is OtherXML and a root was read.
+//
+// A document type declaration before the root is passed over: one that
+// declares nothing by the scanner, and one that declares anything, which
+// the scanner without Markup stops at (xmlscan.ErrDTD), by a second
+// reading with Markup, where it is a token passed over as a comment is.
+// Nothing it declares is read; the reader of the file reports it.
 func Detect(r io.ReaderAt) (kind Kind, root string) {
 	head := io.NewSectionReader(r, 0, maxHead)
 	var first [512]byte
@@ -76,25 +77,38 @@ func Detect(r io.ReaderAt) (kind Kind, root string) {
 	if !looksLikeXML(first[:n]) {
 		return NotXML, ""
 	}
-	s := xmlscan.New(head, options)
+	kind, root, err := detect(head, options)
+	if errors.Is(err, xmlscan.ErrDTD) {
+		kind, root, _ = detect(io.NewSectionReader(r, 0, maxHead), markupOptions)
+	}
+	return kind, root
+}
+
+// markupOptions are options with Markup.
+var markupOptions = func() *xmlscan.Options {
+	o := *options
+	o.Markup = true
+	return &o
+}()
+
+// detect reads up to the root element with opts.
+func detect(head io.Reader, opts *xmlscan.Options) (Kind, string, error) {
+	s := xmlscan.New(head, opts)
 	defer s.Release()
 	for {
 		switch s.Next() {
 		case xmlscan.Start:
 			switch {
 			case s.Is(spacePackage, "package"):
-				return FlatOPC, ""
+				return FlatOPC, "", nil
 			case s.Is(spaceWordML, "wordDocument"):
-				return WordML, ""
+				return WordML, "", nil
 			case s.Is(spaceSpreadsheetML, "Workbook"):
-				return SpreadsheetML, ""
+				return SpreadsheetML, "", nil
 			}
-			return OtherXML, string(s.Name())
+			return OtherXML, string(s.Name()), nil
 		case xmlscan.EOF:
-			if errors.Is(s.Err(), xmlscan.ErrDTD) {
-				return OtherXML, DTD
-			}
-			return OtherXML, ""
+			return OtherXML, "", s.Err()
 		}
 	}
 }

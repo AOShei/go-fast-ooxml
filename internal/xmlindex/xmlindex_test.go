@@ -76,9 +76,6 @@ func TestDamageAndRefusals(t *testing.T) {
 	}{
 		"empty":     {"", ErrNoRoot},
 		"no root":   {`<?xml version="1.0"?><!-- c -->`, ErrNoRoot},
-		"DTD":       {`<!DOCTYPE r [<!ENTITY e "x">]><r/>`, xmlscan.ErrDTD},
-		"two DTDs":  {`<!DOCTYPE r><!DOCTYPE r><r/>`, xmlscan.ErrDTD},
-		"late DTD":  {`<r><!DOCTYPE r></r>`, xmlscan.ErrDTD},
 		"too many":  {`<r><a/><a/><a/></r>`, ErrTooMany},
 		"too large": {"\xff\xfe<\x00r\x00r\x00r\x00/\x00>\x00", ErrTooLarge},
 	} {
@@ -95,10 +92,43 @@ func TestDamageAndRefusals(t *testing.T) {
 			t.Errorf("%s: damage %v", xml, x.Damage)
 		}
 	}
-	// A DTD inside an element not gone into is that element's to refuse.
+	// A DTD inside an element not gone into is that element's to read.
 	x = read(t, `<r><a><!DOCTYPE x></a><b/></r>`, Options{})
 	if x.Damage != nil || len(x.Root.Children) != 2 {
 		t.Errorf("damage %v", x.Damage)
+	}
+}
+
+// TestDoctypePassedOver: a document type declaration that declares
+// anything, and one out of place, is passed over as go-fast-core's
+// xmlscan with Markup passes over it: its literals to their closing
+// quote, its internal subset to its "]" with the comments and processing
+// instructions in it, so that no "]" or ">" in them ends it, inside an
+// element gone into or not. Up to v0.6.3 the file was refused
+// (xmlscan.ErrDTD). Scan counts the declarations with an internal subset,
+// and one out of place as such.
+func TestDoctypePassedOver(t *testing.T) {
+	subset := `<!DOCTYPE r [<!ENTITY e "]>"><!ENTITY f '<a>'><!-- ]> --><?pi ]>?>]>`
+	for _, c := range []struct {
+		name, xml string
+		children  int
+		doctypes  int
+		misplaced int
+	}{
+		{"an internal subset", `<?xml version="1.0"?>` + subset + `<r><a/><b>&e;</b></r>`, 2, 1, 0},
+		{"two before the root", `<!DOCTYPE r><!DOCTYPE r [<!ENTITY e "x">]><r><a/></r>`, 1, 1, 1},
+		{"inside the root", `<r><a/>` + subset + `<b/></r>`, 2, 1, 1},
+		{"inside an element not gone into", `<r><a>` + subset + `<x/></a><b/></r>`, 2, 0, 0},
+	} {
+		x := read(t, c.xml, Options{})
+		if x.Damage != nil || x.Root == nil || len(x.Root.Children) != c.children {
+			t.Errorf("%s: damage %v, root %+v", c.name, x.Damage, x.Root)
+			continue
+		}
+		st, _, doctypes := x.Scan(false)
+		if doctypes != c.doctypes || st.Malformed[xmlscan.RuleDoctype] != c.misplaced {
+			t.Errorf("%s: %d declarations with an internal subset, %q; want %d, %d out of place", c.name, doctypes, st.Malformed.Message(), c.doctypes, c.misplaced)
+		}
 	}
 }
 
@@ -129,7 +159,7 @@ func TestScan(t *testing.T) {
 			xmlscan.Malformed{xmlscan.RuleAmpersand: 1, xmlscan.RuleEntity: 1}, 0},
 	} {
 		x := read(t, c.xml, descend)
-		st, lenient := x.Scan(c.content)
+		st, lenient, _ := x.Scan(c.content)
 		if st.Malformed != c.want || lenient != c.lenient {
 			t.Errorf("%s: %q, %d lenient; want %q, %d", c.name, st.Malformed.Message(), lenient, c.want.Message(), c.lenient)
 		}
@@ -145,7 +175,7 @@ func TestScanDamage(t *testing.T) {
 		if x.Damage == nil {
 			t.Fatalf("%q: no damage", xml)
 		}
-		st, lenient := x.Scan(false)
+		st, lenient, _ := x.Scan(false)
 		if st.Malformed != (xmlscan.Malformed{xmlscan.RuleDuplicateAttr: 1}) || lenient != 0 {
 			t.Errorf("%q: %q, %d lenient", xml, st.Malformed.Message(), lenient)
 		}
@@ -164,7 +194,7 @@ func TestScanConverted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, lenient := x.Scan(false)
+	st, lenient, _ := x.Scan(false)
 	if want := (xmlscan.Malformed{xmlscan.RuleDuplicateAttr: 1, xmlscan.RuleDeclarationSyntax: 1}); st.Malformed != want || lenient != 0 {
 		t.Errorf("%q, %d lenient", st.Malformed.Message(), lenient)
 	}

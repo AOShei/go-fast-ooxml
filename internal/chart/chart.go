@@ -58,8 +58,11 @@ type Chart struct {
 	// their categories.
 	Tables []Table
 	// Rels are the chart part's relationships, among them the workbook a
-	// chart in a document or presentation embeds.
-	Rels []opc.Rel
+	// chart in a document or presentation embeds; RelsErr is what stopped
+	// them being read to their end (those read before it are kept), for
+	// the caller to note under opc.RelsName of the chart part.
+	Rels    []opc.Rel
+	RelsErr error
 	// Removed counts control characters taken out of its text.
 	Removed int
 	// Lost counts what the reader's fixed bounds left out.
@@ -74,9 +77,12 @@ type Chart struct {
 	// line break apart. They follow its tables.
 	Texts []string
 	// Shapes is the part of the shapes drawn on the chart, if it has
-	// one, and ShapesErr what stopped it being read to its end.
-	Shapes    string
-	ShapesErr error
+	// one, and ShapesErr what stopped it being read to its end;
+	// ShapesRelsErr is what stopped its relationships being read to
+	// their end (opc.RelsName of Shapes), those read before it kept.
+	Shapes        string
+	ShapesErr     error
+	ShapesRelsErr error
 	// External counts the places of the chart that refer outside the
 	// document, for input.external_reference: in the chart part and the
 	// part of its shapes, each element that names a relationship that
@@ -213,10 +219,7 @@ var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
 // Read reads the chart part name of pkg, of either kind.
 func Read(pkg *opc.Package, name string) (*Chart, error) {
 	c := &Chart{}
-	rels, err := pkg.Rels(name)
-	if err == nil {
-		c.Rels = rels
-	}
+	c.Rels, c.RelsErr = pkg.Rels(name)
 	r := &reader{formats: map[string]*numfmt.Format{}, lost: &c.Lost, rels: relsByID(c.Rels), all: c.Rels}
 	closer, err := pkg.Scan(name, &r.s, scanOptions)
 	if err != nil {
@@ -225,17 +228,22 @@ func Read(pkg *opc.Package, name string) (*Chart, error) {
 	defer closer.Close()
 	var list []series
 	shapes := ""
-	for r.s.Next() != xmlscan.EOF {
-		if r.s.Kind() != xmlscan.Start {
-			continue
+	for {
+		for r.s.Next() != xmlscan.EOF {
+			if r.s.Kind() != xmlscan.Start {
+				continue
+			}
+			switch {
+			case r.s.Is(ns.Chart, "chartSpace"):
+				list, shapes = r.classic(c)
+			case r.s.Is(ns.ChartEx, "chartSpace"):
+				list = r.newer(c)
+			default:
+				r.skip()
+			}
 		}
-		switch {
-		case r.s.Is(ns.Chart, "chartSpace"):
-			list, shapes = r.classic(c)
-		case r.s.Is(ns.ChartEx, "chartSpace"):
-			list = r.newer(c)
-		default:
-			r.skip()
+		if !pkg.Again(closer) {
+			break
 		}
 	}
 	c.Removed = r.removed
@@ -602,10 +610,9 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 	c.Shapes = name
 	// The places of the shapes' part: the pictures among them, and
 	// each of its relationships that counts and that none names.
-	var own map[string]opc.Rel
-	if rels, err := pkg.Rels(name); err == nil {
-		own = relsByID(rels)
-	}
+	rels, err := pkg.Rels(name)
+	c.ShapesRelsErr = err
+	own := relsByID(rels)
 	var places outside.Places
 	defer func() { c.External += places.Total(own) }()
 	var s xmlscan.Scanner
@@ -616,42 +623,47 @@ func (c *Chart) userShapes(pkg *opc.Package, id string) {
 	}
 	defer closer.Close()
 	var buf []byte
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start {
-			continue
-		}
-		if !s.Is(ns.ChartDraw, "sp") {
-			if own != nil {
-				places.Picture(&s, own)
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start {
+				continue
 			}
-			continue
-		}
-		var lines []string
-		depth := s.Depth()
-		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			switch {
-			case s.Kind() != xmlscan.Start:
-			case s.Is(ns.Draw, "p"):
-				buf = buf[:0]
-				pd := s.Depth()
-				for s.Next() != xmlscan.EOF && s.Depth() >= pd {
-					if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
-						buf = s.AppendText(buf)
+			if !s.Is(ns.ChartDraw, "sp") {
+				if own != nil {
+					places.Picture(&s, own)
+				}
+				continue
+			}
+			var lines []string
+			depth := s.Depth()
+			for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+				switch {
+				case s.Kind() != xmlscan.Start:
+				case s.Is(ns.Draw, "p"):
+					buf = buf[:0]
+					pd := s.Depth()
+					for s.Next() != xmlscan.EOF && s.Depth() >= pd {
+						if s.Kind() == xmlscan.Start && s.Is(ns.Draw, "t") {
+							buf = s.AppendText(buf)
+						}
 					}
+					line, removed := clean.String(bytes.TrimSpace(buf), clean.Prose)
+					c.Removed += removed
+					if line != "" {
+						lines = append(lines, line)
+					}
+				case own != nil:
+					places.Picture(&s, own)
 				}
-				line, removed := clean.String(bytes.TrimSpace(buf), clean.Prose)
-				c.Removed += removed
-				if line != "" {
-					lines = append(lines, line)
-				}
-			case own != nil:
-				places.Picture(&s, own)
+			}
+			if len(lines) > 0 && len(c.Texts) < maxTexts {
+				c.Texts = append(c.Texts, strings.Join(lines, "\n"))
+			} else if len(lines) > 0 {
+				c.Lost.Add(warn.CapChartTexts, 1)
 			}
 		}
-		if len(lines) > 0 && len(c.Texts) < maxTexts {
-			c.Texts = append(c.Texts, strings.Join(lines, "\n"))
-		} else if len(lines) > 0 {
-			c.Lost.Add(warn.CapChartTexts, 1)
+		if !pkg.Again(closer) {
+			break
 		}
 	}
 	c.ShapesErr = s.Err()

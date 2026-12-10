@@ -230,6 +230,9 @@ func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	} else {
 		var list blockList
 		p.document(&list)
+		for pkg.Again(c) {
+			p.document(&list)
+		}
 		body = list.blocks()
 		c.Close()
 		if err := p.s.Err(); err != nil {
@@ -357,6 +360,9 @@ func (r *reader) load(name string, read func(*xmlscan.Scanner)) {
 		return
 	}
 	read(&s)
+	for r.pkg.Again(c) {
+		read(&s)
+	}
 	c.Close()
 	r.noteErr(name, s.Err())
 }
@@ -416,7 +422,11 @@ func (r *reader) readNotes(name, element string) map[int]note {
 		s := &p.s
 		for {
 			at := s.Offset()
-			if s.Next() == xmlscan.EOF {
+			k := s.Next()
+			if isMarkup(k) {
+				k = p.pastMarkup(k)
+			}
+			if k == xmlscan.EOF {
 				break
 			}
 			if s.Kind() != xmlscan.Start || s.Depth() != 2 {
@@ -471,6 +481,9 @@ func (r *reader) loadWith(name string, s *xmlscan.Scanner, read func()) {
 		return
 	}
 	read()
+	for r.pkg.Again(c) {
+		read()
+	}
 	c.Close()
 	r.noteErr(name, s.Err())
 }
@@ -742,6 +755,7 @@ type Body struct {
 	settings string        // the settings part, if it has document variables
 	extra    stored.Source // the VBA project and custom XML data
 	glossary string        // the glossary document, if a building block has text
+	relsErr  error         // what stopped the main part's relationships being read to their end
 	// Pages is the page count the extended properties give (props.Result),
 	// which the pages of Word's last layout must agree with to be given.
 	Pages int
@@ -755,7 +769,7 @@ type Body struct {
 // what says whether the document has a stored part is read until Read.
 func Open(pkg *opc.Package, main string, opts *gofastcore.Options) *Body {
 	b := &Body{pkg: pkg, main: main, opts: opts}
-	b.settings, b.extra, b.glossary = findStored(pkg, main)
+	b.settings, b.extra, b.glossary, b.relsErr = findStored(pkg, main)
 	b.after = pkg.Budget()
 	return b
 }

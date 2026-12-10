@@ -150,15 +150,15 @@ main branch after v0.14.0 (go-fast-core v0.6.0), with `GOMAXPROCS=4` on
 a machine of 24 threads, it took 4 minutes 41 seconds, its heap reaching
 1,050 MB; the run without the race detector took 26 seconds. The test
 program stops itself if its heap passes a ceiling (4 GiB, 2 GiB under the
-race detector; the run recorded in `soak.json`, the same day and
-version, reached 1,024 MB),
+race detector; the run recorded in `soak.json`, on 2026-12-10 with
+go-fast-core v0.6.4, reached 1,012 MB),
 and does not write out a document of more than 64 MB of text to compare
 it: two files of the set are made to produce that much.
 
 | | Files |
 |---|---|
-| Read | 6,652 (3,331 Word, 3 of them Flat OPC; 1,946 Excel; 1,273 PowerPoint; 63 Visio; 37 SpreadsheetML 2003; 2 WordprocessingML 2003) |
-| Refused, each with a reason | 51 |
+| Read | 6,653 (3,331 Word, 3 of them Flat OPC; 1,947 Excel; 1,273 PowerPoint; 63 Visio; 37 SpreadsheetML 2003; 2 WordprocessingML 2003) |
+| Refused, each with a reason | 50 |
 | Crashes, hangs, invalid documents | 0 |
 
 | Refused because | Files |
@@ -167,7 +167,7 @@ it: two files of the set are made to produce that much.
 | Not an archive at all | 9 |
 | An archive of another format (4 OpenDocument files named `.docx`, a package with only a theme, a plain zip) | 6 |
 | An archive without a readable directory, with too little left to read a document from | 6 |
-| A package whose own structure is damaged | 3 |
+| A package whose own structure is damaged | 2 |
 | Legacy binary format; encryption with a cipher other than AES | 2 |
 
 48 files are archives whose directory cannot be read: cut off before it
@@ -181,12 +181,12 @@ slides. The count is small, and says little about how often it happens:
 a file cut in transit in someone's pipeline is not in anybody's test
 suite.
 
-Among the documents read, 47 have a part that failed (a sheet the
+Among the documents read, 46 have a part that failed (a sheet the
 workbook lists and does not contain, XML that breaks off, a member cut
-short) and 41 have a supporting part or document properties that could
-not be read to the end (`input.stream_damaged`); each says so in its
-warnings. 286 documents have text the file declares hidden,
-and 6 text drawn with no ink.
+short) and 38 have a supporting part, document properties or the
+package's relationships that could not be read to the end
+(`input.stream_damaged`); each says so in its warnings. 286 documents
+have text the file declares hidden, and 6 text drawn with no ink.
 
 The run found one defect: asking for spans changed how consecutive
 paragraphs of code in a Word document were grouped. It is fixed, and
@@ -404,7 +404,7 @@ sheets, 159,654 cells).
 
 Every file of the corpus goes through the command
 (`go test ./cmd/gofastooxml`), with the files embedded in it extracted too:
-773 give a valid document and 15 are refused with a reason (files that
+774 give a valid document and 14 are refused with a reason (files that
 need a password, a legacy binary file, files that are not packages,
 archives with too little left of them).
 

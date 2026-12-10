@@ -224,16 +224,21 @@ func (pg *page) content(ref *pageRef) []opc.Rel {
 		pg.walk(sh, pg.toPage, nil, 0)
 		pg.hold.held.Store(0) // let go
 	}}
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start {
-			continue
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start {
+				continue
+			}
+			switch {
+			case s.Depth() == 1:
+			case s.Is(ns.Visio, "Shapes") && s.Depth() == 2:
+				r.shapes(0)
+			default:
+				s.Skip()
+			}
 		}
-		switch {
-		case s.Depth() == 1:
-		case s.Is(ns.Visio, "Shapes") && s.Depth() == 2:
-			r.shapes(0)
-		default:
-			s.Skip()
+		if !d.pkg.Again(c) {
+			break
 		}
 	}
 	if err := s.Err(); err != nil {

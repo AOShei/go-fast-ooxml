@@ -86,6 +86,10 @@ type Result struct {
 	// Malformed counts the places in what was translated that break a
 	// rule of XML the scanners read past (xmlscan's Stats.Malformed).
 	Malformed xmlscan.Malformed
+	// Doctypes counts the document type declarations with an internal
+	// subset in what was translated, out of place there, which the
+	// scanners passed over unread (xmlscan's Stats.InternalSubsets).
+	Doctypes int
 	// UnreadVBA counts the VBA projects (w:docSuppData, editdata.mso)
 	// that could not be read: not an ActiveMime container, or one whose
 	// compound file could not be found. One that could is a part of the
@@ -154,6 +158,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 		t.invalid += s.Stats.InvalidUTF8
 		t.cuts.AddCuts(&s.Stats)
 		t.malformed.Add(&s.Stats.Malformed)
+		t.doctypes += s.Stats.InternalSubsets
 		s.Release()
 	}
 	doc.closeAll()
@@ -172,7 +177,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 	if t.over {
 		return nil, ErrBudget
 	}
-	res.CharRefs, res.InvalidUTF8, res.Cuts, res.Malformed = t.refs, t.invalid, t.cuts, t.malformed
+	res.CharRefs, res.InvalidUTF8, res.Cuts, res.Malformed, res.Doctypes = t.refs, t.invalid, t.cuts, t.malformed, t.doctypes
 	for _, p := range t.parts {
 		p.closeAll()
 		res.Sections = append(res.Sections, opc.Section{Name: p.name, ContentType: p.contentType, Data: p.buf.Bytes()})
@@ -205,6 +210,7 @@ type translator struct {
 	cuts    xmlscan.Stats     // what the scanners' bounds cut, as Result.Cuts
 
 	malformed xmlscan.Malformed // what breaks a rule of XML, as Result.Malformed
+	doctypes  int               // declarations with an internal subset passed over, as Result.Doctypes
 }
 
 type media struct {
@@ -225,6 +231,7 @@ func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 	t.invalid += s.Stats.InvalidUTF8
 	t.cuts.AddCuts(&s.Stats)
 	t.malformed.Add(&s.Stats.Malformed)
+	t.doctypes += s.Stats.InternalSubsets
 }
 
 // part is a part being written.

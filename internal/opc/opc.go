@@ -152,8 +152,10 @@ func (p *Package) Controls() int {
 }
 
 // RootRels returns the package's own relationships (Rels("")), read the
-// first time they are asked for and kept. The slice is shared: callers
-// do not change it.
+// first time they are asked for and kept, with what stopped them being
+// read to their end: those read before it are returned. The slice is
+// shared: callers do not change it. Main and the properties use what was
+// read; the reader of the file says what stopped it, once.
 func (p *Package) RootRels() ([]Rel, error) {
 	p.rootOnce.Do(func() { p.rootRels, p.rootErr = p.Rels("") })
 	return p.rootRels, p.rootErr
@@ -189,12 +191,11 @@ func Open(r io.ReaderAt, size int64, lim Limits) (*Package, error) {
 
 // visioWithoutTypes reports whether the package's relationships lead to
 // a Visio drawing that is in the archive: what makes a zip archive with
-// no table of content types a Visio package.
+// no table of content types a Visio package. The relationships read
+// before damage are used; the reader says what stopped them
+// (RootRels).
 func (p *Package) visioWithoutTypes() bool {
-	rels, err := p.RootRels()
-	if err != nil {
-		return false
-	}
+	rels, _ := p.RootRels()
 	for _, r := range rels {
 		if !r.External && r.Type == RelVisioDocument && p.Has(r.Target) {
 			return true

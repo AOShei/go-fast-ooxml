@@ -155,6 +155,9 @@ func (d *drawing) load(name string, read func(*xmlscan.Scanner)) {
 		return
 	}
 	read(&s)
+	for d.pkg.Again(c) {
+		read(&s)
+	}
 	c.Close()
 	d.note(name, s.Err())
 }

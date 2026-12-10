@@ -41,11 +41,16 @@ func findGlossary(pkg *opc.Package, rels []opc.Rel) string {
 		}
 		defer c.Close()
 		var buf []byte
-		for s.Next() != xmlscan.EOF {
-			if s.Kind() == xmlscan.Start && s.Is(ns.Word, "t") {
-				if buf = s.AppendText(buf[:0]); len(bytes.TrimSpace(buf)) > 0 {
-					return rel.Target
+		for {
+			for s.Next() != xmlscan.EOF {
+				if s.Kind() == xmlscan.Start && s.Is(ns.Word, "t") {
+					if buf = s.AppendText(buf[:0]); len(bytes.TrimSpace(buf)) > 0 {
+						return rel.Target
+					}
 				}
+			}
+			if !pkg.Again(c) {
+				break
 			}
 		}
 		return ""

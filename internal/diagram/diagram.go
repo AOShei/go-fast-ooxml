@@ -71,6 +71,10 @@ type Diagram struct {
 	// that name nothing of it as text.
 	Programs, NotText int
 	Actions           []gofastcore.Block
+	// RelsErr is what stopped the relationships of the data model being
+	// read to their end, those read before it kept: the caller notes it
+	// under opc.RelsName of the data model's part.
+	RelsErr error
 }
 
 type point struct {
@@ -110,7 +114,9 @@ func Read(pkg *opc.Package, data string, rels map[string]opc.Rel, pal *dml.Palet
 	// The relationships of the data model, by id: a picture that fills a
 	// node is a place, and an action of its text names its target.
 	var own map[string]opc.Rel
-	if list, err := pkg.Rels(data); err == nil && len(list) > 0 {
+	list, relsErr := pkg.Rels(data)
+	d.RelsErr = relsErr
+	if len(list) > 0 {
 		own = make(map[string]opc.Rel, len(list))
 		for _, rel := range list {
 			own[rel.ID] = rel
@@ -118,6 +124,9 @@ func Read(pkg *opc.Package, data string, rels map[string]opc.Rel, pal *dml.Palet
 	}
 	var places outside.Places
 	points, cxns, drawingID := d.model(&s, &places, own)
+	for pkg.Again(c) {
+		points, cxns, drawingID = d.model(&s, &places, own)
+	}
 	d.External = places.Total(own)
 	c.Close()
 	if err := s.Err(); err != nil && len(points) == 0 {
@@ -299,64 +308,69 @@ func (d *Diagram) drawing(pkg *opc.Package, name string, pal *dml.Palette) (map[
 	defer c.Close()
 	out := map[string]drawn{}
 	var t dml.Text
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || !(s.Space() == ns.DiagramDraw && string(s.Local()) == "sp") {
-			continue
-		}
-		// Copied now: the scanner's buffer is reused as the shape is read.
-		v, _ := s.Attr(xmlscan.NoSpace, "modelId")
-		id := string(v)
-		var sh drawn
-		var ink dml.Color
-		unseen := false
-		props := 0
-		depth := s.Depth()
-		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if s.Kind() != xmlscan.Start {
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start || !(s.Space() == ns.DiagramDraw && string(s.Local()) == "sp") {
 				continue
 			}
-			if props > 0 && s.Depth() <= props {
-				props = 0
-			}
-			switch {
-			case s.Space() == ns.DiagramDraw && string(s.Local()) == "cNvPr":
-				if v, ok := s.Attr(xmlscan.NoSpace, "hidden"); ok && (string(v) == "1" || string(v) == "true") {
-					unseen = true
-				}
-			case s.Space() == ns.DiagramDraw && string(s.Local()) == "spPr":
-				props = s.Depth()
-			case props > 0 && s.Is(ns.Draw, "xfrm") && s.Depth() == props+1:
-				sh.box = dml.ReadXfrm(&s)
-			case s.Is(ns.Draw, "fontRef"):
-				ink = dml.ReadColor(&s)
-			case s.Space() == ns.DiagramDraw && string(s.Local()) == "txBody":
-				sh.text = true
-				if pal == nil {
-					s.Skip()
+			// Copied now: the scanner's buffer is reused as the shape is read.
+			v, _ := s.Attr(xmlscan.NoSpace, "modelId")
+			id := string(v)
+			var sh drawn
+			var ink dml.Color
+			unseen := false
+			props := 0
+			depth := s.Depth()
+			for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+				if s.Kind() != xmlscan.Start {
 					continue
 				}
-				t.Palette, t.Chain, t.Base = pal, nil, dml.RunProps{}
-				if ink.IsSet() {
-					t.Base.Ink = dml.Fill{Paint: dml.PaintSolid, Color: ink}
+				if props > 0 && s.Depth() <= props {
+					props = 0
 				}
-				t.Styles, t.Link, t.SlideNumber = false, nil, ""
-				t.Read(&s)
-				t.Removed, t.Unmapped = 0, 0
-				for _, p := range t.Paras {
-					sh.hidden = append(sh.hidden, p.Display)
+				switch {
+				case s.Space() == ns.DiagramDraw && string(s.Local()) == "cNvPr":
+					if v, ok := s.Attr(xmlscan.NoSpace, "hidden"); ok && (string(v) == "1" || string(v) == "true") {
+						unseen = true
+					}
+				case s.Space() == ns.DiagramDraw && string(s.Local()) == "spPr":
+					props = s.Depth()
+				case props > 0 && s.Is(ns.Draw, "xfrm") && s.Depth() == props+1:
+					sh.box = dml.ReadXfrm(&s)
+				case s.Is(ns.Draw, "fontRef"):
+					ink = dml.ReadColor(&s)
+				case s.Space() == ns.DiagramDraw && string(s.Local()) == "txBody":
+					sh.text = true
+					if pal == nil {
+						s.Skip()
+						continue
+					}
+					t.Palette, t.Chain, t.Base = pal, nil, dml.RunProps{}
+					if ink.IsSet() {
+						t.Base.Ink = dml.Fill{Paint: dml.PaintSolid, Color: ink}
+					}
+					t.Styles, t.Link, t.SlideNumber = false, nil, ""
+					t.Read(&s)
+					t.Removed, t.Unmapped = 0, 0
+					for _, p := range t.Paras {
+						sh.hidden = append(sh.hidden, p.Display)
+					}
 				}
+			}
+			if unseen {
+				for i := range sh.hidden {
+					sh.hidden[i] |= gofastcore.DisplayHidden
+				}
+				if len(sh.hidden) == 0 {
+					sh.hidden = []gofastcore.Display{gofastcore.DisplayHidden}
+				}
+			}
+			if id != "" && len(out) < maxPoints {
+				out[id] = sh
 			}
 		}
-		if unseen {
-			for i := range sh.hidden {
-				sh.hidden[i] |= gofastcore.DisplayHidden
-			}
-			if len(sh.hidden) == 0 {
-				sh.hidden = []gofastcore.Display{gofastcore.DisplayHidden}
-			}
-		}
-		if id != "" && len(out) < maxPoints {
-			out[id] = sh
+		if !pkg.Again(c) {
+			break
 		}
 	}
 	return out, s.Err()

@@ -409,98 +409,103 @@ func (pg *page) comments(name string, out []gofastcore.Block) []gofastcore.Block
 	var stack []open
 	var held [][]gofastcore.Block
 	var raw []byte
-	for s.Next() != xmlscan.EOF {
-		switch s.Kind() {
-		case xmlscan.End:
-			if n := len(stack); n > 0 && s.Depth() < stack[n-1].depth {
-				o := stack[n-1]
-				stack = stack[:n-1]
-				if len(stack) == 0 {
-					for _, replies := range held {
-						out = append(out, replies...)
+	for {
+		for s.Next() != xmlscan.EOF {
+			switch s.Kind() {
+			case xmlscan.End:
+				if n := len(stack); n > 0 && s.Depth() < stack[n-1].depth {
+					o := stack[n-1]
+					stack = stack[:n-1]
+					if len(stack) == 0 {
+						for _, replies := range held {
+							out = append(out, replies...)
+						}
+						held = held[:0]
+						if o.anchored && len(out) > o.from {
+							pg.moves = append(pg.moves, move{from: o.from, to: len(out), id: o.id, cp: o.cp})
+						}
 					}
-					held = held[:0]
-					if o.anchored && len(out) > o.from {
-						pg.moves = append(pg.moves, move{from: o.from, to: len(out), id: o.id, cp: o.cp})
-					}
 				}
-			}
-			continue
-		case xmlscan.Start:
-		default:
-			continue
-		}
-		modern := s.Space() == ns.Pres2018
-		switch {
-		case (s.Is(ns.Pres, "cm") || modern && (string(s.Local()) == "cm" || string(s.Local()) == "reply")) && len(stack) >= warn.MaxCommentDepth:
-			pg.lost.Add(warn.CapCommentDepth, 1)
-		case s.Is(ns.Pres, "cm") || modern && (string(s.Local()) == "cm" || string(s.Local()) == "reply"):
-			o := open{depth: s.Depth(), modern: modern, from: len(out), cp: -1}
-			if v, ok := s.Attr(xmlscan.NoSpace, "authorId"); ok {
-				if len(v) <= 64 {
-					o.author = append([]byte(nil), v...)
-				} else {
-					pg.lost.Add(warn.CapCommentAuthorID, 1)
-				}
-			}
-			date, ok := s.Attr(xmlscan.NoSpace, "dt")
-			if !ok {
-				date, ok = s.Attr(xmlscan.NoSpace, "created")
-			}
-			if ok {
-				if len(date) <= 64 {
-					o.date = append([]byte(nil), date...)
-				} else {
-					pg.lost.Add(warn.CapCommentDate, 1)
-				}
-			}
-			stack = append(stack, o)
-			for len(held) < len(stack) {
-				held = append(held, nil)
-			}
-		case len(stack) == 0:
-		case len(stack) == 1 && stack[0].modern && s.Depth() == stack[0].depth+2 && bytes.HasSuffix(s.Local(), []byte("Mk")):
-			// What the comment is anchored to ([MS-PPTX] CT_Comment): in
-			// ac:deMkLst a drawing element, in ac:txMkLst a range of a
-			// shape's text, each after the document's and the slide's
-			// monikers. The last moniker with an id names the shape or
-			// group; ac:txMk gives where the range begins.
-			o := &stack[0]
-			if id, ok := intAttr(s, "id"); ok {
-				o.id, o.anchored = id, true
-			}
-			if string(s.Local()) == "txMk" {
-				if cp, ok := intAttr(s, "cp"); ok && cp >= 0 {
-					o.cp = int(cp)
-				}
-			}
-		case s.Is(ns.Pres, "text"):
-			// The older form: the text as it is.
-			raw = s.AppendText(raw[:0])
-			o := &stack[len(stack)-1]
-			if b := block(raw, o.author, o.date); b.Text != "" {
-				out = append(out, b)
-			}
-		case modern && string(s.Local()) == "txBody":
-			t.Read(s)
-			raw = raw[:0]
-			for i := range t.Paras {
-				if i > 0 {
-					raw = append(raw, '\n')
-				}
-				raw = append(raw, t.Paras[i].Text...)
-			}
-			o := &stack[len(stack)-1]
-			b := block(raw, o.author, o.date)
-			if b.Text == "" {
+				continue
+			case xmlscan.Start:
+			default:
 				continue
 			}
-			if level := len(stack); level == 1 {
-				// The comment itself: before the replies read so far.
-				out = append(out, b)
-			} else {
-				held[level-1] = append(held[level-1], b)
+			modern := s.Space() == ns.Pres2018
+			switch {
+			case (s.Is(ns.Pres, "cm") || modern && (string(s.Local()) == "cm" || string(s.Local()) == "reply")) && len(stack) >= warn.MaxCommentDepth:
+				pg.lost.Add(warn.CapCommentDepth, 1)
+			case s.Is(ns.Pres, "cm") || modern && (string(s.Local()) == "cm" || string(s.Local()) == "reply"):
+				o := open{depth: s.Depth(), modern: modern, from: len(out), cp: -1}
+				if v, ok := s.Attr(xmlscan.NoSpace, "authorId"); ok {
+					if len(v) <= 64 {
+						o.author = append([]byte(nil), v...)
+					} else {
+						pg.lost.Add(warn.CapCommentAuthorID, 1)
+					}
+				}
+				date, ok := s.Attr(xmlscan.NoSpace, "dt")
+				if !ok {
+					date, ok = s.Attr(xmlscan.NoSpace, "created")
+				}
+				if ok {
+					if len(date) <= 64 {
+						o.date = append([]byte(nil), date...)
+					} else {
+						pg.lost.Add(warn.CapCommentDate, 1)
+					}
+				}
+				stack = append(stack, o)
+				for len(held) < len(stack) {
+					held = append(held, nil)
+				}
+			case len(stack) == 0:
+			case len(stack) == 1 && stack[0].modern && s.Depth() == stack[0].depth+2 && bytes.HasSuffix(s.Local(), []byte("Mk")):
+				// What the comment is anchored to ([MS-PPTX] CT_Comment): in
+				// ac:deMkLst a drawing element, in ac:txMkLst a range of a
+				// shape's text, each after the document's and the slide's
+				// monikers. The last moniker with an id names the shape or
+				// group; ac:txMk gives where the range begins.
+				o := &stack[0]
+				if id, ok := intAttr(s, "id"); ok {
+					o.id, o.anchored = id, true
+				}
+				if string(s.Local()) == "txMk" {
+					if cp, ok := intAttr(s, "cp"); ok && cp >= 0 {
+						o.cp = int(cp)
+					}
+				}
+			case s.Is(ns.Pres, "text"):
+				// The older form: the text as it is.
+				raw = s.AppendText(raw[:0])
+				o := &stack[len(stack)-1]
+				if b := block(raw, o.author, o.date); b.Text != "" {
+					out = append(out, b)
+				}
+			case modern && string(s.Local()) == "txBody":
+				t.Read(s)
+				raw = raw[:0]
+				for i := range t.Paras {
+					if i > 0 {
+						raw = append(raw, '\n')
+					}
+					raw = append(raw, t.Paras[i].Text...)
+				}
+				o := &stack[len(stack)-1]
+				b := block(raw, o.author, o.date)
+				if b.Text == "" {
+					continue
+				}
+				if level := len(stack); level == 1 {
+					// The comment itself: before the replies read so far.
+					out = append(out, b)
+				} else {
+					held[level-1] = append(held[level-1], b)
+				}
 			}
+		}
+		if !p.pkg.Again(c) {
+			break
 		}
 	}
 	for _, replies := range held {

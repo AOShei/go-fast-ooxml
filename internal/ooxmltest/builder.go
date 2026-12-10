@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -114,6 +115,7 @@ const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\
 type Package struct {
 	parts []builtPart
 	rels  map[string][]rel // keyed by source part name, "" for the package
+	cut   map[string]bool  // sources whose relationships part breaks off (CutRels)
 }
 
 type builtPart struct {
@@ -153,6 +155,25 @@ func (p *Package) AddBytes(name, contentType string, data []byte) *Package {
 	return p
 }
 
+// Prolog puts text after the XML declaration of the part name, before
+// its root element: a document type declaration, say. The part must have
+// been added.
+func (p *Package) Prolog(name, text string) *Package {
+	for i := range p.parts {
+		if p.parts[i].name != name {
+			continue
+		}
+		data := p.parts[i].data
+		at := 0
+		if bytes.HasPrefix(data, []byte("<?xml")) {
+			at = bytes.Index(data, []byte("?>")) + len("?>")
+		}
+		p.parts[i].data = slices.Concat(data[:at:at], []byte(text), data[at:])
+		return p
+	}
+	panic("ooxmltest: no part " + name)
+}
+
 // Rel adds a relationship from source to target. source is a part name, or
 // "" for the package itself. target is written as given, so it is relative
 // to the directory of source. It returns the relationship id.
@@ -170,6 +191,18 @@ func (p *Package) addRel(source, typ, target string, external bool) string {
 	id := fmt.Sprintf("rId%d", len(p.rels[source])+1)
 	p.rels[source] = append(p.rels[source], rel{id, typ, target, external})
 	return id
+}
+
+// CutRels has the relationships part of source ("" for the package's
+// own) written broken off after its relationships, inside a tag that is
+// never closed: damage a reader reads up to, with the relationships
+// before it.
+func (p *Package) CutRels(source string) *Package {
+	if p.cut == nil {
+		p.cut = map[string]bool{}
+	}
+	p.cut[source] = true
+	return p
 }
 
 // RelID adds a relationship with an id of the caller's choosing, which
@@ -240,7 +273,11 @@ func (p *Package) Bytes() []byte {
 			}
 			fmt.Fprintf(&rb, `<Relationship Id="%s" Type="%s" Target="%s"%s/>`, r.id, r.typ, EscapeXML(r.target), mode)
 		}
-		rb.WriteString(`</Relationships>`)
+		if p.cut[s] {
+			rb.WriteString(`<Relationship Id="rIdCut" Type="`)
+		} else {
+			rb.WriteString(`</Relationships>`)
+		}
 		name := "_rels/.rels" // the package's own relationships
 		if s != "" {
 			name = path.Join(path.Dir(s), "_rels", path.Base(s)+".rels")

@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/media"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/ns"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/opc"
@@ -253,6 +254,14 @@ func (f *File) open(first bool) (*session, error) {
 		for _, name := range meta.Damaged {
 			warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged,
 				"the document properties ("+clean.Label(name)+") could not be read to their end; the properties read before the damage are kept")
+		}
+		// The package's own relationships name the main part and the
+		// properties (Main, props.Read), which use those read before
+		// damage. The decompression budget running out in them stops
+		// Main, and the file is not read.
+		if _, err := pkg.RootRels(); err != nil && !errors.Is(err, opc.ErrBudget) {
+			warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged,
+				"the package's relationships ("+opc.RelsName("")+") could not be read to their end; the relationships read before the damage are used")
 		}
 		f.opened = append(f.opened, meta.Warnings()...)
 		if meta.Removed > 0 {
@@ -876,9 +885,10 @@ func (f *File) Warnings() []gofastcore.Warning {
 // replacedWarnings are the warnings of what the scanners read as U+FFFD
 // in the parts read so far: character references to no character, and
 // bytes that are not UTF-8; of what their bounds cut; and of what they
-// read past that breaks a rule of XML, kept as written, with what
-// go-fast-core's opc counted in the table of content types and the
-// relationships parts it read (CountReplaced).
+// read past that breaks a rule of XML, kept as written, and of the
+// document type declarations with an internal subset passed over unread,
+// with what go-fast-core's opc counted in the table of content types and
+// the relationships parts it read (CountReplaced).
 func (f *File) replacedWarnings() []gofastcore.Warning {
 	n := f.replaced.Total()
 	var w []gofastcore.Warning
@@ -904,6 +914,9 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 			what = "place"
 		}
 		repaired = append(repaired, fmt.Sprintf("%d %s where the markup around the parts is not well formed read leniently (for example, an end tag that does not match the element open)", n.Lenient, what))
+	}
+	if msg := xmlscan.InternalSubsetMessage(n.Doctypes); msg != "" {
+		repaired = append(repaired, msg)
 	}
 	if msg := n.Malformed.Message(); msg != "" {
 		repaired = append(repaired, msg)

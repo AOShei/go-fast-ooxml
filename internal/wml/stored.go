@@ -26,9 +26,11 @@ const maxVariables = warn.MaxVariables
 // findStored names what the stored part is read from: the settings part,
 // if it has document variables, the glossary document, if a building
 // block has text, and the package's VBA project, custom XML data and
-// data after the end of the archive.
-func findStored(pkg *opc.Package, main string) (settings string, extra stored.Source, glossary string) {
-	rels, _ := pkg.Rels(main)
+// data after the end of the archive. relsErr is what stopped the main
+// part's relationships being read to their end, those read before it
+// used.
+func findStored(pkg *opc.Package, main string) (settings string, extra stored.Source, glossary string, relsErr error) {
+	rels, relsErr := pkg.Rels(main)
 	extra = stored.Find(pkg, rels)
 	glossary = findGlossary(pkg, rels)
 	for _, rel := range rels {
@@ -41,23 +43,32 @@ func findStored(pkg *opc.Package, main string) (settings string, extra stored.So
 			continue
 		}
 		found := false
-		for s.Next() != xmlscan.EOF && !found {
-			if s.Kind() == xmlscan.Start && s.Depth() == 2 {
-				found = s.Is(ns.Word, "docVars")
-				s.Skip()
+		for {
+			for s.Next() != xmlscan.EOF && !found {
+				if s.Kind() == xmlscan.Start && s.Depth() == 2 {
+					found = s.Is(ns.Word, "docVars")
+					s.Skip()
+				}
+			}
+			if !pkg.Again(c) {
+				break
 			}
 		}
 		c.Close()
 		if found {
-			return rel.Target, extra, glossary
+			return rel.Target, extra, glossary, relsErr
 		}
 	}
-	return "", extra, glossary
+	return "", extra, glossary, relsErr
 }
 
 // readStored reads the stored part, which is numbered 2.
 func (b *Body) readStored(ctx context.Context) *unit.Result {
 	p := stored.NewPart(ctx, 2)
+	// What it is read from is found through the main part's
+	// relationships: what stopped them being read is said with it, and
+	// with the body, which reads them too (Summary names a part once).
+	p.Note(opc.RelsName(b.main), b.relsErr)
 	if b.settings != "" {
 		var s xmlscan.Scanner
 		c, err := b.pkg.Scan(b.settings, &s, scanOptions)
@@ -65,30 +76,35 @@ func (b *Body) readStored(ctx context.Context) *unit.Result {
 			p.Damaged = append(p.Damaged, b.settings)
 		} else {
 			n := 0
-			for s.Next() != xmlscan.EOF && !p.Full() {
-				if s.Kind() != xmlscan.Start || !s.Is(ns.Word, "docVar") || s.Depth() != 3 {
-					continue
+			for {
+				for s.Next() != xmlscan.EOF && !p.Full() {
+					if s.Kind() != xmlscan.Start || !s.Is(ns.Word, "docVar") || s.Depth() != 3 {
+						continue
+					}
+					if n >= maxVariables {
+						p.Lost.Add(warn.CapVariables, 1)
+						continue
+					}
+					n++
+					name, _ := s.Attr(ns.Word, "name")
+					label := p.Lost.Name(string(name))
+					val, _ := s.Attr(ns.Word, "val")
+					value, _ := clean.String(val, clean.Prose)
+					text := label + ": " + value
+					switch {
+					case value == "" && label == "":
+						continue
+					case value == "":
+						text = label
+					case label == "":
+						text = value
+					}
+					p.Add(gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text,
+						Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredDocumentVariable, gofastcore.AttrName: label}})
 				}
-				if n >= maxVariables {
-					p.Lost.Add(warn.CapVariables, 1)
-					continue
+				if !b.pkg.Again(c) {
+					break
 				}
-				n++
-				name, _ := s.Attr(ns.Word, "name")
-				label := p.Lost.Name(string(name))
-				val, _ := s.Attr(ns.Word, "val")
-				value, _ := clean.String(val, clean.Prose)
-				text := label + ": " + value
-				switch {
-				case value == "" && label == "":
-					continue
-				case value == "":
-					text = label
-				case label == "":
-					text = value
-				}
-				p.Add(gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text,
-					Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredDocumentVariable, gofastcore.AttrName: label}})
 			}
 			c.Close()
 			if s.Err() != nil {

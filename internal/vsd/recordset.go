@@ -128,66 +128,71 @@ func (d *drawing) recordset(set recordset, p *stored.Part) {
 		rows = append(rows, head)
 		return true
 	}
-	for !stop && s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start {
-			continue
-		}
-		switch {
-		case s.Is(ns.ADOSchema, "AttributeType") && !started:
-			key, _ := s.Attr(xmlscan.NoSpace, "name")
-			label, ok := s.Attr(ns.ADORowset, "name")
-			if !ok || len(label) == 0 {
-				label = key
-			}
-			if _, dup := keys[string(key)]; dup || len(key) == 0 {
-				s.Skip()
+	for {
+		for !stop && s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start {
 				continue
 			}
-			if len(head) >= maxRecordColumns {
-				p.Lost.Add(warn.CapRecordColumns, 1)
-				s.Skip()
-				continue
-			}
-			keys[string(key)] = len(head)
-			h, _ := clean.String(label, clean.Prose)
-			head = append(head, p.Lost.Label(h))
-			s.Skip()
-		case s.Is(ns.ADORow, "row"):
-			if len(head) == 0 {
-				s.Skip()
-				continue
-			}
-			if !start() {
-				stop = true
-				continue
-			}
-			row := make([]string, len(head))
-			n := 0
-			for i := 0; i < s.NumAttr(); i++ {
-				space, local, value := s.AttrAt(i)
-				if space != xmlscan.NoSpace {
+			switch {
+			case s.Is(ns.ADOSchema, "AttributeType") && !started:
+				key, _ := s.Attr(xmlscan.NoSpace, "name")
+				label, ok := s.Attr(ns.ADORowset, "name")
+				if !ok || len(label) == 0 {
+					label = key
+				}
+				if _, dup := keys[string(key)]; dup || len(key) == 0 {
+					s.Skip()
 					continue
 				}
-				if j, ok := keys[string(local)]; ok {
-					row[j], _ = clean.String(value, clean.Prose)
+				if len(head) >= maxRecordColumns {
+					p.Lost.Add(warn.CapRecordColumns, 1)
+					s.Skip()
+					continue
 				}
+				keys[string(key)] = len(head)
+				h, _ := clean.String(label, clean.Prose)
+				head = append(head, p.Lost.Label(h))
+				s.Skip()
+			case s.Is(ns.ADORow, "row"):
+				if len(head) == 0 {
+					s.Skip()
+					continue
+				}
+				if !start() {
+					stop = true
+					continue
+				}
+				row := make([]string, len(head))
+				n := 0
+				for i := 0; i < s.NumAttr(); i++ {
+					space, local, value := s.AttrAt(i)
+					if space != xmlscan.NoSpace {
+						continue
+					}
+					if j, ok := keys[string(local)]; ok {
+						row[j], _ = clean.String(value, clean.Prose)
+					}
+				}
+				for _, x := range row {
+					n += gofastcore.CellCost + len(x)
+				}
+				s.Skip()
+				if !room.Take(n) {
+					p.Cut()
+					stop = true
+					continue
+				}
+				if k := int64(len(head)); d.cells.Add(-k) < 0 {
+					d.cells.Add(k)
+					p.Limit("the limit on table cells was reached; data recordsets are cut off there")
+					stop = true
+					continue
+				}
+				rows = append(rows, row)
 			}
-			for _, x := range row {
-				n += gofastcore.CellCost + len(x)
-			}
-			s.Skip()
-			if !room.Take(n) {
-				p.Cut()
-				stop = true
-				continue
-			}
-			if k := int64(len(head)); d.cells.Add(-k) < 0 {
-				d.cells.Add(k)
-				p.Limit("the limit on table cells was reached; data recordsets are cut off there")
-				stop = true
-				continue
-			}
-			rows = append(rows, row)
+		}
+		if !d.pkg.Again(c) {
+			break
 		}
 	}
 	if !stop {

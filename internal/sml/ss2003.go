@@ -152,6 +152,9 @@ func OpenSS(pkg *opc.Package, layout *SSLayout, opts *gofastcore.Options, cfg Co
 			return
 		}
 		read(&s)
+		for pkg.Again(c) {
+			read(&s)
+		}
 		c.Close()
 		switch err := s.Err(); {
 		case err == nil:

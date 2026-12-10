@@ -191,9 +191,7 @@ func (b *Book) cacheOutside(target string, src *cacheSource, bin bool) cacheOuts
 		o.conn, o.bin = src.conn, bin
 	}
 	rels, err := b.wb.pkg.Rels(target)
-	if err != nil {
-		b.damaged = append(b.damaged, opc.RelsName(target))
-	}
+	b.note(opc.RelsName(target), err)
 	for _, rel := range rels {
 		if !outside.Counts(rel) {
 			continue
@@ -240,31 +238,36 @@ func (b *Book) connections(rels []opc.Rel, caches []cacheOutside) (out map[strin
 			continue
 		}
 		cur, in := "", false // the connection being read, and whether it is wanted
-		for s.Next() != xmlscan.EOF {
-			if s.Kind() != xmlscan.Start {
-				continue
+		for {
+			for s.Next() != xmlscan.EOF {
+				if s.Kind() != xmlscan.Start {
+					continue
+				}
+				switch {
+				case s.Depth() == 2 && s.Is(ns.Sheet, "connection"):
+					v, _ := s.Attr(xmlscan.NoSpace, "id")
+					cur = string(v)
+					_, seen := out[cur]
+					in = wanted[cur] && !seen // the first of an id is the one
+					if in {
+						out[cur] = true
+					}
+				case !in:
+				case s.Is(ns.Sheet, "dbPr"):
+					v, _ := s.Attr(xmlscan.NoSpace, "connection")
+					if inFile(string(v)) {
+						out[cur] = false
+					}
+				case s.Is(ns.Sheet2010, "connection"):
+					if v, ok := s.Attr(xmlscan.NoSpace, "model"); ok && (string(v) == "1" || string(v) == "true") {
+						out[cur] = false // the data model
+					}
+				case s.Is(ns.Sheet2010, "rangePr"):
+					out[cur] = false // a range of the workbook
+				}
 			}
-			switch {
-			case s.Depth() == 2 && s.Is(ns.Sheet, "connection"):
-				v, _ := s.Attr(xmlscan.NoSpace, "id")
-				cur = string(v)
-				_, seen := out[cur]
-				in = wanted[cur] && !seen // the first of an id is the one
-				if in {
-					out[cur] = true
-				}
-			case !in:
-			case s.Is(ns.Sheet, "dbPr"):
-				v, _ := s.Attr(xmlscan.NoSpace, "connection")
-				if inFile(string(v)) {
-					out[cur] = false
-				}
-			case s.Is(ns.Sheet2010, "connection"):
-				if v, ok := s.Attr(xmlscan.NoSpace, "model"); ok && (string(v) == "1" || string(v) == "true") {
-					out[cur] = false // the data model
-				}
-			case s.Is(ns.Sheet2010, "rangePr"):
-				out[cur] = false // a range of the workbook
+			if !b.wb.pkg.Again(closer) {
+				break
 			}
 		}
 		closer.Close()
@@ -304,56 +307,61 @@ func (b *Book) xmlSource(target string) (src cacheSource, ok bool) {
 		return src, false
 	}
 	defer closer.Close()
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start {
-			continue
-		}
-		switch {
-		case s.Is(ns.Sheet, "cacheSource"):
-			if v, ok := s.Attr(xmlscan.NoSpace, "type"); ok {
-				src.typ = string(v)
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start {
+				continue
 			}
-			if v, ok := s.Attr(xmlscan.NoSpace, "connectionId"); ok {
-				src.conn, src.hasConn = string(v), true
-			}
-		case s.Is(ns.Sheet, "worksheetSource"):
-			if v, ok := s.Attr(xmlscan.NoSpace, "sheet"); ok {
-				src.sheet = string(v)
-			}
-			if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
-				src.name = string(v)
-			}
-			if id, ok := s.Attr(ns.Rel, "id"); ok {
-				src.external = true
-				src.ids = append(src.ids, string(id))
-			}
-		case s.Is(ns.Sheet, "rangeSet"):
-			if id, ok := s.Attr(ns.Rel, "id"); ok {
-				src.external = true
-				if len(src.ids) < 256 {
+			switch {
+			case s.Is(ns.Sheet, "cacheSource"):
+				if v, ok := s.Attr(xmlscan.NoSpace, "type"); ok {
+					src.typ = string(v)
+				}
+				if v, ok := s.Attr(xmlscan.NoSpace, "connectionId"); ok {
+					src.conn, src.hasConn = string(v), true
+				}
+			case s.Is(ns.Sheet, "worksheetSource"):
+				if v, ok := s.Attr(xmlscan.NoSpace, "sheet"); ok {
+					src.sheet = string(v)
+				}
+				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
+					src.name = string(v)
+				}
+				if id, ok := s.Attr(ns.Rel, "id"); ok {
+					src.external = true
 					src.ids = append(src.ids, string(id))
 				}
-			}
-			if v, ok := s.Attr(xmlscan.NoSpace, "sheet"); ok && len(src.consolidation) < 256 {
-				src.consolidation = append(src.consolidation, string(v))
-			}
-		case s.Is(ns.Sheet, "cacheField"):
-			// A calculated field has a formula; what it holds of
-			// values is not wanted here.
-			if f, ok := s.Attr(xmlscan.NoSpace, "formula"); ok {
-				formula, _ := clean.String(f, clean.Prose)
-				n, _ := s.Attr(xmlscan.NoSpace, "name")
-				switch {
-				case formula == "":
-				case len(b.calculated) >= maxCalculated:
-					b.lost.Add(warn.CapCalculated, 1)
-				default:
-					b.calculated = append(b.calculated, calcField{name: b.lost.Name(string(n)), formula: strings.TrimPrefix(formula, "=")})
+			case s.Is(ns.Sheet, "rangeSet"):
+				if id, ok := s.Attr(ns.Rel, "id"); ok {
+					src.external = true
+					if len(src.ids) < 256 {
+						src.ids = append(src.ids, string(id))
+					}
 				}
+				if v, ok := s.Attr(xmlscan.NoSpace, "sheet"); ok && len(src.consolidation) < 256 {
+					src.consolidation = append(src.consolidation, string(v))
+				}
+			case s.Is(ns.Sheet, "cacheField"):
+				// A calculated field has a formula; what it holds of
+				// values is not wanted here.
+				if f, ok := s.Attr(xmlscan.NoSpace, "formula"); ok {
+					formula, _ := clean.String(f, clean.Prose)
+					n, _ := s.Attr(xmlscan.NoSpace, "name")
+					switch {
+					case formula == "":
+					case len(b.calculated) >= maxCalculated:
+						b.lost.Add(warn.CapCalculated, 1)
+					default:
+						b.calculated = append(b.calculated, calcField{name: b.lost.Name(string(n)), formula: strings.TrimPrefix(formula, "=")})
+					}
+				}
+				s.Skip()
+			case s.Is(ns.Sheet, "extLst"), s.Is(ns.Sheet, "cacheHierarchies"), s.Is(ns.Sheet, "kpis"), s.Is(ns.Sheet, "dimensions"):
+				s.Skip()
 			}
-			s.Skip()
-		case s.Is(ns.Sheet, "extLst"), s.Is(ns.Sheet, "cacheHierarchies"), s.Is(ns.Sheet, "kpis"), s.Is(ns.Sheet, "dimensions"):
-			s.Skip()
+		}
+		if !b.wb.pkg.Again(closer) {
+			break
 		}
 	}
 	return src, true
@@ -367,7 +375,8 @@ func (b *Book) tableNames() map[string]bool {
 		if ref.target == "" || !b.wb.pkg.Has(ref.target) {
 			continue
 		}
-		rels, _ := b.wb.pkg.Rels(ref.target)
+		rels, err := b.wb.pkg.Rels(ref.target)
+		b.note(opc.RelsName(ref.target), err)
 		for _, rel := range rels {
 			if rel.External || !ns.IsRel(rel.Type, ns.RelTable) || !b.wb.pkg.Has(rel.Target) {
 				continue
@@ -380,16 +389,21 @@ func (b *Book) tableNames() map[string]bool {
 			if err != nil {
 				continue
 			}
-			for s.Next() != xmlscan.EOF {
-				if s.Kind() != xmlscan.Start {
-					continue
-				}
-				for _, attr := range []string{"name", "displayName"} {
-					if v, ok := s.Attr(xmlscan.NoSpace, attr); ok {
-						out[strings.ToLower(string(v))] = true
+			for {
+				for s.Next() != xmlscan.EOF {
+					if s.Kind() != xmlscan.Start {
+						continue
 					}
+					for _, attr := range []string{"name", "displayName"} {
+						if v, ok := s.Attr(xmlscan.NoSpace, attr); ok {
+							out[strings.ToLower(string(v))] = true
+						}
+					}
+					break
 				}
-				break
+				if !b.wb.pkg.Again(closer) {
+					break
+				}
 			}
 			closer.Close()
 		}
@@ -424,19 +438,23 @@ type cacheField struct {
 }
 
 // anyCacheFields is cacheFields for a definition in XML or in records.
-func (b *Book) anyCacheFields(target string, lost *warn.Lost) ([]cacheField, string, error) {
+// note notes what stopped the definition's relationships being read to
+// their end.
+func (b *Book) anyCacheFields(target string, lost *warn.Lost, note func(string, error)) ([]cacheField, string, error) {
 	if binary(b.wb.pkg, target) {
-		return b.binaryFields(target, lost)
+		return b.binaryFields(target, lost, note)
 	}
-	return b.cacheFields(target, lost)
+	return b.cacheFields(target, lost, note)
 }
 
 // cacheTable reads a cache whose source is gone: a table with the names
 // of its fields in the header row and a row for each record, taking from
 // room as it goes. A cache that keeps no records gives the values each
-// field takes, a column each. cut reports that the budget ran out.
-func (b *Book) cacheTable(c pivotCache, room *gofastcore.TextBudget, lost *warn.Lost) (block gofastcore.Block, ok, cut, damaged bool) {
-	fields, records, err := b.anyCacheFields(c.target, lost)
+// field takes, a column each. cut reports that the budget ran out. note
+// notes what stopped the definition's relationships being read to their
+// end.
+func (b *Book) cacheTable(c pivotCache, room *gofastcore.TextBudget, lost *warn.Lost, note func(string, error)) (block gofastcore.Block, ok, cut, damaged bool) {
+	fields, records, err := b.anyCacheFields(c.target, lost, note)
 	if err != nil {
 		damaged = true
 	}
@@ -502,8 +520,9 @@ func (b *Book) cacheTable(c pivotCache, room *gofastcore.TextBudget, lost *warn.
 
 // cacheFields reads the fields of a cache's definition, and names its
 // records part.
-func (b *Book) cacheFields(target string, lost *warn.Lost) (fields []cacheField, records string, err error) {
-	rels, _ := b.wb.pkg.Rels(target)
+func (b *Book) cacheFields(target string, lost *warn.Lost, note func(string, error)) (fields []cacheField, records string, err error) {
+	rels, relsErr := b.wb.pkg.Rels(target)
+	note(opc.RelsName(target), relsErr)
 	byID := map[string]opc.Rel{}
 	for _, rel := range rels {
 		byID[rel.ID] = rel
@@ -515,50 +534,55 @@ func (b *Book) cacheFields(target string, lost *warn.Lost) (fields []cacheField,
 	}
 	defer closer.Close()
 	items := 0
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start {
-			continue
-		}
-		switch {
-		case s.Is(ns.Sheet, "pivotCacheDefinition"):
-			if id, ok := s.Attr(ns.Rel, "id"); ok {
-				if rel, ok := byID[string(id)]; ok && !rel.External && ns.IsRel(rel.Type, relPivotRecords) {
-					records = rel.Target
-				}
-			}
-		case s.Is(ns.Sheet, "cacheField"):
-			if len(fields) >= maxCacheFields {
-				lost.Add(warn.CapPivotFields, 1)
-				s.Skip()
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start {
 				continue
 			}
-			var f cacheField
-			if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
-				f.name, _ = clean.String(v, clean.Prose)
-			}
-			depth := s.Depth()
-			for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-				if s.Kind() != xmlscan.Start {
-					continue
+			switch {
+			case s.Is(ns.Sheet, "pivotCacheDefinition"):
+				if id, ok := s.Attr(ns.Rel, "id"); ok {
+					if rel, ok := byID[string(id)]; ok && !rel.External && ns.IsRel(rel.Type, relPivotRecords) {
+						records = rel.Target
+					}
 				}
-				if s.Depth() == depth+1 && !s.Is(ns.Sheet, "sharedItems") {
-					s.Skip() // groups of values, formulas: not values records name
-					continue
-				}
-				if s.Depth() != depth+2 {
-					continue
-				}
-				if items >= maxSharedItems {
-					lost.Add(warn.CapPivotItems, 1)
+			case s.Is(ns.Sheet, "cacheField"):
+				if len(fields) >= maxCacheFields {
+					lost.Add(warn.CapPivotFields, 1)
 					s.Skip()
 					continue
 				}
-				items++
-				f.items = append(f.items, b.cacheValue(&s, lost))
+				var f cacheField
+				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok {
+					f.name, _ = clean.String(v, clean.Prose)
+				}
+				depth := s.Depth()
+				for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+					if s.Kind() != xmlscan.Start {
+						continue
+					}
+					if s.Depth() == depth+1 && !s.Is(ns.Sheet, "sharedItems") {
+						s.Skip() // groups of values, formulas: not values records name
+						continue
+					}
+					if s.Depth() != depth+2 {
+						continue
+					}
+					if items >= maxSharedItems {
+						lost.Add(warn.CapPivotItems, 1)
+						s.Skip()
+						continue
+					}
+					items++
+					f.items = append(f.items, b.cacheValue(&s, lost))
+				}
+				fields = append(fields, f)
+			case s.Is(ns.Sheet, "extLst"):
+				s.Skip()
 			}
-			fields = append(fields, f)
-		case s.Is(ns.Sheet, "extLst"):
-			s.Skip()
+		}
+		if !b.wb.pkg.Again(closer) {
+			break
 		}
 	}
 	return fields, records, s.Err()
@@ -598,31 +622,36 @@ func (b *Book) cacheRecords(target string, fields []cacheField, add func([]strin
 		return false, err
 	}
 	defer closer.Close()
-	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || !s.Is(ns.Sheet, "r") {
-			continue
-		}
-		row := make([]string, len(fields))
-		i := 0
-		depth := s.Depth()
-		for s.Next() != xmlscan.EOF && s.Depth() >= depth {
-			if s.Kind() != xmlscan.Start || s.Depth() != depth+1 {
+	for {
+		for s.Next() != xmlscan.EOF {
+			if s.Kind() != xmlscan.Start || !s.Is(ns.Sheet, "r") {
 				continue
 			}
-			if i < len(row) {
-				if string(s.Local()) == "x" {
-					// A value of the field's shared items, by number.
-					if v, ok := intAttr(&s, "v"); ok && v >= 0 && v < len(fields[i].items) {
-						row[i] = fields[i].items[v]
-					}
-				} else {
-					row[i] = b.cacheValue(&s, lost)
+			row := make([]string, len(fields))
+			i := 0
+			depth := s.Depth()
+			for s.Next() != xmlscan.EOF && s.Depth() >= depth {
+				if s.Kind() != xmlscan.Start || s.Depth() != depth+1 {
+					continue
 				}
+				if i < len(row) {
+					if string(s.Local()) == "x" {
+						// A value of the field's shared items, by number.
+						if v, ok := intAttr(&s, "v"); ok && v >= 0 && v < len(fields[i].items) {
+							row[i] = fields[i].items[v]
+						}
+					} else {
+						row[i] = b.cacheValue(&s, lost)
+					}
+				}
+				i++
 			}
-			i++
+			if !add(row) {
+				return true, s.Err()
+			}
 		}
-		if !add(row) {
-			return true, s.Err()
+		if !b.wb.pkg.Again(closer) {
+			break
 		}
 	}
 	return false, s.Err()

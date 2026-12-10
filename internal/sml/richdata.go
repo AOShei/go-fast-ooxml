@@ -30,8 +30,9 @@ const maxRichValues = warn.MaxRichValues
 
 // loadCellImages reads, from the workbook's relationships, what each value
 // metadata record that stands for a picture in a cell names: wb.cellImages
-// by the record's number (vm, from 1). load reads a part.
-func (wb *workbook) loadCellImages(rels []opc.Rel, load func(string, func(*xmlscan.Scanner))) {
+// by the record's number (vm, from 1). load reads a part; note notes what
+// stopped a part's relationships being read to their end.
+func (wb *workbook) loadCellImages(rels []opc.Rel, load func(string, func(*xmlscan.Scanner)), note func(string, error)) {
 	var metadata, values, structures, valueRels string
 	for _, rel := range rels {
 		switch {
@@ -137,7 +138,8 @@ func (wb *workbook) loadCellImages(rels []opc.Rel, load func(string, func(*xmlsc
 		}
 	})
 	relList, err := wb.pkg.Rels(valueRels)
-	if err != nil && len(relList) == 0 {
+	note(opc.RelsName(valueRels), err)
+	if len(relList) == 0 {
 		return
 	}
 	byID := make(map[string]string, len(relList))

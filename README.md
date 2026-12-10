@@ -63,11 +63,11 @@ read as before. The document is the same with any number of workers
 ([`bench/README.md`](bench/README.md)).
 
 On the 788 real files of the corpus, which include damaged, encrypted and
-hostile ones, this library reads 773 and refuses 15 with a reason: seven
+hostile ones, this library reads 774 and refuses 14 with a reason: seven
 need a password, four are archives too damaged to read, and the rest are
-other formats, a legacy `.xls`, a document type declaration and a cipher
-other than AES. None makes it crash or hang. The same holds for 5,915 more
-from other projects' test suites ([`bench/README.md`](bench/README.md)).
+other formats, a legacy `.xls` and a cipher other than AES. None makes it
+crash or hang. The same holds for 5,915 more from other projects' test
+suites ([`bench/README.md`](bench/README.md)).
 
 ### A batch of files in one process
 
@@ -268,6 +268,23 @@ with warnings that say what could not.
   on. A reference that long is kept as written; a processing instruction
   or document type declaration that long is passed over, as the reader
   passes over one that fits.
+- **A document type declaration is passed over: nothing it declares is
+  read.** No entity is expanded but the five of XML, and nothing it names
+  outside the file is fetched; a reference to an entity it declares is
+  kept as written. go-fast-core's scanner stops at the first one, before
+  the root element, if it declares anything (an internal subset): the
+  part is then read again from its start, with the scanner giving comments,
+  processing instructions and the declaration as tokens, which the
+  readers pass over, so that the part is read whole. One out of place,
+  inside the root element or after another, the scanner passes over
+  where it is, and the part is read on. The document says so with `input.repaired` (severity warning), in
+  go-fast-core's words: "1 document type declaration with an internal
+  subset passed over: nothing it declares is read, so a reference to an
+  entity it declares is kept as written and counted as one to an entity
+  not declared", each part's declarations counted once. A file that is
+  one XML file (Flat OPC, SpreadsheetML and WordprocessingML 2003) is read
+  the same way. Up to v0.14.0 such a part was lost and such a file
+  refused.
 - **One warning for each shared code on a document**, as go-fast-core
   asks: `input.active_content` names every kind the file holds in core's
   words (`ActiveContentMessage`): "12 actions that start a program, open
@@ -357,7 +374,10 @@ with warnings that say what could not.
   read to their end, and drawings that name a chart or diagram the file
   does not have, are one `input.stream_damaged` warning each, with how many
   and the first eight: "12 parts could not be read to their end (a, b,
-  …, and 4 more)". Core keeps at most 1,000 warnings on a part or a
+  …, and 4 more)". A relationships part that breaks off is one of
+  them, named once, and the relationships read before the damage are
+  used; the package's own (`_rels/.rels`) has a message of its own.
+  Core keeps at most 1,000 warnings on a part or a
   document and counts the rest in `warnings.omitted`.
 
 **A part at a time.** `Open` gives a `File`, which reads a part when it is
@@ -487,8 +507,7 @@ fails as that part, as in an archive. A file cut short is read up to the
 last complete part, with an `input.repaired` warning saying where it
 breaks off. A file in UTF-16 or a single-byte encoding is converted to
 UTF-8 in memory first (Office writes UTF-8). A document type declaration
-is refused, as everywhere, unless it declares nothing (no internal
-subset), which is passed over.
+is passed over, as in every part: nothing it declares is read.
 
 ### SpreadsheetML 2003
 

@@ -114,7 +114,7 @@ func (b *Book) readStored(ctx context.Context) *unit.Result {
 		if c.gone == "" {
 			continue
 		}
-		block, ok, full, damaged := b.cacheTable(c, p.Room(), &p.Lost)
+		block, ok, full, damaged := b.cacheTable(c, p.Room(), &p.Lost, p.Note)
 		if damaged {
 			p.Damaged = append(p.Damaged, c.target)
 		}
@@ -155,24 +155,29 @@ func (b *Book) macroCode(target string, room int64, lost *warn.Lost) (string, bo
 	}
 	defer c.Close()
 	var ref []byte
-	for s.Next() != xmlscan.EOF && int64(sb.Len()) < room {
-		if s.Kind() != xmlscan.Start {
-			continue
-		}
-		switch {
-		case s.Is(ns.Sheet, "c"):
-			v, _ := s.Attr(xmlscan.NoSpace, "r")
-			ref = append(ref[:0], v...)
-		case s.Is(ns.Sheet, "f"):
-			b.raw = s.AppendText(b.raw[:0])
-			if f := verbatim(b.raw, lost); f != "" {
-				if sb.Len() > 0 {
-					sb.WriteByte('\n')
-				}
-				sb.WriteString(lost.Label(string(ref)))
-				sb.WriteString("\t=")
-				sb.WriteString(strings.ReplaceAll(f, "\n", " "))
+	for {
+		for s.Next() != xmlscan.EOF && int64(sb.Len()) < room {
+			if s.Kind() != xmlscan.Start {
+				continue
 			}
+			switch {
+			case s.Is(ns.Sheet, "c"):
+				v, _ := s.Attr(xmlscan.NoSpace, "r")
+				ref = append(ref[:0], v...)
+			case s.Is(ns.Sheet, "f"):
+				b.raw = s.AppendText(b.raw[:0])
+				if f := verbatim(b.raw, lost); f != "" {
+					if sb.Len() > 0 {
+						sb.WriteByte('\n')
+					}
+					sb.WriteString(lost.Label(string(ref)))
+					sb.WriteString("\t=")
+					sb.WriteString(strings.ReplaceAll(f, "\n", " "))
+				}
+			}
+		}
+		if !b.wb.pkg.Again(c) {
+			break
 		}
 	}
 	if s.Err() != nil {

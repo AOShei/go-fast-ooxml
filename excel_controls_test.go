@@ -112,6 +112,23 @@ func TestExcelHeadersAndFooters(t *testing.T) {
 // xl/metadata.xml, xl/richData) is an image block at the cell, beside the
 // value the cell keeps for older programs (#VALUE!).
 func TestExcelPicturesInCells(t *testing.T) {
+	doc := excel(t, picturesInCells(t), nil)
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		line := fmt.Sprintf("%s %s %q", b.Kind, b.Loc.Range, b.Text)
+		if b.Image != nil {
+			line += " " + b.Image.ID
+		}
+		got = append(got, line)
+	}
+	want := []string{`table A1:C2 ""`, `image B2 "" xl/media/image1.png`, `image C2 "A red square" xl/media/image1.png`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+	}
+}
+
+// picturesInCells is a workbook with two pictures placed in cells.
+func picturesInCells(t *testing.T) *ooxmltest.Package {
 	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: xlRow(1, xlStr("A1", "Logo")) +
 		`<row r="2"><c r="B2" t="e" vm="1"><v>#VALUE!</v></c><c r="C2" t="e" vm="2"><v>#VALUE!</v></c></row>`})
 	const rd = "http://schemas.microsoft.com/office/2017/06/relationships/"
@@ -132,17 +149,5 @@ func TestExcelPicturesInCells(t *testing.T) {
 		`<richValueRels xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel" xmlns:r="`+ooxmltest.NSRel+`"><rel r:id="rId1"/></richValueRels>`)
 	pkg.Rel("xl/richData/richValueRel.xml", ooxmltest.RelImage, "../media/image1.png")
 	pkg.AddBytes("xl/media/image1.png", "image/png", pngBytes(t, 3, 2))
-	doc := excel(t, pkg, nil)
-	var got []string
-	for _, b := range doc.Parts[0].Blocks {
-		line := fmt.Sprintf("%s %s %q", b.Kind, b.Loc.Range, b.Text)
-		if b.Image != nil {
-			line += " " + b.Image.ID
-		}
-		got = append(got, line)
-	}
-	want := []string{`table A1:C2 ""`, `image B2 "" xl/media/image1.png`, `image C2 "A red square" xl/media/image1.png`}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("blocks:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
-	}
+	return pkg
 }

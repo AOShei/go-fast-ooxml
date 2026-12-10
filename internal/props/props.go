@@ -148,6 +148,9 @@ func read(p *opc.Package, res Result, parts ...partReader) (Result, error) {
 			continue
 		}
 		part.read(&s, &res)
+		for p.Again(c) {
+			part.read(&s, &res)
+		}
 		c.Close()
 		if err := s.Err(); err != nil {
 			if errors.Is(err, opc.ErrBudget) {

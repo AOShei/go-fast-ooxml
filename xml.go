@@ -44,8 +44,6 @@ func (f *File) detectXML() error {
 	what := "XML"
 	switch root {
 	case "":
-	case xmlroot.DTD:
-		what = "XML with a document type declaration"
 	default:
 		what = "XML whose root is " + clean.Label(root)
 	}
@@ -142,7 +140,7 @@ func (f *File) openWordML(first bool, lim opc.Limits) (*session, error) {
 	pkg.CountIndex(x, false)
 	pkg.CountReplaced(&f.replaced)
 	// What was translated counts as one section, in no part's name.
-	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8, Cuts: tr.Cuts, Malformed: tr.Malformed})
+	f.replaced.Add("", opc.Counts{CharRefs: tr.CharRefs, InvalidUTF8: tr.InvalidUTF8, Cuts: tr.Cuts, Malformed: tr.Malformed, Doctypes: tr.Doctypes})
 	meta, err := props.Read2003(pkg, wordml.Props)
 	if first {
 		f.source = gofastcore.Source{Format: formatWordML, MIME: mimeWordML, Name: f.opts.Name, Size: f.size}
