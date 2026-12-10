@@ -152,7 +152,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 		}
 		t.refs += s.Stats.CharRefsReplaced
 		t.invalid += s.Stats.InvalidUTF8
-		t.cuts = opc.SumCuts(t.cuts, opc.CountsOf(&s).Cuts)
+		t.cuts.AddCuts(&s.Stats)
 		t.malformed.Add(&s.Stats.Malformed)
 		s.Release()
 	}
@@ -223,7 +223,7 @@ func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 	}
 	t.refs += s.Stats.CharRefsReplaced
 	t.invalid += s.Stats.InvalidUTF8
-	t.cuts = opc.SumCuts(t.cuts, opc.CountsOf(&s).Cuts)
+	t.cuts.AddCuts(&s.Stats)
 	t.malformed.Add(&s.Stats.Malformed)
 }
 

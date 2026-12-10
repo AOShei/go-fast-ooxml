@@ -20,9 +20,12 @@ type Counts struct {
 	// that are not part of a UTF-8 character, xmlscan's
 	// Stats.InvalidUTF8.
 	InvalidUTF8 int
-	// Cuts holds the counts of what the scanner's bounds cut (Stats.Cuts):
-	// attributes past the most kept of one tag, values, names, namespace
-	// declarations and entities cut, elements nested too deep.
+	// Cuts holds the counts of what the scanner's bounds cut, those
+	// Stats.Cuts adds up (attributes past the most kept of one tag,
+	// values, names, namespace declarations and entities cut, elements
+	// nested too deep, and document type declarations, tags, processing
+	// instructions and references longer than the token limit), every
+	// other count zero.
 	Cuts xmlscan.Stats
 	// Malformed: the places that break a rule of XML which the scanner
 	// read past, keeping what is written, by rule (Stats.Malformed).
@@ -37,10 +40,16 @@ type Counts struct {
 // breaks a rule of XML, so far.
 func CountsOf(s *xmlscan.Scanner) Counts {
 	st := &s.Stats
-	return Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: xmlscan.Stats{
-		AttrsCut: st.AttrsCut, ValuesCut: st.ValuesCut, NamesCut: st.NamesCut,
-		BindingsCut: st.BindingsCut, EntitiesCut: st.EntitiesCut, Flattened: st.Flattened,
-	}, Malformed: st.Malformed}
+	return Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: cutsOf(st), Malformed: st.Malformed}
+}
+
+// cutsOf returns the counts of what st's bounds cut (those Stats.Cuts
+// adds up), every other count zero. It gathers them with Stats.AddCuts,
+// so that a count of a cut a later go-fast-core adds is carried too.
+func cutsOf(st *xmlscan.Stats) xmlscan.Stats {
+	var c xmlscan.Stats
+	c.AddCuts(st)
+	return c
 }
 
 // indexName is the name what the index of a file that is one XML file
@@ -53,28 +62,9 @@ const indexName = "/"
 // elements), in the package's Replaced once it has one.
 func (p *Package) CountIndex(x *xmlindex.Index, content bool) {
 	st, lenient := x.Scan(content)
-	p.index = Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: xmlscan.Stats{
-		AttrsCut: st.AttrsCut, ValuesCut: st.ValuesCut, NamesCut: st.NamesCut,
-		BindingsCut: st.BindingsCut, EntitiesCut: st.EntitiesCut, Flattened: st.Flattened,
-	}, Malformed: st.Malformed, Lenient: lenient}
+	p.index = Counts{CharRefs: st.CharRefsReplaced, InvalidUTF8: st.InvalidUTF8, Cuts: cutsOf(&st), Malformed: st.Malformed, Lenient: lenient}
 	if p.replaced != nil {
 		p.replaced.Add(indexName, p.index)
-	}
-}
-
-// most returns, for each count, the larger of a and b.
-func most(a, b xmlscan.Stats) xmlscan.Stats {
-	return xmlscan.Stats{
-		AttrsCut: max(a.AttrsCut, b.AttrsCut), ValuesCut: max(a.ValuesCut, b.ValuesCut), NamesCut: max(a.NamesCut, b.NamesCut),
-		BindingsCut: max(a.BindingsCut, b.BindingsCut), EntitiesCut: max(a.EntitiesCut, b.EntitiesCut), Flattened: max(a.Flattened, b.Flattened),
-	}
-}
-
-// SumCuts returns, for each count of what a scanner cut, a and b added.
-func SumCuts(a, b xmlscan.Stats) xmlscan.Stats {
-	return xmlscan.Stats{
-		AttrsCut: a.AttrsCut + b.AttrsCut, ValuesCut: a.ValuesCut + b.ValuesCut, NamesCut: a.NamesCut + b.NamesCut,
-		BindingsCut: a.BindingsCut + b.BindingsCut, EntitiesCut: a.EntitiesCut + b.EntitiesCut, Flattened: a.Flattened + b.Flattened,
 	}
 }
 
@@ -99,7 +89,9 @@ func (r *Replaced) Add(name string, c Counts) {
 	was := r.n[name]
 	malformed := was.Malformed
 	malformed.Most(&c.Malformed)
-	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: most(was.Cuts, c.Cuts), Malformed: malformed,
+	cuts := was.Cuts
+	cuts.MostCuts(&c.Cuts)
+	r.n[name] = Counts{CharRefs: max(was.CharRefs, c.CharRefs), InvalidUTF8: max(was.InvalidUTF8, c.InvalidUTF8), Cuts: cuts, Malformed: malformed,
 		Lenient: max(was.Lenient, c.Lenient)}
 }
 
@@ -114,7 +106,7 @@ func (r *Replaced) Total() Counts {
 	for _, c := range r.n {
 		total.CharRefs += c.CharRefs
 		total.InvalidUTF8 += c.InvalidUTF8
-		total.Cuts = SumCuts(total.Cuts, c.Cuts)
+		total.Cuts.AddCuts(&c.Cuts)
 		total.Malformed.Add(&c.Malformed)
 		total.Lenient += c.Lenient
 	}

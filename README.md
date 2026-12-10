@@ -253,13 +253,21 @@ with warnings that say what could not.
   `limit.exceeded` is the only code for a cut, so its absence means
   nothing was cut. What the XML scanner's own bounds cut (attributes past
   the 1,024th of one tag, values, names and namespace declarations cut,
-  elements nested too deep) is said on the document with go-fast-core's
-  words, each with its number ("bounds of the XML scanner reached: 76
-  attributes past the most kept of one tag not read"). Elements nested
+  elements nested too deep, and tags, processing instructions, document
+  type declarations and references longer than 16 MiB) is said on the
+  document with go-fast-core's words, each with its number ("bounds of
+  the XML scanner reached: 76 attributes past the most kept of one tag
+  not read", "1 tag longer than the token limit cut"). Elements nested
   deeper than 512 are read as part of the element around them, their
   tags passed over, and the part is read on past them. The text they
   hold is left out where the reader takes text only from a tag of its
   own (a deep paragraph's `w:t`), and their number is in that warning.
+  A tag longer than 16 MiB (an attribute value that long) keeps its
+  element's name and the attributes that fit, the rest of the tag passed
+  over, and the element, what it holds and the rest of the part are read
+  on. A reference that long is kept as written; a processing instruction
+  or document type declaration that long is passed over, as the reader
+  passes over one that fits.
 - **One warning for each shared code on a document**, as go-fast-core
   asks: `input.active_content` names every kind the file holds in core's
   words (`ActiveContentMessage`): "12 actions that start a program, open
