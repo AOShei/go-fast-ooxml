@@ -238,6 +238,7 @@ func OpenFlat(r io.ReaderAt, size int64, lim Limits) (*Package, error) {
 			InFile: !m.base64, Offset: m.off})
 	}
 	p := &Package{Package: opc.FromParts(parts, lim), flat: true}
+	p.CountIndex(x, true)
 	n := len(seen)
 	if x.Damage != nil {
 		if n == 0 {

@@ -83,6 +83,9 @@ type Result struct {
 	// Cuts counts what the scanners' bounds cut in what was translated
 	// (xmlscan's Stats.Cuts).
 	Cuts xmlscan.Stats
+	// Malformed counts the places in what was translated that break a
+	// rule of XML the scanners read past (xmlscan's Stats.Malformed).
+	Malformed xmlscan.Malformed
 	// UnreadVBA counts the VBA projects (w:docSuppData, editdata.mso)
 	// that could not be read: not an ActiveMime container, or one whose
 	// compound file could not be found. One that could is a part of the
@@ -150,6 +153,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 		t.refs += s.Stats.CharRefsReplaced
 		t.invalid += s.Stats.InvalidUTF8
 		t.cuts = opc.SumCuts(t.cuts, opc.CountsOf(&s).Cuts)
+		t.malformed.Add(&s.Stats.Malformed)
 		s.Release()
 	}
 	doc.closeAll()
@@ -168,7 +172,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 	if t.over {
 		return nil, ErrBudget
 	}
-	res.CharRefs, res.InvalidUTF8, res.Cuts = t.refs, t.invalid, t.cuts
+	res.CharRefs, res.InvalidUTF8, res.Cuts, res.Malformed = t.refs, t.invalid, t.cuts, t.malformed
 	for _, p := range t.parts {
 		p.closeAll()
 		res.Sections = append(res.Sections, opc.Section{Name: p.name, ContentType: p.contentType, Data: p.buf.Bytes()})
@@ -199,6 +203,8 @@ type translator struct {
 	refs    int               // character references to no character, as Result.CharRefs
 	invalid int               // bytes that are not UTF-8, as Result.InvalidUTF8
 	cuts    xmlscan.Stats     // what the scanners' bounds cut, as Result.Cuts
+
+	malformed xmlscan.Malformed // what breaks a rule of XML, as Result.Malformed
 }
 
 type media struct {
@@ -218,6 +224,7 @@ func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 	t.refs += s.Stats.CharRefsReplaced
 	t.invalid += s.Stats.InvalidUTF8
 	t.cuts = opc.SumCuts(t.cuts, opc.CountsOf(&s).Cuts)
+	t.malformed.Add(&s.Stats.Malformed)
 }
 
 // part is a part being written.
