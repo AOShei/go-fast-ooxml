@@ -52,7 +52,8 @@ document there with a `limit.exceeded` warning; which, is in the table.
 | Decryptions with a private key for one file | 64 | fixed | The keys have not opened the file (`ErrKeyRequired`) |
 | A certificate in the encryption information | 64 KiB, in 1 MiB of encryption information | fixed | The certificate is passed over |
 | Depth of embedded documents | 4 | `Options.Limits.MaxDepth` | Listed, not opened |
-| Nesting of XML elements | 512 | fixed | The part is cut off |
+| Nesting of XML elements | 512 | fixed | Deeper elements are read as part of the element around them, and counted; the part is read on |
+| One tag, processing instruction, document type declaration or reference of XML | 16 MiB | fixed | A tag keeps its element's name and the attributes that fit, the rest of it passed over; a reference is kept as written; a processing instruction or declaration is passed over, as one that fits is. Each is counted, and the part is read on |
 | A record of a binary workbook (`.xlsb`) | 16 MiB, read as its bytes arrive, not all at once from its stated size | fixed | The part is cut off |
 | A formula of a binary workbook turned back into text | 32 KiB of text, 4,096 operands waiting for their operator | fixed | The formula is not read back, and is counted in `input.unread_content` |
 | What a binary workbook's formulas name outside their sheet | 65,536 links, each with 65,536 sheets and 65,536 names; 65,536 tables of 16,384 columns | fixed | Those past it are not read, and said with `limit.exceeded`; a formula that names one is not read back |

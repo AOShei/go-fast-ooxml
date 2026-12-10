@@ -680,7 +680,7 @@ func (sh *sheet) failed(err error) {
 	case err == nil:
 	case errors.Is(err, opc.ErrBudget):
 		sh.budget = true
-	case errors.Is(err, xmlscan.ErrDepth), errors.Is(err, xmlscan.ErrTokenTooLarge):
+	case errors.Is(err, xmlscan.ErrDepth):
 		sh.part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the sheet is cut off: "+clean.Label(err.Error()))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 	default:

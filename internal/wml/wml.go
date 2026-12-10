@@ -392,7 +392,7 @@ func (r *reader) bodyErr(err error) {
 		r.budget = true
 	case errors.Is(err, warn.ErrText):
 		r.textCut = true
-	case errors.Is(err, xmlscan.ErrDepth), errors.Is(err, xmlscan.ErrTokenTooLarge):
+	case errors.Is(err, xmlscan.ErrDepth):
 		r.part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the document body is cut off: "+clean.Label(err.Error()))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		// The caller is told by Extract's return value.

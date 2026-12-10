@@ -124,7 +124,7 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 		unmapped, pg.text.Unmapped = pg.text.Unmapped, 0
 		if err := pg.failure; err != nil {
 			switch {
-			case errors.Is(err, xmlscan.ErrDepth), errors.Is(err, xmlscan.ErrTokenTooLarge):
+			case errors.Is(err, xmlscan.ErrDepth):
 				part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the slide is cut off: "+clean.Label(err.Error()))
 			default:
 				part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the slide is cut off: "+clean.Label(err.Error()))

@@ -889,7 +889,8 @@ func (f *File) replacedWarnings() []gofastcore.Warning {
 		w = append(w, gofastcore.Warning{Code: gofastcore.WarnTextUnmappedGlyphs, Severity: gofastcore.SeverityWarning, Message: warn.InvalidUTF8(n.InvalidUTF8)})
 	}
 	// What the scanners' own bounds left out: attributes past the most
-	// kept of one tag, values cut, elements nested too deep.
+	// kept of one tag, values cut, elements nested too deep, tags and
+	// other constructs longer than the token limit cut.
 	if msg := n.Cuts.CutMessage(); msg != "" {
 		w = append(w, gofastcore.Warning{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: msg})
 	}
