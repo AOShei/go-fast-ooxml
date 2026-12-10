@@ -5,9 +5,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,6 +39,28 @@ func allocated(fn func()) (allocs, size uint64) {
 		size = min(size, after.TotalAlloc-before.TotalAlloc)
 	}
 	return allocs, size
+}
+
+// uncollected is allocated with the collector held off while fn runs,
+// so that what is measured is what reading allocates, whatever GOGC and
+// GOMEMLIMIT say. A collection empties the runtime's pools (sync.Pool),
+// and what is taken from one after it has to be made again: go-fast-core's
+// xmlscan keeps its windows, 4 to 64 KiB, in pools, and at GOGC=25 and
+// 50 more of them were made again in a read of the 400-slide document,
+// which goes through about twice as many collections, than in a read of
+// the 200-slide one (at GOGC=25, about 60 KB of windows more in a read
+// that allocates 3.2 MB). That is a cost of each collection, not of each
+// slide, but the difference between the two sizes charged it to each
+// slide: one more slide cost 7,802 to 8,014 bytes at GOGC=25 and 50,
+// against 7,599 to 7,603 at 100, 200 and off (20 runs each, 2026-12-11).
+// The garbage of what came before is collected first, so that only the
+// runs measured are held: at most 28 MB of heap, for the Word and Excel
+// documents of twice the length.
+func uncollected(fn func()) (allocs, size uint64) {
+	runtime.GC()
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(math.MaxInt64))
+	return allocated(fn)
 }
 
 // What reading costs in allocations grows with the document only as fast
@@ -95,13 +119,14 @@ func TestAllocationBudgets(t *testing.T) {
 		// more slide cost 7,600 bytes, at the default GOGC, where it cost
 		// 7,472 on v0.6.4 with only v0.6.5's fix of the decompressor's
 		// pool (77 allocations both). Andrew raised the budget from 7,500
-		// to 7,650 for it (2026-12-10).
+		// to 7,650 for it (2026-12-10). Measured with the collector held
+		// off (uncollected), 7,600 whatever GOGC is (2026-12-11).
 		{"PowerPoint", "slide", powerpoint, 200, 95, 7650},
 	} {
 		opts := &gofastcore.Options{Workers: 1}
 		cost := func(n int) (float64, float64) {
 			data := c.build(n)
-			allocs, size := allocated(func() {
+			allocs, size := uncollected(func() {
 				if _, err := gofastooxml.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), opts); err != nil {
 					t.Fatal(err)
 				}
