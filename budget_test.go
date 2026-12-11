@@ -86,17 +86,24 @@ func TestAllocationBudgets(t *testing.T) {
 		allocs     float64 // allocations for one more unit
 		bytes      float64 // bytes allocated for one more unit
 	}{
-		{"Word", "paragraph", word, 4000, 1.5, 1800}, // measured: 1.0 and 1,290 (a block and its text)
-		{"Excel", "cell", excel, 40000, 0.02, 120},   // measured: 0.000 and 59 to 75, since the cells are foreseen (before, 208)
-		// PowerPoint, measured: 77 and 6,666 (a part of the archive, its
-		// relationships, its blocks). go-fast-core v0.6.5 gave
+		// Word, measured: 1.0 and 763 to 764 (a block and its text) in 20
+		// runs with go-fast-core v0.6.6, 780 with v0.6.5 (2026-12-11).
+		{"Word", "paragraph", word, 4000, 1.5, 1800},
+		{"Excel", "cell", excel, 40000, 0.02, 120}, // measured: 0.000 and 59 to 75, since the cells are foreseen (before, 208)
+		// PowerPoint: one more slide is a part of the archive, its
+		// relationships and its blocks. go-fast-core v0.6.5 gave
 		// Location a string, PageLabel, so a Block is 264 bytes where it
 		// was 248; a slide copies about 8 blocks, and on 2026-12-10 one
 		// more slide cost 7,600 bytes, at the default GOGC, where it cost
 		// 7,472 on v0.6.4 with only v0.6.5's fix of the decompressor's
 		// pool (77 allocations both). Andrew raised the budget from 7,500
-		// to 7,650 for it (2026-12-10).
-		{"PowerPoint", "slide", powerpoint, 200, 95, 7650},
+		// to 7,650 for it (2026-12-10). go-fast-core v0.6.6 orders the
+		// fields of Block, Span and Part to leave the least padding, so a
+		// Block is 256 bytes, and one more slide cost 7,567 to 7,572
+		// bytes in 20 runs at the default GOGC (77 allocations); the
+		// budget is lowered to 7,600, 0.4 percent over the most measured
+		// (2026-12-11).
+		{"PowerPoint", "slide", powerpoint, 200, 95, 7600},
 	} {
 		opts := &gofastcore.Options{Workers: 1}
 		cost := func(n int) (float64, float64) {

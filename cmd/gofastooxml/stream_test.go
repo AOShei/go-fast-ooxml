@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -24,16 +23,15 @@ func whole(t testing.TB, e *gofastooxml.Extractor, path string, o *gofastcore.Op
 	if err != nil {
 		return nil, err
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
+	var opts *gofastcore.JSONOptions
 	if indent {
-		enc.SetIndent("", "  ")
+		opts = &gofastcore.JSONOptions{Indent: "  "}
 	}
-	if err := enc.Encode(doc); err != nil {
+	out, err := doc.AppendJSON(nil, opts)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return buf.Bytes(), nil
+	return append(out, '\n'), nil
 }
 
 // wholeRendered is the Markdown or text of the document read whole, as
