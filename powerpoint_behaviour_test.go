@@ -667,7 +667,8 @@ func TestPowerPointFurniture(t *testing.T) {
 		ooxmltest.Slide{Shapes: slide},
 		ooxmltest.Slide{Shapes: box(2, 100, 100, 200, 40, "", dpara("", plain("Second")))},
 	).Master("", master, "", testTxStyles).Layout("", layout, "")
-	// The second slide shows nothing of its layout and master.
+	// The second slide switches off what its layout and master put on
+	// it (showMasterSp="0"): it is given all the same, hidden (A15).
 	second := `<p:sld` + ooxmltest.PresNS + ` showMasterSp="0"><p:cSld><p:spTree>` + box(2, 100, 100, 200, 40, "", dpara("", plain("Second"))) + `</p:spTree></p:cSld></p:sld>`
 	pkg.Add("ppt/slides/slide2.xml", ooxmltest.CTSlide, second)
 	doc := powerpoint(t, pkg, nil)
@@ -684,15 +685,22 @@ func TestPowerPointFurniture(t *testing.T) {
 		`  header "Draft" @400,4,680,18`,
 		`slide 2 ""`,
 		`  paragraph "Second" @100,100,300,140`,
+		`  header "Analytical Ltd" display=hidden @36,4,336,18`,
+		`  footer "Confidential" display=hidden @36,520,336,534`,
+		`  header "Draft" display=hidden @400,4,680,18`,
 	)
 
-	// A layout that hides its master's shapes: its own text is shown.
+	// A layout that hides its master's shapes: its own text is shown, and
+	// the master's is hidden, the line the layout repeats too (the
+	// layout's copy is shown, the master's hidden).
 	pkg = ooxmltest.Pptx(ooxmltest.Slide{Shapes: box(2, 100, 100, 200, 40, "", dpara("", plain("On a layout that hides its master")))}).
 		Master("", master, "", testTxStyles)
 	pkg.Add("ppt/slideLayouts/slideLayout1.xml", ooxmltest.CTSlideLayout, `<p:sldLayout`+ooxmltest.PresNS+` showMasterSp="0"><p:cSld><p:spTree>`+layout+`</p:spTree></p:cSld></p:sldLayout>`)
 	expectSlides(t, powerpoint(t, pkg, nil),
 		`slide 1 ""`,
 		`  paragraph "On a layout that hides its master"`,
+		`  header "Analytical Ltd" display=hidden`,
+		`  footer "Confidential" display=hidden`,
 		`  header "Analytical Ltd"`,
 		`  header "Draft"`,
 	)
@@ -996,6 +1004,111 @@ func TestPowerPointPicturesOnLayoutsAndMasters(t *testing.T) {
 	ooxmltest.CheckDocument(t, doc)
 }
 
+// A slide-number field in the text a master or a layout has of its own
+// shows the number of each slide that shows it, as the notes master's
+// does and as go-fast-msbin and go-fast-odf fill it in: not the "‹#›"
+// the file saves there (A15). A spans after it moves with it.
+func TestPowerPointMasterSlideNumber(t *testing.T) {
+	field := `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>`
+	slides := make([]ooxmltest.Slide, 11)
+	for i := range slides {
+		slides[i] = ooxmltest.Slide{Shapes: box(2, 10, 100, 100, 40, "", dpara("", plain("Slide")))}
+	}
+	pkg := deck(slides...)
+	pkg.Master("", testMaster()+box(40, 10, 520, 300, 14, "", dpara("", plain("Page "), field, drun(` b="1"`, "", " of the deck"))), "", testTxStyles)
+	pkg.Layout("", testLayout()+box(41, 400, 4, 280, 14, "", dpara("", field)), "")
+	for _, workers := range []int{1, 4} {
+		doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true, Workers: workers})
+		for _, part := range doc.Parts {
+			var got []string
+			for _, b := range part.Blocks[1:] {
+				got = append(got, b.Kind.String()+" "+b.Text)
+				if strings.HasPrefix(b.Text, "Page ") && (len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != "of the deck") {
+					t.Errorf("slide %d, %d workers: spans %+v of %q", part.Number, workers, b.Spans, b.Text)
+				}
+			}
+			n := strconv.Itoa(part.Number)
+			if want := []string{"footer Page " + n + " of the deck", "header " + n}; strings.Join(got, "|") != strings.Join(want, "|") {
+				t.Errorf("slide %d, %d workers: %q, want %q", part.Number, workers, got, want)
+			}
+		}
+	}
+}
+
+// What a master or a layout puts on a slide records its location twice:
+// its box on the slide, and the bytes of its shape's element in the
+// master's or layout's part, named as the archive writes it (A15). A
+// table and a picture too.
+func TestPowerPointMasterBlocksPlace(t *testing.T) {
+	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 100, 100, 40, "", dpara("", plain("Slide")))})
+	pkg.Master("", testMaster()+box(40, 10, 520, 300, 14, "", dpara("", plain("Confidential")))+
+		picture(41, "rId9", "Logo", 600, 10, 100, 40, "")+
+		tableFrame(42, 10, 300, 200, 40, `<a:tblPr/>`, trow(tc("a"), tc("b"))), "", testTxStyles)
+	for pkg.Rel("ppt/slideMasters/slideMaster1.xml", ooxmltest.RelImage, "../media/logo.png") != "rId9" {
+	}
+	pkg.AddBytes("ppt/media/logo.png", "image/png", pngBytes(t, 3, 2))
+	pkg.Layout("", testLayout()+box(43, 400, 4, 280, 14, "", dpara("", plain("Draft"))), "")
+	doc := powerpoint(t, pkg, nil)
+	want := map[string]string{
+		"Confidential": "ppt/slideMasters/slideMaster1.xml <p:sp>",
+		"Logo":         "ppt/slideMasters/slideMaster1.xml <p:pic>",
+		"":             "ppt/slideMasters/slideMaster1.xml <p:graphicFrame>",
+		"Draft":        "ppt/slideLayouts/slideLayout1.xml <p:sp>",
+	}
+	seen := 0
+	for _, b := range doc.Parts[0].Blocks[1:] {
+		w, ok := want[b.Text]
+		if !ok {
+			t.Errorf("block %q not expected", b.Text)
+			continue
+		}
+		seen++
+		data, err := pkg.Part(b.Loc.Path)
+		if err != nil || b.Loc.Offset+b.Loc.Length > int64(len(data)) || b.Loc.Length == 0 {
+			t.Errorf("%q: place %+v", b.Text, b.Loc)
+			continue
+		}
+		at := string(data[b.Loc.Offset : b.Loc.Offset+b.Loc.Length])
+		tag := w[strings.IndexByte(w, ' ')+1:]
+		end := "</" + tag[1:]
+		if b.Loc.Path+" "+tag != w || !strings.HasPrefix(at, tag) || !strings.HasSuffix(at, end) || b.Loc.BBox == (gofastcore.Rect{}) {
+			t.Errorf("%q: %s at %q, box %v", b.Text, b.Loc.Path, at, b.Loc.BBox)
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("%d of %d blocks seen", seen, len(want))
+	}
+}
+
+// What a master puts on slides that switch it off, and on hidden slides,
+// is hidden on each of them, read by several workers at once: each copy
+// has spans of its own, so marking one hidden (appendShown) writes
+// nothing the master's other copies share; the shown copies keep their
+// spans and no reason. Run under -race.
+func TestPowerPointMasterSpansOnHiddenSlides(t *testing.T) {
+	slides := make([]ooxmltest.Slide, 16)
+	for i := range slides {
+		slides[i] = ooxmltest.Slide{Shapes: box(2, 10, 100, 100, 40, "", dpara("", plain("Slide"))), Hidden: i%4 == 0}
+	}
+	pkg := deck(slides...)
+	for i := range slides {
+		if i%4 == 2 {
+			// This slide switches its master's shapes off.
+			name := fmt.Sprintf("ppt/slides/slide%d.xml", i+1)
+			pkg.Add(name, ooxmltest.CTSlide, `<p:sld`+ooxmltest.PresNS+` showMasterSp="0"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`+
+				box(2, 10, 100, 100, 40, "", dpara("", plain("Slide")))+`</p:spTree></p:cSld></p:sld>`)
+		}
+	}
+	pkg.Master("", testMaster()+box(40, 10, 520, 300, 14, "", dpara("", drun(` b="1"`, "", "Confidential"))), "", testTxStyles)
+	doc := powerpoint(t, pkg, &gofastcore.Options{Spans: true, Workers: 4})
+	for _, part := range doc.Parts {
+		b := part.Blocks[len(part.Blocks)-1]
+		if b.Text != "Confidential" || len(b.Spans) != 1 || b.Spans[0].Style != gofastcore.StyleBold || ((part.Number-1)%2 == 0) != (b.Display == gofastcore.DisplayHidden) {
+			t.Errorf("slide %d: %+v", part.Number, b)
+		}
+	}
+}
+
 // The notes master's header and footer, and its own text, are on every
 // slide that has notes, as furniture; the handout master's, once, with
 // the first slide. The frames the pages fill in, the date and the page
@@ -1064,7 +1177,9 @@ func TestPowerPointNotesAndHandoutMasters(t *testing.T) {
 // A slide-number field in the notes master's text shows the number of
 // each slide whose notes page it is behind, as the slide's own notes page
 // shows it and as go-fast-msbin fills it in a .ppt file; spans after it
-// move with it. The handout master's shows what it was saved with.
+// move with it. The handout master's, given with the first slide, shows
+// the first slide's number, as go-fast-msbin fills it (A15); it showed
+// the "‹#›" it was saved with.
 func TestPowerPointNotesMasterSlideNumber(t *testing.T) {
 	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
 	field := `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>`
@@ -1112,7 +1227,7 @@ func TestPowerPointNotesMasterSlideNumber(t *testing.T) {
 			var want []string
 			switch part.Number {
 			case 1:
-				want = []string{"Page 1 of the deck", "Handout ‹#›"}
+				want = []string{"Page 1 of the deck", "Handout 1"}
 			case 2:
 			default:
 				want = []string{"Page " + strconv.Itoa(part.Number) + " of the deck"}
@@ -1167,10 +1282,12 @@ func TestPowerPointActionsCountedPerLink(t *testing.T) {
 	}
 }
 
-// An action on a layout or a master counts once for it, however many
-// slides show it, as go-fast-msbin counts a .ppt file's masters', and
-// what it does is read once, into the stored part, at the place of its
-// elements in the master or layout: not repeated on each slide.
+// An action on a layout or a master is on every slide that shows its
+// shape, after the shape's text, as the shape's text is (A15): at the
+// shape's place on the slide and at the place of its action elements in
+// the master or layout, named as the archive writes it. It counts once,
+// however many slides show it, as go-fast-msbin counts a .ppt file's
+// masters'. Nothing of them is in the stored part.
 func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
 	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Next"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
 		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr>` + ooxmltest.TextBody(dpara("", plain("Next"))) + `</p:sp>`
@@ -1179,46 +1296,78 @@ func TestPowerPointActionsOnLayoutsAndMasters(t *testing.T) {
 	pkg := deck(slide, slide, slide)
 	pkg.Layout("", testLayout()+button, "")
 	pkg.Master("", testMaster()+link, "", testTxStyles)
+	member := func(name string) string {
+		data, err := pkg.Part(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	check := func(what string, part gofastcore.Part) {
+		t.Helper()
+		var got []string
+		for _, b := range part.Blocks {
+			got = append(got, fmt.Sprintf("%s %q %s %s", b.Kind, b.Text, b.Attrs[gofastcore.AttrStored], b.Loc.Path))
+			if b.Kind != gofastcore.KindCode {
+				continue
+			}
+			at := member(b.Loc.Path)[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]
+			if !strings.HasPrefix(at, "<a:hlinkClick") || b.Loc.BBox == (gofastcore.Rect{}) {
+				t.Errorf("%s: %q is at %q, box %v", what, b.Text, at, b.Loc.BBox)
+			}
+		}
+		want := []string{
+			`paragraph "Slide"  `,
+			`footer "Home"  ppt/slideMasters/slideMaster1.xml`,
+			`code "Action run macro: Home" macro ppt/slideMasters/slideMaster1.xml`,
+			`footer "Next"  ppt/slideLayouts/slideLayout1.xml`,
+			`code "Action run macro: Next" macro ppt/slideLayouts/slideLayout1.xml`,
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%s: slide %d:\n %s\nwant:\n %s", what, part.Number, strings.Join(got, "\n "), strings.Join(want, "\n "))
+		}
+	}
 	for _, workers := range []int{1, 4} {
 		doc := powerpoint(t, pkg, &gofastcore.Options{Workers: workers})
 		msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent)
 		if want := "2 actions that start a program, open a file or run a macro (read as text into the stored part); none of it is run"; len(msgs) != 1 || msgs[0] != want {
 			t.Errorf("%d workers: input.active_content %q, want %q", workers, msgs, want)
 		}
-		if len(doc.Parts) != 4 {
-			t.Fatalf("%d workers: %d parts, want the slides and the stored part", workers, len(doc.Parts))
+		if len(doc.Parts) != 3 {
+			t.Fatalf("%d workers: %d parts, want the slides alone", workers, len(doc.Parts))
 		}
-		for _, part := range doc.Parts[:3] {
-			for _, b := range part.Blocks {
-				if b.Kind == gofastcore.KindCode {
-					t.Errorf("%d workers: slide %d has %q", workers, part.Number, b.Text)
-				}
-			}
-		}
-		var got []string
-		for _, b := range doc.Parts[3].Blocks {
-			got = append(got, fmt.Sprintf("%s %q %s %s", b.Kind, b.Text, b.Attrs[gofastcore.AttrStored], b.Loc.Path))
-		}
-		want := []string{
-			`code "Action run macro: Home" macro ppt/slidemasters/slidemaster1.xml`,
-			`code "Action run macro: Next" macro ppt/slidelayouts/slidelayout1.xml`,
-		}
-		if strings.Join(got, "\n") != strings.Join(want, "\n") {
-			t.Errorf("%d workers: stored part:\n %s\nwant:\n %s", workers, strings.Join(got, "\n "), strings.Join(want, "\n "))
+		for _, part := range doc.Parts {
+			check(fmt.Sprintf("%d workers", workers), part)
 		}
 	}
-	// Asked for one slide, the stored part does not come; the actions are
-	// counted all the same.
+	// Asked for one slide, it has them; they are counted once.
 	doc := powerpoint(t, pkg, &gofastcore.Options{Parts: gofastcore.PartRange{First: 2, Last: 2}})
-	for _, part := range doc.Parts {
-		for _, b := range part.Blocks {
-			if b.Kind == gofastcore.KindCode {
-				t.Errorf("one slide: part %d has %q", part.Number, b.Text)
-			}
-		}
+	if len(doc.Parts) != 1 {
+		t.Fatalf("one slide: %d parts", len(doc.Parts))
 	}
+	check("one slide", doc.Parts[0])
 	if msgs, _ := warningsOf(doc, gofastcore.WarnInputActiveContent); len(msgs) != 1 || !strings.HasPrefix(msgs[0], "2 actions") {
 		t.Errorf("one slide: input.active_content %q", msgs)
+	}
+}
+
+// The action of a layout's or master's placeholder is on no slide: a
+// slide's own placeholder takes after the placeholder, not its action.
+// What it does is in the stored part, at the place of its elements.
+func TestPowerPointPlaceholderActionOnTheMaster(t *testing.T) {
+	title := `<p:sp><p:nvSpPr><p:cNvPr id="50" name="Title"><a:hlinkClick r:id="" action="ppaction://macro?name=Title"/></p:cNvPr><p:cNvSpPr/><p:nvPr>` + ph("title", -1) + `</p:nvPr></p:nvSpPr><p:spPr>` +
+		ooxmltest.Xfrm(36, 20, 648, 80) + `</p:spPr>` + ooxmltest.TextBody(dpara("", plain("Click to edit Master title style"))) + `</p:sp>`
+	pkg := deck(ooxmltest.Slide{Shapes: ooxmltest.Shape(2, ph("title", -1), "", ooxmltest.TextBody(dpara("", plain("Opening"))))})
+	pkg.Master("", strings.Replace(testMaster(), ooxmltest.Shape(2, ph("title", -1), ooxmltest.Xfrm(36, 20, 648, 80), ooxmltest.TextBody(dpara("", plain("Click to edit Master title style")))), title, 1), "", testTxStyles)
+	doc := powerpoint(t, pkg, nil)
+	expectSlides(t, doc,
+		`slide 1 "Opening"`,
+		`  heading[1] "Opening"`,
+		`stored 2 ""`,
+		`  code "Action run macro: Title" stored=macro`,
+	)
+	if got := doc.Parts[1].Blocks[0].Loc.Path; got != "ppt/slideMasters/slideMaster1.xml" {
+		t.Errorf("path %q", got)
 	}
 }
 
@@ -1353,11 +1502,12 @@ func TestPowerPointActionsReadAsText(t *testing.T) {
 	}
 }
 
-// The actions of the notes master and the handout master are read once,
-// into the stored part, as go-fast-msbin reads them, at the place of
-// their elements in the master: they are not a slide's. Runs one after
-// another with the same action are one; an action that names nothing of
-// what it runs as text gives no block and is content not read.
+// The actions of the notes master are on every notes page that shows
+// the shape, after the shape's text, and the handout master's with the
+// first slide, as their text is (A15), at the place of their elements in
+// the master, named as the archive writes it. Runs one after another with
+// the same action are one; an action that names nothing of what it runs
+// as text gives no block and is content not read.
 func TestPowerPointPaperMasterActions(t *testing.T) {
 	const presNS = ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
 	master := func(root, shapes string) string {
@@ -1380,27 +1530,28 @@ func TestPowerPointPaperMasterActions(t *testing.T) {
 	pkg.Add("ppt/handoutMasters/handoutMaster1.xml", "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml", master("handoutMaster", handout))
 	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/handoutMaster", "handoutMasters/handoutMaster1.xml")
 	doc := powerpoint(t, pkg, nil)
-	if len(doc.Parts) != 2 {
-		t.Fatalf("%d parts, want the slide and the stored part", len(doc.Parts))
-	}
-	for _, b := range doc.Parts[0].Blocks {
-		if b.Kind == gofastcore.KindCode {
-			t.Errorf("the slide has %q", b.Text)
-		}
+	if len(doc.Parts) != 1 {
+		t.Fatalf("%d parts, want the slide alone", len(doc.Parts))
 	}
 	var got []string
-	for _, b := range doc.Parts[1].Blocks {
+	for _, b := range doc.Parts[0].Blocks {
 		got = append(got, fmt.Sprintf("%s %q %s %s", b.Kind, b.Text, b.Attrs[gofastcore.AttrStored], b.Loc.Path))
 	}
 	want := []string{
-		`code "Action start program: C:/tools/run.exe" macro ppt/notesmasters/notesmaster1.xml`,
-		`code "Action run macro: Notes.Hello\nAction run macro: Notes.Glow" macro ppt/notesmasters/notesmaster1.xml`,
+		`paragraph "Slide text"  `,
+		`note "Say this."  `,
+		`header "Run it now"  ppt/notesMasters/notesMaster1.xml`,
+		`code "Action start program: C:/tools/run.exe" macro ppt/notesMasters/notesMaster1.xml`,
+		`code "Action run macro: Notes.Hello\nAction run macro: Notes.Glow" macro ppt/notesMasters/notesMaster1.xml`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("stored part:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
+		t.Errorf("slide:\n %s\nwant:\n %s", strings.Join(got, "\n "), strings.Join(want, "\n "))
 	}
 	data, _ := pkg.Part("ppt/notesMasters/notesMaster1.xml")
-	for _, b := range doc.Parts[1].Blocks {
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind != gofastcore.KindCode {
+			continue
+		}
 		at := string(data[b.Loc.Offset : b.Loc.Offset+b.Loc.Length])
 		// The run's action is written in two runs: its place runs from
 		// the first's element to the second's.
