@@ -273,8 +273,10 @@ func places(top []*shape, rels map[string]opc.Rel) int {
 // usePlaces counts in p the places of the shapes of list, and of the
 // shapes they hold, for places.
 func usePlaces(p *outside.Places, list []*shape, rels map[string]opc.Rel) {
-	for _, sh := range list {
+	for i := 0; i < len(list); i++ {
+		sh := list[i]
 		if sh.del {
+			i += int(sh.holds) // and the shapes it holds, if read flat
 			continue
 		}
 		if sh.foreign != "" {
@@ -547,12 +549,17 @@ func (pg *page) hidden(v view) bool {
 
 // walk reads a shape and the shapes of a group, in the space that parent
 // maps to the page. master is the master the shape's group is an
-// instance of, if it is.
+// instance of, if it is. It recurses no deeper than maxDepth: the shapes
+// of a group maxDepth deep, at any depth, are its children read flat
+// (walkFlat).
 func (pg *page) walk(sh *shape, parent dml.Matrix, master *masterRef, depth int) {
 	if sh.del || depth > maxDepth {
 		return
 	}
 	d := pg.d
+	if sh.flat && sh.ctx >= 0 {
+		master = d.master(sh.ctx)
+	}
 	if sh.master >= 0 {
 		master = d.master(sh.master)
 		pg.held = pg.held || master != nil && master.cut
@@ -588,9 +595,10 @@ func (pg *page) walk(sh *shape, parent dml.Matrix, master *masterRef, depth int)
 	}
 	pg.scripts += v.scriptLinks()
 	first := len(pg.blocks)
-	if pg.anchors {
+	if pg.anchors && sh.holds == 0 {
 		// A comment on the shape follows its blocks and those of the
-		// shapes it holds.
+		// shapes it holds. (Those of a shape read flat that holds
+		// shapes are recorded by walkFlat.)
 		defer func() {
 			if len(pg.blocks) > first {
 				pg.ids = append(pg.ids, shapeBlocks{id: sh.id, first: first, end: len(pg.blocks)})
@@ -607,9 +615,52 @@ func (pg *page) walk(sh *shape, parent dml.Matrix, master *masterRef, depth int)
 	if len(pg.blocks) > first {
 		pg.placed = append(pg.placed, placed{box: at, boxed: atBoxed, first: first, end: len(pg.blocks), unit: pg.unit})
 	}
+	if len(sh.children) > 0 && sh.children[0].flat {
+		pg.walkFlat(sh.children, m, master, depth+1)
+		return
+	}
 	for _, child := range sh.children {
 		pg.walk(child, m, master, depth+1)
 	}
+}
+
+// openGroup is a group read flat whose shapes are being walked, for the
+// comments anchored to it.
+type openGroup struct {
+	id          int64
+	first, last int // its first block; the index in the list of the last shape it holds
+}
+
+// walkFlat walks the shapes of a group maxDepth deep, read flat
+// (reader.flat): each as walk does, in the space of that group, without
+// the transforms of the groups between; a shape that is deleted is left
+// out with the shapes it holds, as walk leaves them out. A comment on a
+// group in it follows the blocks of the shapes it holds, as one on any
+// group does.
+func (pg *page) walkFlat(list []*shape, m dml.Matrix, master *masterRef, depth int) {
+	var open []openGroup
+	shut := func(before int) {
+		for n := len(open); n > 0 && open[n-1].last < before; n = len(open) {
+			g := open[n-1]
+			open = open[:n-1]
+			if len(pg.blocks) > g.first {
+				pg.ids = append(pg.ids, shapeBlocks{id: g.id, first: g.first, end: len(pg.blocks)})
+			}
+		}
+	}
+	for i := 0; i < len(list); i++ {
+		shut(i)
+		sh := list[i]
+		if sh.del {
+			i += int(sh.holds)
+			continue
+		}
+		if pg.anchors && sh.holds > 0 {
+			open = append(grow(open), openGroup{id: sh.id, first: len(pg.blocks), last: i + int(sh.holds)})
+		}
+		pg.walk(sh, m, master, depth)
+	}
+	shut(len(list))
 }
 
 // picture adds the picture a shape shows, if it is one.

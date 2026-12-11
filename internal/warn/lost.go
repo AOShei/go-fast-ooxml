@@ -142,7 +142,7 @@ var caps = [numCaps]capInfo{
 
 	CapPages:         {"pages past " + itoa(MaxSlides) + " were not read", "page", "pages"},
 	CapShapes:        {"shapes of a page or master past " + itoa(MaxShapes) + " were not read", "shape", "shapes"},
-	CapShapeDepth:    {"shapes in groups nested more than " + itoa(MaxShapeDepth) + " deep were not read", "shape", "shapes"},
+	CapShapeDepth:    {"shapes in groups nested more than " + itoa(MaxShapeDepth) + " deep were read without recursion: placed as the group " + itoa(MaxShapeDepth) + " deep around them places its own shapes, without the transforms of the groups in it", "shape", "shapes"},
 	CapShapeRows:     {"rows of a section of a shape past " + itoa(MaxShapeRows) + " were not read (formats of text, fields, shape data, links)", "row", "rows"},
 	CapShapeText:     {"text of a shape past " + itoa(MaxShapeText) + " runs, fields and paragraph marks was not read", "shape", "shapes"},
 	CapMasters:       {"masters past " + itoa(MaxShapes) + " were not read", "master", "masters"},

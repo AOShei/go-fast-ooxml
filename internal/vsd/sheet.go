@@ -159,6 +159,18 @@ type shape struct {
 	name        string
 	del         bool // Del: a shape of the master the instance does not have
 
+	// A shape in groups nested more than maxDepth deep is read without
+	// recursion (reader.flat): it and the shapes it holds, at any depth,
+	// are children of the group maxDepth deep, it first and they after it.
+	// flat says it is one of those; holds is how many of the children
+	// after it it holds; ctx is the master it takes after, that of the
+	// nearest group around it that is an instance of a master, when that
+	// group is read flat too, and -1 when none is: then it takes after
+	// the master of the group maxDepth deep, as a child of it does.
+	flat  bool
+	holds int32
+	ctx   int64
+
 	cells    cells
 	sections [numSections]*section
 	text     []tok
@@ -169,7 +181,7 @@ type shape struct {
 	children []*shape
 }
 
-func newShape() *shape { return &shape{id: -1, master: -1, masterShape: -1, textStyle: -1} }
+func newShape() *shape { return &shape{id: -1, master: -1, masterShape: -1, textStyle: -1, ctx: -1} }
 
 // Bounds of what a sheet may hold. They bound the work and memory a
 // hostile file can ask for; drawings of any ordinary size are far below.
@@ -237,8 +249,12 @@ func heldCost(sh *shape) int64 {
 }
 
 // shapes reads a Shapes element, whose Start token is current, and
-// returns its shapes.
+// returns its shapes. The Shapes element of a group maxDepth deep is read
+// without recursion (flat).
 func (r *reader) shapes(depth int) []*shape {
+	if depth >= maxDepth {
+		return r.flat()
+	}
 	s := r.s
 	var out []*shape
 	d := s.Depth()
@@ -250,27 +266,14 @@ func (r *reader) shapes(depth int) []*shape {
 			s.Skip()
 			continue
 		}
-		if r.count >= maxShapes || depth >= maxDepth {
-			r.over = true
-			if depth >= maxDepth {
-				r.lost.Add(warn.CapShapeDepth, 1)
-			} else {
-				r.lost.Add(warn.CapShapes, 1)
-			}
-			s.Skip()
-			continue
-		}
-		if r.hold != nil && r.hold.full() {
-			r.cut = true
+		if !r.room() {
 			s.Skip()
 			continue
 		}
 		r.count++
-		sh := r.shape(depth)
-		if r.hold != nil {
-			r.hold.held.Add(gofastcore.BlockCost + r.bytes)
-		}
-		r.bytes = 0
+		sh := r.head()
+		r.body(sh, depth)
+		r.held()
 		if depth == 0 && r.each != nil {
 			r.each(sh)
 		} else {
@@ -280,8 +283,121 @@ func (r *reader) shapes(depth int) []*shape {
 	return out
 }
 
-// shape reads a Shape element, whose Start token is current.
-func (r *reader) shape(depth int) *shape {
+// room reports whether a Shape element, whose Start token is current, is
+// read: whether the bound on shapes and the limit on text leave room for
+// it. If not, it says so; the caller passes over the element.
+func (r *reader) room() bool {
+	if r.count >= maxShapes {
+		r.over = true
+		r.lost.Add(warn.CapShapes, 1)
+		return false
+	}
+	if r.hold != nil && r.hold.full() {
+		r.cut = true
+		return false
+	}
+	return true
+}
+
+// held counts what the shape just read takes in hold.
+func (r *reader) held() {
+	if r.hold != nil {
+		r.hold.held.Add(gofastcore.BlockCost + r.bytes)
+	}
+	r.bytes = 0
+}
+
+// flat reads the Shapes element of a group maxDepth deep, whose Start
+// token is current, to its end without recursion, and returns every shape
+// in it, at any depth, in the order of the part: each shape before the
+// shapes it holds. Each shape is read as shapes reads it; what a group in
+// it holds is counted in its holds, and the master it is in an instance
+// of kept in its ctx, so that a shape of an instance takes after the
+// shape of the right master however deep it is. The shapes open are kept
+// on a stack, each by its index in what is returned, four bytes for each
+// group open; the shapes the bound on them (maxShapes) lets in are all
+// that grows with the depth. The shapes in groups nested in it are
+// counted (CapShapeDepth).
+func (r *reader) flat() []*shape {
+	s := r.s
+	var out []*shape
+	var open []int32 // the shapes open, by index in out; the Shape element of open[i] is at depth d+1+2i
+	var deep int64
+	d := s.Depth()
+	// enter reads the shape open[n-1] from the token after the current
+	// one, at the depth of its element: to a Shapes element in it, whose
+	// shapes are read next, or to its end, where it is shut.
+	enter := func(n int) {
+		at := open[n-1]
+		if r.members(out[at], d+2*n-1) {
+			return
+		}
+		out[at].holds = int32(len(out)) - 1 - at
+		r.held()
+		open = open[:n-1]
+	}
+	// The tokens read here are in a Shapes element: the one read, or one
+	// of the shape open last.
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF {
+			break
+		}
+		n := len(open)
+		if k == xmlscan.End {
+			if n == 0 {
+				break // the end of the Shapes element read
+			}
+			enter(n) // the end of a Shapes element of the shape open last
+			continue
+		}
+		if k != xmlscan.Start {
+			continue
+		}
+		if !s.Is(ns.Visio, "Shape") || !r.room() {
+			s.Skip()
+			continue
+		}
+		ctx := int64(-1)
+		if n > 0 {
+			top := out[open[n-1]]
+			ctx = top.ctx
+			if top.master >= 0 {
+				ctx = top.master
+			}
+			deep++
+		}
+		r.count++
+		sh := r.head()
+		sh.flat, sh.ctx = true, ctx
+		open = append(grow(open), int32(len(out)))
+		out = append(grow(out), sh)
+		enter(n + 1)
+	}
+	for n := len(open); n > 0; n-- { // the part ends inside them
+		at := open[n-1]
+		out[at].holds = int32(len(out)) - 1 - at
+		r.held()
+	}
+	r.lost.Add(warn.CapShapeDepth, deep)
+	return out
+}
+
+// grow makes room in s for one more element, doubling it when it is full,
+// so that what a long list takes as it grows is at most twice its size
+// (append grows large slices by a quarter, and takes five times theirs).
+func grow[T any](s []T) []T {
+	if len(s) < cap(s) {
+		return s
+	}
+	n := make([]T, len(s), max(16, 2*cap(s)))
+	copy(n, s)
+	return n
+}
+
+// head reads the attributes of a Shape element, whose Start token is
+// current, into a new shape.
+func (r *reader) head() *shape {
 	s := r.s
 	sh := newShape()
 	sh.id = intAttr(s, "ID", -1)
@@ -299,7 +415,6 @@ func (r *reader) shape(depth int) *shape {
 	if v, ok := s.Attr(xmlscan.NoSpace, "Del"); ok {
 		sh.del = isTrue(v)
 	}
-	r.body(sh, depth)
 	return sh
 }
 
@@ -307,8 +422,24 @@ func (r *reader) shape(depth int) *shape {
 // PageSheet) whose Start token is current: its cells, sections, text,
 // foreign data and the shapes of a group.
 func (r *reader) body(sh *shape, depth int) {
+	d := r.s.Depth()
+	for r.members(sh, d) {
+		if list := r.shapes(depth + 1); sh.children == nil {
+			sh.children = list
+		} else {
+			sh.children = append(sh.children, list...)
+		}
+	}
+}
+
+// members reads the content of a sheet element at depth d into sh, from
+// the token after the current one: its cells, sections, text and foreign
+// data, to the element's end, where it returns false, or to a Shapes
+// element in it, the shapes of a group, whose Start token it leaves
+// current and returns true. Read on from the end of that Shapes element,
+// it reads the rest.
+func (r *reader) members(sh *shape, d int) bool {
 	s := r.s
-	d := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= d {
 		if s.Kind() != xmlscan.Start || s.Depth() != d+1 || s.Space() != ns.Visio {
 			if s.Kind() == xmlscan.Start {
@@ -356,11 +487,12 @@ func (r *reader) body(sh *shape, depth int) {
 				}
 			}
 		case "Shapes":
-			sh.children = append(sh.children, r.shapes(depth+1)...)
+			return true
 		default:
 			s.Skip()
 		}
 	}
+	return false
 }
 
 // section reads the rows of a Section element whose Start token is

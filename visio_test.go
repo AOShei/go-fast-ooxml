@@ -404,21 +404,6 @@ func TestVisioNoPages(t *testing.T) {
 	}
 }
 
-// Groups nested past the bound are left out and said; the shapes above
-// them are read.
-func TestVisioDeepGroups(t *testing.T) {
-	inner := ooxmltest.VisioShape(1000, 0, 0, 1, 1, ooxmltest.VisioText("deepest"))
-	for i := 0; i < 70; i++ {
-		inner = fmt.Sprintf(`<Shape ID="%d" Type="Group"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/><Shapes>%s</Shapes></Shape>`, i+1, inner)
-	}
-	doc := visio(t, ooxmltest.Visio{Pages: []ooxmltest.VisioPage{{Name: "P", Shapes: inner + ooxmltest.VisioShape(2000, 1, 9, 1, 1, ooxmltest.VisioText("shallow"))}}}, nil)
-	p := doc.Parts[0]
-	sameLines(t, "blocks", lines(p), []string{"paragraph shallow"})
-	if !p.Has(gofastcore.WarnLimitExceeded) {
-		t.Errorf("warnings %+v", p.Warnings)
-	}
-}
-
 // FuzzVsdx varies the streams of a drawing: a page, a master, the list of
 // pages and the comments. Whatever they hold, the drawing is read into a
 // valid document or refused with a shared error, and its pages read one
@@ -447,6 +432,20 @@ func FuzzVsdx(f *testing.F) {
 	f.Add([]byte(page), []byte(master), []byte(pages), []byte(comments))
 	f.Add([]byte(page), []byte(master), []byte(pages), []byte(ooxmltest.ADORowset([]string{"ID", "c1=Name"}, `ID="1" c1="a"`, `c1="b"`)))
 	f.Add([]byte(page), []byte(master), []byte(pages), []byte(`<VisioDocument `+vs+`><StyleSheets><StyleSheet ID="1" TextStyle="1"><Section N="Paragraph"><Row IX="0"><Cell N="Bullet" V="2"/></Row></Section></StyleSheet></StyleSheets></VisioDocument>`))
+	// Groups nested past the bound of 64, on the page and in the master,
+	// instances of the master among them, a comment on a deep group.
+	deepPage, deepMaster := "", ""
+	for k := 70; k >= 1; k-- {
+		m := ""
+		if k%2 == 0 {
+			m = ` Master="1"`
+		}
+		deepPage = fmt.Sprintf(`<Shape ID="%d" Type="Group"%s><Cell N="PinX" V="0.1"/><Cell N="PinY" V="0.1"/><Text>g%d</Text><Shapes><Shape ID="%d" MasterShape="6"/>%s</Shapes></Shape>`, k, m, k, 100+k, deepPage)
+		deepMaster = fmt.Sprintf(`<Shape ID="%d" Type="Group"><Text>m%d</Text><Shapes>%s</Shapes></Shape>`, 200+k, k, deepMaster)
+	}
+	f.Add([]byte(`<PageContents `+vs+`><Shapes>`+deepPage+`</Shapes></PageContents>`),
+		[]byte(`<MasterContents `+vs+`><Shapes>`+deepMaster+shape(6, 0, 1, 2, 1, text("six"))+`</Shapes></MasterContents>`), []byte(pages),
+		[]byte(`<Comments `+vs+`><CommentList><CommentEntry AuthorID="0" PageID="0" ShapeID="68">Deep.</CommentEntry></CommentList></Comments>`))
 	opts := &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 4 << 20}, Images: gofastcore.ImagesMeta, Workers: 1, Spans: true}
 	e := &gofastooxml.Extractor{MaxCells: 100_000}
 	picture := pngBytes(f, 2, 2)
