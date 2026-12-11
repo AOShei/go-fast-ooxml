@@ -32,8 +32,12 @@ import (
 type parser struct {
 	r    *reader
 	s    xmlscan.Scanner
-	name string             // the part being read
-	rels map[string]opc.Rel // its relationships, by id
+	name string // the part being read
+	// written is its name as the archive writes it, with its own
+	// capitals (opc.Package.Written): what Loc.Path gives, so that a
+	// reader can open it by that name.
+	written string
+	rels    map[string]opc.Rel // its relationships, by id
 	// at is where the element whose Start was just read begins in the
 	// part (its '<'): the scanner's Offset before the Next that read it,
 	// Word writing no white space between elements (white space it
@@ -510,7 +514,7 @@ type rowProps struct {
 }
 
 func (r *reader) newParser(name string, rels map[string]opc.Rel) *parser {
-	return &parser{r: r, name: name, rels: rels}
+	return &parser{r: r, name: name, written: r.pkg.Written(name), rels: rels}
 }
 
 // clean applies the text conventions and counts what had to be removed.
@@ -2732,9 +2736,9 @@ func (p *parser) loc(from int64) gofastcore.Location {
 	case pkg.OneFile():
 		// A part a Flat OPC file holds in base64: the place is in the
 		// part, named.
-		l.Path = p.name
-	case p.name != p.r.part.Path:
-		l.Path = p.name
+		l.Path = p.written
+	case p.written != p.r.part.Path:
+		l.Path = p.written
 	}
 	if l.Path != "" && !gofastcore.PathOK(l.Path) {
 		// A part whose name is no path (gofastcore.PathOK): its bytes

@@ -872,5 +872,7 @@ func partPath(pkg *opc.Package, main string) string {
 		// (parser.loc).
 		return ""
 	}
-	return main
+	// As the archive writes it, with its own capitals, so that a reader
+	// can open it by that name.
+	return pkg.Written(main)
 }
