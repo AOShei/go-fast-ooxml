@@ -147,7 +147,7 @@ func Translate(x *xmlindex.Index, budget int64) (*Result, error) {
 			end = x.Size
 		}
 		var s xmlscan.Scanner
-		s.Reset(io.NewSectionReader(x.Src, body.Start, end-body.Start), &xmlscan.Options{Spaces: ns.Spaces, Bindings: body.Outer, FlattenDeep: true})
+		s.Reset(io.NewSectionReader(x.Src, body.Start, end-body.Start), &xmlscan.Options{Spaces: ns.Spaces, Bindings: body.Outer, DeepNames: true})
 		if s.Next() == xmlscan.Start {
 			t.children(&s, doc)
 		}
@@ -211,6 +211,13 @@ type translator struct {
 
 	malformed xmlscan.Malformed // what breaks a rule of XML, as Result.Malformed
 	doctypes  int               // declarations with an internal subset passed over, as Result.Doctypes
+
+	// closes and into are the frames of the elements open whose end
+	// tags are to come (run).
+	closes []bool
+	into   []partFrom
+	names  names  // the names of the elements written
+	name   []byte // the name of the element being copied (start)
 }
 
 type media struct {
@@ -222,7 +229,7 @@ type media struct {
 // start tag.
 func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 	var s xmlscan.Scanner
-	s.Reset(t.x.Section(e), &xmlscan.Options{Spaces: ns.Spaces, Bindings: e.Outer, FlattenDeep: true})
+	s.Reset(t.x.Section(e), &xmlscan.Options{Spaces: ns.Spaces, Bindings: e.Outer, DeepNames: true})
 	defer s.Release()
 	if s.Next() == xmlscan.Start {
 		read(&s)
@@ -238,9 +245,14 @@ func (t *translator) section(e *xmlindex.Element, read func(*xmlscan.Scanner)) {
 type part struct {
 	name, contentType string
 	buf               bytes.Buffer
-	stack             []string // the elements open, to close them all if reading stops
-	rels              []rel
-	declared          bool // the root's namespaces are written
+	// stack is the elements open, to close them all if reading stops: for
+	// each run of one name open inside one another, the name and how
+	// many are open there, so that what nests one element a million deep
+	// takes one entry. names is the translation's table of names.
+	stack    []openRun
+	names    *names
+	rels     []rel
+	declared bool // the root's namespaces are written
 }
 
 type rel struct {
@@ -251,7 +263,7 @@ type rel struct {
 const relBase = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 
 func (t *translator) newPart(name, contentType, _ string) *part {
-	p := &part{name: name, contentType: contentType}
+	p := &part{name: name, contentType: contentType, names: &t.names}
 	t.parts = append(t.parts, p)
 	return p
 }
@@ -300,12 +312,24 @@ const declarations = ` xmlns:w="http://schemas.openxmlformats.org/wordprocessing
 func (p *part) start(name string, attrs ...string) {
 	p.buf.WriteByte('<')
 	p.buf.WriteString(name)
+	p.declare()
+	for i := 0; i+1 < len(attrs); i += 2 {
+		p.attr(attrs[i], attrs[i+1])
+	}
+}
+
+// startName writes a start tag with no attributes yet.
+func (p *part) startName(name []byte) {
+	p.buf.WriteByte('<')
+	p.buf.Write(name)
+	p.declare()
+}
+
+// declare writes the namespaces of the root, after its name.
+func (p *part) declare() {
 	if !p.declared {
 		p.buf.WriteString(declarations)
 		p.declared = true
-	}
-	for i := 0; i+1 < len(attrs); i += 2 {
-		p.attr(attrs[i], attrs[i+1])
 	}
 }
 
@@ -317,11 +341,48 @@ func (p *part) attr(name, value string) {
 	p.buf.WriteByte('"')
 }
 
+// names numbers the names of the elements a translation writes, each
+// kept once however often it is written.
+type names struct {
+	ids  map[string]int32
+	list []string
+}
+
+// id returns the number of name, giving it one if it has none.
+func (n *names) id(name []byte) int32 {
+	if id, ok := n.ids[string(name)]; ok {
+		return id
+	}
+	if n.ids == nil {
+		n.ids = map[string]int32{}
+	}
+	id := int32(len(n.list))
+	n.list = append(n.list, string(name))
+	n.ids[n.list[id]] = id
+	return id
+}
+
+// openRun is elements open inside one another, n of them, all of the
+// name numbered id.
+type openRun struct {
+	id, n int32
+}
+
 // open writes a start tag, closed.
 func (p *part) open(name string, attrs ...string) {
 	p.start(name, attrs...)
+	p.opened(p.names.id([]byte(name)))
+}
+
+// opened ends the start tag being written, of the element whose name is
+// numbered id.
+func (p *part) opened(id int32) {
 	p.buf.WriteByte('>')
-	p.stack = append(p.stack, name)
+	if k := len(p.stack) - 1; k >= 0 && p.stack[k].id == id {
+		p.stack[k].n++
+		return
+	}
+	p.stack = append(p.stack, openRun{id, 1})
 }
 
 // empty writes an empty element.
@@ -331,9 +392,13 @@ func (p *part) empty(name string, attrs ...string) {
 }
 
 func (p *part) close() {
-	name := p.stack[len(p.stack)-1]
-	p.stack = p.stack[:len(p.stack)-1]
-	p.buf.WriteString("</" + name + ">")
+	top := &p.stack[len(p.stack)-1]
+	p.buf.WriteString("</")
+	p.buf.WriteString(p.names.list[top.id])
+	p.buf.WriteByte('>')
+	if top.n--; top.n == 0 {
+		p.stack = p.stack[:len(p.stack)-1]
+	}
 }
 
 func (p *part) closeAll() {
@@ -377,21 +442,33 @@ func modern(name []byte) string {
 	if bytes.IndexByte(name, '-') < 0 {
 		return string(name)
 	}
-	var b strings.Builder
+	return string(appendModern(nil, name))
+}
+
+// appendModern appends name as modern gives it.
+func appendModern(dst, name []byte) []byte {
+	switch string(name) {
+	case "fareast":
+		return append(dst, "eastAsia"...)
+	case "vmerge":
+		return append(dst, "vMerge"...)
+	case "hmerge":
+		return append(dst, "hMerge"...)
+	}
 	upper := false
 	for _, c := range name {
 		switch {
 		case c == '-':
 			upper = true
 		case upper && c >= 'a' && c <= 'z':
-			b.WriteByte(c - 'a' + 'A')
+			dst = append(dst, c-'a'+'A')
 			upper = false
 		default:
-			b.WriteByte(c)
+			dst = append(dst, c)
 			upper = false
 		}
 	}
-	return b.String()
+	return dst
 }
 
 // prefix returns the prefix an element or attribute of the namespace is
@@ -438,82 +515,155 @@ func (t *translator) copyAttrs(s *xmlscan.Scanner, p *part, skip ...string) {
 	}
 }
 
+// The body, a note, a header, a comment, a revision: what the file nests,
+// at any depth, is translated by one loop (run), without recursion. Each
+// element whose end tag is still to come is a frame: whether its end tag
+// closes an element written for it (a byte of closes), and the part what
+// it holds is written to, kept only where it changes (into), so that
+// what the file nests takes a byte for each element open, and for one
+// nested a million deep in one way, the names of a part's elements open
+// one entry (part.stack); the scanner gives elements past its bound as
+// tokens (DeepNames).
+
+// partFrom says that the frames from the one at from on write to part.
+type partFrom struct {
+	part *part
+	from int
+}
+
+// push opens a frame for the element whose start tag is current: what it
+// holds is written to p, and its end tag closes an element there if
+// closes.
+func (t *translator) push(p *part, closes bool) {
+	if k := len(t.into) - 1; k < 0 || t.into[k].part != p {
+		t.into = append(t.into, partFrom{p, len(t.closes)})
+	}
+	t.closes = append(t.closes, closes)
+}
+
+// pop ends the innermost frame.
+func (t *translator) pop() {
+	k, top := len(t.closes)-1, len(t.into)-1
+	if t.closes[k] {
+		t.into[top].part.close()
+	}
+	t.closes = t.closes[:k]
+	if t.into[top].from == k {
+		t.into = t.into[:top]
+	}
+}
+
+// part returns the part that what the innermost frame above base holds
+// is written to, or p if there is none.
+func (t *translator) part(p *part, base int) *part {
+	if len(t.closes) > base {
+		return t.into[len(t.into)-1].part
+	}
+	return p
+}
+
 // children translates the content of the element whose start tag is
-// current, up to its end tag.
+// current into p, up to its end tag.
 func (t *translator) children(s *xmlscan.Scanner, p *part) {
-	depth := s.Depth()
+	t.run(s, p, s.Depth(), len(t.closes))
+}
+
+// element translates the element whose start tag is current into p,
+// through its end tag.
+func (t *translator) element(s *xmlscan.Scanner, p *part) {
+	base := len(t.closes)
+	if t.start(s, p) {
+		t.run(s, p, s.Depth(), base)
+	}
+}
+
+// run translates what follows the start tag of the element at depth
+// into p, through that element's end tag, the frames above base being
+// those of the elements open in it: each end tag ends one, and the
+// element's own ends the reading. At the end of the input every frame
+// above base is ended, its elements closed.
+func (t *translator) run(s *xmlscan.Scanner, p *part, depth, base int) {
 	for {
 		switch s.Next() {
 		case xmlscan.EOF:
+			for len(t.closes) > base {
+				t.pop()
+			}
 			return
 		case xmlscan.End:
+			if len(t.closes) > base {
+				t.pop()
+			}
 			if s.Depth() < depth {
 				return
 			}
 		case xmlscan.Start:
-			t.element(s, p)
+			t.start(s, t.part(p, base))
 		case xmlscan.Text:
-			p.text(s.Text())
+			t.part(p, base).text(s.Text())
 		}
 	}
 }
 
-// element translates the element whose start tag is current, through its
-// end tag.
-func (t *translator) element(s *xmlscan.Scanner, p *part) {
+// start translates the start of the element whose start tag is current
+// into p. An element translated whole, through its end tag, gives false;
+// one whose content is to be translated opens a frame for it and gives
+// true.
+func (t *translator) start(s *xmlscan.Scanner, p *part) bool {
 	space, local := s.Space(), string(s.Local())
 	switch space {
 	case ns.Word2003:
 		switch local {
 		case "listPr":
 			t.listPr(s, p)
-			return
+			return false
 		case "hlink":
 			t.hlink(s, p)
-			return
+			return true
 		case "footnote", "endnote":
 			t.note(s, p, local)
-			return
+			return true
 		case "hdr", "ftr":
 			t.furniture(s, p, local)
-			return
+			return true
 		case "binData":
 			t.binData(s)
-			return
+			return false
 		case "fonts", "lsdException":
 			s.Skip()
-			return
+			return false
 		}
 	case ns.VML:
 		if local == "imagedata" {
 			t.imagedata(s, p)
-			return
+			return false
 		}
 	case ns.Office, ns.Word10:
 	case ns.AML:
-		t.annotation(s, p)
-		return
+		return t.annotation(s, p)
 	case ns.WordAux:
 		switch local {
 		case "sect", "sub-section", "pBdrGroup":
-			t.children(s, p) // only groups what it holds
+			t.push(p, false) // only groups what it holds
+			return true
 		default:
 			s.Skip() // a hint
+			return false
 		}
-		return
 	default:
 		// A smart tag, or an element of a namespace the format does not
 		// define: what it holds is read, as if it were not there.
-		t.children(s, p)
-		return
+		t.push(p, false)
+		return true
 	}
-	name := prefix(space) + ":" + modern(s.Local())
 	if space == ns.Word2003 && local == "nfc" {
 		p.empty("w:numFmt", "w:val", numFormat(attrW(s, "val")))
 		s.Skip()
-		return
+		return false
 	}
-	p.start(name)
+	t.name = appendModern(append(append(t.name[:0], prefix(space)...), ':'), s.Local())
+	p.startName(t.name)
+	id := t.names.id(t.name)
 	t.copyAttrs(s, p)
 	if space == ns.Word2003 {
 		switch local {
@@ -523,10 +673,9 @@ func (t *translator) element(s *xmlscan.Scanner, p *part) {
 			p.attr("xml:space", "preserve")
 		}
 	}
-	p.buf.WriteByte('>')
-	p.stack = append(p.stack, name)
-	t.children(s, p)
-	p.close()
+	p.opened(id)
+	t.push(p, true)
+	return true
 }
 
 // attrW returns the value of the attribute w:name of the current start
@@ -676,7 +825,8 @@ func onOff(v string) string {
 	return v
 }
 
-// hlink translates a link: an address, a place in the document, or both.
+// hlink starts the translation of a link: an address, a place in the
+// document, or both; it opens a frame for what the link holds.
 func (t *translator) hlink(s *xmlscan.Scanner, p *part) {
 	var attrs []string
 	if dest := attrW(s, "dest"); dest != "" {
@@ -686,12 +836,12 @@ func (t *translator) hlink(s *xmlscan.Scanner, p *part) {
 		attrs = append(attrs, "w:anchor", anchor)
 	}
 	p.open("w:hyperlink", attrs...)
-	t.children(s, p)
-	p.close()
+	t.push(p, true)
 }
 
-// note translates a footnote or endnote written where it is cited: a
-// reference there, the note in its part.
+// note starts the translation of a footnote or endnote written where it
+// is cited: a reference there, the note in its part; it opens a frame for
+// what the note holds.
 func (t *translator) note(s *xmlscan.Scanner, p *part, kind string) {
 	notes := &t.footnotes
 	partName, contentType := "word/footnotes.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
@@ -707,12 +857,12 @@ func (t *translator) note(s *xmlscan.Scanner, p *part, kind string) {
 	id := strconv.Itoa(t.notes)
 	p.empty("w:"+kind+"Reference", "w:id", id)
 	(*notes).open("w:"+kind, "w:id", id)
-	t.children(s, *notes)
-	(*notes).close()
+	t.push(*notes, true)
 }
 
-// furniture translates a header or footer, written in its section's
-// properties: a part, which the section names.
+// furniture starts the translation of a header or footer, written in its
+// section's properties: a part, which the section names; it opens a frame
+// for what the header or footer holds.
 func (t *translator) furniture(s *xmlscan.Scanner, p *part, kind string) {
 	typ := attrW(s, "type")
 	switch typ {
@@ -732,8 +882,7 @@ func (t *translator) furniture(s *xmlscan.Scanner, p *part, kind string) {
 	id := p.rel(relKind, path.Base(name), false)
 	p.empty("w:"+relKind+"Reference", "w:type", typ, "r:id", id)
 	f.open(element)
-	t.children(s, f)
-	f.close()
+	t.push(f, true)
 }
 
 // vbaContentType is the content type of a package's VBA project.
@@ -856,15 +1005,17 @@ func imageType(name string) string {
 }
 
 // annotation translates an aml:annotation: a revision, a comment, a
-// bookmark. A formatting change, and any other, is left out.
-func (t *translator) annotation(s *xmlscan.Scanner, p *part) {
+// bookmark. A formatting change, and any other, is left out. For a
+// revision, a comment and aml:content it opens a frame for what they hold
+// and gives true (start).
+func (t *translator) annotation(s *xmlscan.Scanner, p *part) bool {
 	if !s.Is(ns.AML, "annotation") {
 		if s.Is(ns.AML, "content") {
-			t.children(s, p)
-			return
+			t.push(p, false)
+			return true
 		}
 		s.Skip()
-		return
+		return false
 	}
 	typ := attrW(s, "type")
 	id, _ := s.Attr(ns.AML, "id")
@@ -879,14 +1030,15 @@ func (t *translator) annotation(s *xmlscan.Scanner, p *part) {
 			attrs = append(attrs, "w:date", string(date))
 		}
 		p.open(name, attrs...)
-		t.children(s, p) // aml:content, with the runs
-		p.close()
+		t.push(p, true) // for aml:content, with the runs
 	}
 	switch typ {
 	case "Word.Insertion":
 		revision("w:ins")
+		return true
 	case "Word.Deletion":
 		revision("w:del")
+		return true
 	case "Word.Bookmark.Start":
 		p.empty("w:bookmarkStart", "w:id", string(id), "w:name", attrW(s, "name"))
 		s.Skip()
@@ -916,11 +1068,12 @@ func (t *translator) annotation(s *xmlscan.Scanner, p *part) {
 			attrs = append(attrs, "w:initials", v)
 		}
 		t.comments.open("w:comment", attrs...)
-		t.children(s, t.comments)
-		t.comments.close()
+		t.push(t.comments, true)
+		return true
 	default:
 		s.Skip()
 	}
+	return false
 }
 
 // Check reports whether the file's body is cut off, as an error to warn

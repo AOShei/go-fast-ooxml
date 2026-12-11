@@ -308,11 +308,29 @@ type lexer struct {
 	// lastSlash: the tag markup read last ended with "/>".
 	lastSlash bool
 	// name is the name of the tag read last, as written, cut at
-	// maxName; open holds the names of the elements open in the content
-	// being skipped, ends where each ends in it.
-	name []byte
-	open []byte
-	ends []int
+	// maxName. open holds the names of the elements open in the content
+	// being skipped, depth of them: one name for each run of elements of
+	// that name open inside one another, so that one element nested a
+	// million deep takes one; runs says where each name ends in open and
+	// how many are open in its run.
+	name  []byte
+	open  []byte
+	runs  []nameRun
+	depth int
+}
+
+// nameRun is n elements open inside one another, all of the name that
+// ends at end in lexer.open.
+type nameRun struct {
+	end, n int
+}
+
+// from returns where the name of run k starts in open.
+func (x *lexer) from(k int) int {
+	if k == 0 {
+		return 0
+	}
+	return x.runs[k-1].end
 }
 
 func (x *lexer) readByte() (byte, error) {
@@ -489,9 +507,9 @@ func (x *lexer) markup(keep bool) (kind byte, err error) {
 // tag, and returns where the content ends. count is given the character
 // data at its top level.
 func (x *lexer) skipContent(own string, count func([]byte)) (end int64, err error) {
-	x.open, x.ends = x.open[:0], x.ends[:0]
+	x.open, x.runs, x.depth = x.open[:0], x.runs[:0], 0
 	for {
-		depth := len(x.ends)
+		depth := x.depth
 		if depth == 0 {
 			err = x.text(count)
 		} else {
@@ -519,33 +537,38 @@ func (x *lexer) skipContent(own string, count func([]byte)) (end int64, err erro
 			// or of the element being skipped, which closes them all.
 			// Any other is dropped. The search is bounded, so that a
 			// file of stray end tags costs no more than its length.
-			found := -1
-			for i := depth - 1; i >= 0 && i >= depth-maxSearch; i-- {
-				from := 0
-				if i > 0 {
-					from = x.ends[i-1]
-				}
-				if string(x.open[from:x.ends[i]]) == string(x.name) {
-					found = i
+			// above counts the elements open inside the run looked at.
+			found, above := -1, 0
+			for k := len(x.runs) - 1; k >= 0 && above < maxSearch; k-- {
+				if string(x.open[x.from(k):x.runs[k].end]) == string(x.name) {
+					found = k
 					break
 				}
+				above += x.runs[k].n
 			}
 			switch {
 			case found >= 0:
-				x.ends = x.ends[:found]
-				if found > 0 {
-					x.open = x.open[:x.ends[found-1]]
-				} else {
-					x.open = x.open[:0]
+				// The innermost element of run found closes, and all
+				// those inside it.
+				x.depth -= above + 1
+				x.runs = x.runs[:found+1]
+				if x.runs[found].n--; x.runs[found].n == 0 {
+					x.open, x.runs = x.open[:x.from(found)], x.runs[:found]
 				}
 			case isOwn:
 				return at, nil
 			}
 		case '<':
-			if !x.lastSlash {
-				x.open = append(x.open, x.name...)
-				x.ends = append(x.ends, len(x.open))
+			if x.lastSlash {
+				break
 			}
+			x.depth++
+			if k := len(x.runs) - 1; k >= 0 && string(x.open[x.from(k):x.runs[k].end]) == string(x.name) {
+				x.runs[k].n++
+				break
+			}
+			x.open = append(x.open, x.name...)
+			x.runs = append(x.runs, nameRun{len(x.open), 1})
 		}
 	}
 }

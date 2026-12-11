@@ -207,6 +207,15 @@ func FuzzXlsx(f *testing.F) {
 		f.Add(s, styles, strs, drawing)
 		f.Add(s, symbolStyles, strs, drawing)
 	}
+	// Nested past the scanner's bound (512): a string's runs, and shapes
+	// in groups and paragraphs in alternate content in a drawing.
+	deepStrs := []byte(`<sst xmlns="` + ooxmltest.NSSheet + `"><si>` + strings.Repeat(`<r>`, 600) + `<t>deep</t>` + strings.Repeat(`</r>`, 600) + `</si></sst>`)
+	deepDrawing := bytes.Replace(drawing, []byte(`<xdr:sp>`), []byte(strings.Repeat(`<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="g" hidden="1"/></xdr:nvGrpSpPr><xdr:grpSpPr/>`, 600)+`<xdr:sp>`), 1)
+	deepDrawing = bytes.Replace(deepDrawing, []byte(`</xdr:sp>`), []byte(`</xdr:sp>`+strings.Repeat(`</xdr:grpSp>`, 600)), 1)
+	deepDrawing = bytes.Replace(deepDrawing, []byte(`<a:r>`), []byte(strings.Repeat(`<mc:AlternateContent><mc:Choice Requires="x">`, 300)+`<a:r>`), 1)
+	deepDrawing = bytes.Replace(deepDrawing, []byte(`<a:br/>`), []byte(strings.Repeat(`</mc:Choice></mc:AlternateContent>`, 300)+`<a:br/>`), 1)
+	f.Add(sheet(`<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is>`+strings.Repeat(`<r>`, 600)+`<t>deep</t>`+strings.Repeat(`</r>`, 600)+`</is></c></row>`, `<drawing r:id="rId3"/>`),
+		styles, deepStrs, deepDrawing)
 	opts := &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 4 << 20}, Images: gofastcore.ImagesMeta, Workers: 1, Cells: true, Spans: true}
 	e := &gofastooxml.Extractor{MaxCells: 100_000}
 	f.Fuzz(func(t *testing.T, sheet, styles, strs, drawing []byte) {
@@ -337,6 +346,13 @@ func FuzzPptx(f *testing.F) {
 	for _, extra := range extras {
 		f.Add(slide, layout, master, extra)
 	}
+	// Groups and alternate content nested past 512 elements, read
+	// without recursion: a hidden group with actions among them.
+	deepGroups := strings.Repeat(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="40" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`, 520) +
+		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="41" name="h" hidden="1"><a:hlinkClick r:id="rId7" action="ppaction://program"/></p:cNvPr><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="1" y="1"/><a:ext cx="1" cy="1"/></a:xfrm></p:grpSpPr>` +
+		strings.Repeat(`<mc:AlternateContent><mc:Choice Requires="p14">`, 300) + box(42, 1, 1, 5, 5, "", dpara("", plain("deep"))) + strings.Repeat(`</mc:Choice><mc:Fallback/></mc:AlternateContent>`, 300) +
+		`</p:grpSp>` + strings.Repeat(`</p:grpSp>`, 520)
+	f.Add(part("sld", "", "", deepGroups, ""), part("sldLayout", "", "", deepGroups, ""), master, extras[0])
 	// A table in one of PowerPoint's built-in styles, which the file
 	// does not define.
 	f.Add(bytes.Replace(slide, []byte(style), []byte("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"), 1), layout, master, extras[0])
