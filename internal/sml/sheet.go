@@ -56,6 +56,7 @@ type sheet struct {
 
 	s          xmlscan.Scanner
 	bin        bool      // the sheet's part is records (binary.go), not XML
+	preserve   bool      // xml:space="preserve" is in force in the worksheet's root
 	lost       warn.Lost // what the fixed bounds left out of the sheet
 	capped     bool      // and some was
 	cells      []cell
@@ -163,7 +164,12 @@ const (
 // read reads the worksheet part.
 func (sh *sheet) read() {
 	s := &sh.s
+	sh.preserve = false
 	for s.Next() != xmlscan.EOF {
+		if s.Kind() == xmlscan.Start && s.Depth() == 1 {
+			sh.preserve = spacePreserved(s, false)
+			continue
+		}
 		if s.Kind() != xmlscan.Start || s.Depth() != 2 {
 			continue
 		}
@@ -394,6 +400,7 @@ func (sh *sheet) readData() {
 	s := &sh.s
 	depth := s.Depth()
 	row := int32(-1)
+	data := spacePreserved(s, sh.preserve)
 	for n := 0; s.Next() != xmlscan.EOF && s.Depth() >= depth; n++ {
 		if s.Kind() != xmlscan.Start {
 			continue
@@ -429,7 +436,7 @@ func (sh *sheet) readData() {
 			hidden = true // a row of no height
 		}
 		first := len(sh.cells)
-		bytesBefore := sh.readRow(row)
+		bytesBefore := sh.readRow(row, spacePreserved(s, data))
 		if !sh.rowDone(first, row, hidden, bytesBefore) {
 			return
 		}
@@ -480,8 +487,9 @@ func (sh *sheet) rowDone(first int, row int32, hidden bool, textBytes int64) boo
 }
 
 // readRow reads the cells of the row whose Start token is current, and
-// returns the number of bytes of text they hold.
-func (sh *sheet) readRow(row int32) (textBytes int64) {
+// returns the number of bytes of text they hold. preserve says whether
+// xml:space="preserve" is in force in the row.
+func (sh *sheet) readRow(row int32, preserve bool) (textBytes int64) {
 	s := &sh.s
 	depth := s.Depth()
 	col := int32(-1)
@@ -498,7 +506,8 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 		// A cell says where it is; one that does not follows the cell
 		// before. Its row is the row it is written in.
 		col++
-		if v, ok := s.Attr(xmlscan.NoSpace, "r"); ok {
+		v, hasRef := s.Attr(xmlscan.NoSpace, "r")
+		if hasRef {
 			if c, _, ok := parseRef(v); ok {
 				col = c
 			}
@@ -531,10 +540,18 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 			}
 		}
 		style := &plainStyle
-		if v, ok := s.Attr(xmlscan.NoSpace, "s"); ok {
+		v, hasStyle := s.Attr(xmlscan.NoSpace, "s")
+		if hasStyle {
 			if i, ok := atoi(v); ok {
 				style = sh.wb.styles.style(i)
 			}
+		}
+		// Whether xml:space="preserve" is in force in an inline string's
+		// cell: looked up only for such a cell, and only where it has
+		// attributes besides r, t and s (Excel writes no other on one).
+		inCell := preserve
+		if typ == 'i' && s.NumAttr() > known(hasRef, hasStyle) {
+			inCell = spacePreserved(s, preserve)
 		}
 		// The value: v, or an inline string; the formula with
 		// Options.Cells.
@@ -552,7 +569,7 @@ func (sh *sheet) readRow(row int32) (textBytes int64) {
 				raw = s.AppendText(raw)
 				value = true
 			case s.Is(ns.Sheet, "is"):
-				raw, sh.runs = readRuns(s, raw, sh.runs[:0])
+				raw, sh.runs = readRuns(s, raw, sh.runs[:0], inCell)
 				value = true
 			case s.Is(ns.Sheet, "f"):
 				formula = true
@@ -661,6 +678,19 @@ func (sh *sheet) symbolText(f symbol.Font, text []byte) string {
 	return string(sh.symbols)
 }
 
+// known counts a cell's attributes among r, t and s: an inline string's
+// cell has t, and r and s as found.
+func known(hasRef, hasStyle bool) int {
+	n := 1
+	if hasRef {
+		n++
+	}
+	if hasStyle {
+		n++
+	}
+	return n
+}
+
 // value returns what a cell shows, given what it holds.
 func (sh *sheet) value(typ byte, style *cellStyle, raw []byte) (string, gofastcore.Display) {
 	switch typ {
@@ -681,10 +711,15 @@ func (sh *sheet) value(typ byte, style *cellStyle, raw []byte) (string, gofastco
 		if text == "" || style.format.PlainText() {
 			return text, 0
 		}
-		out, result := style.format.Text(sh.out[:0], text)
+		out, result := style.format.TextKept(sh.out[:0], text)
 		sh.out = out
-		return sh.text.put(bytes.TrimSpace(out)), blank(result)
+		return sh.text.put(out), blank(result)
 	case 'i', 't', 'e', 'd':
+		if typ == 'e' || typ == 'd' {
+			// An error's code and a date are not text: white space
+			// around them is not the cell's.
+			raw = bytes.TrimSpace(raw)
+		}
 		var out []byte
 		if typ == 'i' && fontsMatter(sh.runs, sh.wb.styles.hasSymbolFont()) {
 			// A string of runs whose fonts matter: each run in its font.
@@ -705,8 +740,7 @@ func (sh *sheet) value(typ byte, style *cellStyle, raw []byte) (string, gofastco
 		if (typ == 'i' || typ == 't') && len(out) > 0 && !style.format.PlainText() {
 			var result numfmt.Result
 			raw = append(raw[:0], out...)
-			out, result = style.format.Text(out[:0], string(raw))
-			out = bytes.TrimSpace(out)
+			out, result = style.format.TextKept(out[:0], string(raw))
 			hidden = blank(result)
 		}
 		sh.out = out

@@ -60,11 +60,7 @@ func records(pkg *opc.Package, name string, read func(r *xlsb.Reader)) error {
 // plainText is cellText for text read from records: there is nothing to
 // unescape, and "_x000D_" in such text is those seven characters.
 func plainText(dst, raw []byte) ([]byte, int) {
-	start := len(dst)
-	dst, removed := clean.Append(dst, raw, clean.Ligatures)
-	trimmed := bytes.TrimSpace(dst[start:])
-	n := copy(dst[start:], trimmed)
-	return dst[:start+n], removed
+	return clean.Append(dst, raw, clean.Ligatures)
 }
 
 // textOf is cellText or plainText, as the sheet is XML or records.
