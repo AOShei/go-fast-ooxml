@@ -190,13 +190,17 @@ type layout struct {
 	// staticBytes is the size of that text: what a slide that repeats it
 	// adds to the text of the document.
 	staticBytes int
-	repeats     []bool            // of a layout: which of static the master has too
-	styles      [3]*dml.ListStyle // a master's text styles
-	lost        *warn.Lost        // what the fixed bounds left out of it, said on every slide that shows it
+	// marks is how many slide-number fields static holds, each read with
+	// a mark (notesNumber) that every slide puts its number in.
+	marks   int
+	repeats []bool            // of a layout: which of static the master has too
+	styles  [3]*dml.ListStyle // a master's text styles
+	lost    *warn.Lost        // what the fixed bounds left out of it, said on every slide that shows it
 	// external counts its places that refer outside the file, and
 	// programs its actions that start a program, open a file or run a
-	// macro, once however many slides show it; acts is what they do, for
-	// the stored part (Deck.readSheets).
+	// macro, once however many slides show it; acts is what those of its
+	// placeholders do, which no slide shows, for the stored part
+	// (Deck.readSheets).
 	external, programs int
 	acts               []gofastcore.Block
 	// unread counts what its charts hold that is not read, once.
@@ -319,8 +323,8 @@ type page struct {
 	s    xmlscan.Scanner
 	text dml.Text
 	full bool // the document has taken all the text it may hold
-	// acts is what the actions of a master, layout, notes master or
-	// handout master do, for the stored part (giveActions).
+	// acts is what the actions of a master's or layout's placeholders do,
+	// which no slide shows, for the stored part (giveActions).
 	acts []gofastcore.Block
 	pal  dml.Palette
 
@@ -423,17 +427,23 @@ func (pg *page) target(id []byte) string {
 // giveActions gives what the shape's actions that start a program, open
 // a file or run a macro do as a block (dml.ActionLines), after what the
 // shape gave, at its place, as a shape of its own in the same unit, so
-// that it stays beside the shape in reading order.
+// that it stays beside the shape in reading order. It gives them once:
+// a shape whose blocks are placed before it returns (sp) has them given
+// there.
 //
 // A master's, a layout's, the notes master's and the handout master's
-// go to the stored part instead (sheetActs), at the place of the action
-// elements in the part, as go-fast-msbin reads them (Deck.readSheets).
-// Actions that name nothing of what they run as text give no block, and
-// are counted in input.unread_content (warn.UnreadActions).
+// are given with the shape's blocks, which every slide or printed page
+// that shows the shape repeats, as its text is, at the place of the
+// action elements in the part (and of the shape on the slide); but a
+// placeholder of a layout or master is on no slide, and its actions go
+// to the stored part (onNoSlide, Deck.readSheets). Actions that name
+// nothing of what they run as text give no block, and are counted in
+// input.unread_content (warn.UnreadActions).
 func (pg *page) giveActions(sh *props) {
 	if !sh.acted {
 		return
 	}
+	sh.acted = false
 	if len(sh.actions) == 0 {
 		pg.count(warn.UnreadActions)
 		return
@@ -441,8 +451,10 @@ func (pg *page) giveActions(sh *props) {
 	b := sh.actions.Block()
 	if pg.sheetRole() {
 		b.Loc = partLoc(pg.p.pkg, pg.name, sh.actFrom, sh.actEnd)
-		pg.acts = append(pg.acts, b)
-		return
+		if pg.onNoSlide(sh) {
+			pg.acts = append(pg.acts, b)
+			return
+		}
 	}
 	if !pg.role.paper() && sh.placed {
 		b.Loc.BBox = bbox(sh)
@@ -453,28 +465,56 @@ func (pg *page) giveActions(sh *props) {
 }
 
 // sheetRole reports whether the page is a master, a layout, the notes
-// master or the handout master, whose actions are the presentation's:
-// read once into the stored part (sheetActs), not on each slide or
-// printed page that shows them.
+// master or the handout master: read once, with its places in its part
+// kept (Loc.Path and the bytes of each shape), for every slide or
+// printed page that shows it.
 func (pg *page) sheetRole() bool { return pg.role != roleSlide && pg.role != roleNotes }
+
+// onNoSlide reports whether the shape is a placeholder of a layout or a
+// master, which no slide shows: a slide's own placeholder takes after
+// it. What its actions do goes to the stored part.
+func (pg *page) onNoSlide(sh *props) bool {
+	return sh.ph.has && (pg.role == roleLayout || pg.role == roleMaster)
+}
+
+// inPart gives the blocks of a shape of a master, a layout, the notes
+// master or the handout master (from first on) its place in the part:
+// the part's name and the bytes of the shape's element, from from to
+// the scanner's offset, beside the box on the slide it has. A block
+// with a place of its own (what an action does) keeps it.
+func (pg *page) inPart(first int, from int64) {
+	if !pg.sheetRole() || first >= len(pg.blocks) {
+		return
+	}
+	at := partLoc(pg.p.pkg, pg.name, from, pg.s.Offset())
+	for i := first; i < len(pg.blocks); i++ {
+		b := &pg.blocks[i]
+		if b.Loc.Path != "" || b.Loc.Length != 0 {
+			continue
+		}
+		b.Loc.Path, b.Loc.Offset, b.Loc.Length = at.Path, at.Offset, at.Length
+	}
+}
 
 // giveText gives what the actions of a text body or table do (t.Actions,
 // each at the place of its run's action elements), at the shape's
-// place, or for a master or layout in the stored part (sheetRole), and
-// counts those that name nothing as text.
+// place, and counts those that name nothing as text. A master's or
+// layout's are given as a slide's are, with their place in the part,
+// but a placeholder's go to the stored part (onNoSlide).
 func (pg *page) giveText(sh *props, blocks []gofastcore.Block, notText int) {
 	pg.countN(warn.UnreadActions, notText)
 	for _, b := range blocks {
-		if pg.sheetRole() {
-			from, n := b.Loc.Offset, b.Loc.Length
-			b.Loc = gofastcore.Location{}
-			if n > 0 {
-				b.Loc = partLoc(pg.p.pkg, pg.name, from, from+n)
-			}
-			pg.acts = append(pg.acts, b)
-			continue
-		}
 		at := gofastcore.Location{}
+		if pg.sheetRole() {
+			if n := b.Loc.Length; n > 0 {
+				at = partLoc(pg.p.pkg, pg.name, b.Loc.Offset, b.Loc.Offset+n)
+			}
+			if pg.onNoSlide(sh) {
+				b.Loc = at
+				pg.acts = append(pg.acts, b)
+				continue
+			}
+		}
 		if !pg.role.paper() {
 			at.BBox = bbox(sh)
 		}
@@ -532,8 +572,9 @@ func (pg *page) read(m dml.ColorMap) {
 	pg.pal.Map = m
 	opts := scanOptions
 	if pg.sheetRole() {
-		// A master's or layout's actions are given at their place in
-		// the part (giveActions); it is read once.
+		// A master's or layout's blocks and what its actions do are
+		// given with their place in the part (inPart, giveActions);
+		// it is read once.
 		opts = spanOptions
 	}
 	c, err := pg.p.pkg.Scan(pg.name, &pg.s, opts)
@@ -916,6 +957,7 @@ func (pg *page) sp(g *group) {
 	var sh props
 	defer pg.giveActions(&sh)
 	first := len(pg.blocks)
+	from, _ := s.Span() // the shape's element, for a master's blocks (inPart)
 	title := false
 	var list *dml.ListStyle // of its text
 	depth := s.Depth()
@@ -939,6 +981,12 @@ func (pg *page) sp(g *group) {
 		}
 	}
 	pg.place(&sh, g)
+	if pg.sheetRole() {
+		// A master's shape: its blocks have their place in the part, and
+		// what its actions do follows them, in the same header or footer.
+		pg.inPart(first, from)
+		pg.giveActions(&sh)
+	}
 	if (pg.role == roleNotesMaster || pg.role == roleHandout) && sh.ph.has && len(pg.blocks) > first {
 		// The blocks of the header or footer, which the page may not show.
 		which := 1

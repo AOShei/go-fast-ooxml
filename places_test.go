@@ -97,3 +97,37 @@ func TestWordPlaces(t *testing.T) {
 		}
 	}
 }
+
+// A Word document's places name each member as the archive writes it,
+// with its own capitals, so that a reader can open it by that name: the
+// body's Part.Path and a footnote's Loc.Path. Part names are matched
+// without regard to case, and were given in lower case before.
+func TestWordPlacesNameMembersAsWritten(t *testing.T) {
+	p := ooxmltest.NewPackage()
+	p.Rel("", ooxmltest.RelOfficeDoc, "Word/Document.xml")
+	p.Add("Word/Document.xml", ooxmltest.CTDocument, `<w:document`+ooxmltest.WordNS+`><w:body>`+
+		`<w:p><w:r><w:t>Text.</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr/></w:body></w:document>`)
+	p.Rel("Word/Document.xml", ooxmltest.RelFootnotes, "FootNotes.xml")
+	p.Add("Word/FootNotes.xml", ooxmltest.CTFootnotes, `<w:footnotes`+ooxmltest.WordNS+`><w:footnote w:id="1"><w:p><w:r><w:t>A note.</w:t></w:r></w:p></w:footnote></w:footnotes>`)
+	doc, err := extract(t, p.Bytes(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := doc.Parts[0]
+	if part.Path != "Word/Document.xml" {
+		t.Errorf("part path %q", part.Path)
+	}
+	var note *gofastcore.Block
+	for i := range part.Blocks {
+		if part.Blocks[i].Text == "A note." {
+			note = &part.Blocks[i]
+		}
+	}
+	if note == nil || note.Loc.Path != "Word/FootNotes.xml" {
+		t.Fatalf("footnote %+v", note)
+	}
+	data, _ := p.Part("Word/FootNotes.xml")
+	if at := string(data[note.Loc.Offset : note.Loc.Offset+note.Loc.Length]); !strings.HasPrefix(at, `<w:footnote w:id="1">`) {
+		t.Errorf("footnote at %q", at)
+	}
+}

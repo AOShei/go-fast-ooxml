@@ -82,18 +82,17 @@ type shared struct {
 	// paperExternal counts the places of the notes master and the
 	// handout master that refer outside the file.
 	paperExternal [2]int
-	// paperNumbered says the notes master's text has a slide-number
-	// field, which shows each slide's number (notesNumber).
-	paperNumbered bool
+	// paperNumbered says the notes master's text (0) or the handout
+	// master's (1) has a slide-number field (notesNumber).
+	paperNumbered [2]bool
 	// notesUnread counts what the notes master holds that is not read
 	// (pictures, objects, charts, diagrams, clips), by kind, once.
 	notesUnread map[string]int
-	// What the actions of the notes master and the handout master that
-	// start a program, open a file or run a macro do (paperActs), how
-	// many they are (paperPrograms), and how many of the handout
-	// master's name nothing as text (handoutNotText; the notes master's
-	// are in notesUnread).
-	paperActs      [2][]gofastcore.Block
+	// How many actions of the notes master and the handout master start
+	// a program, open a file or run a macro (paperPrograms), and how
+	// many of the handout master's name nothing as text (handoutNotText;
+	// the notes master's are in notesUnread). What they do is given with
+	// their text.
 	paperPrograms  [2]int
 	handoutNotText int
 	// sheetOrder holds the keys of sheets in the order they were kept.
@@ -229,8 +228,8 @@ type Deck struct {
 	// outline holds the presentation's sections (p14:sectionLst), its
 	// own table of contents: each section's name and its first slide.
 	outline []gofastcore.OutlineItem
-	// sheetActs is what the actions of the layouts and masters the
-	// slides use, and of the notes and handout masters, that start a
+	// sheetActs is what the actions of the placeholders of the layouts
+	// and masters the slides use, which no slide shows, that start a
 	// program, open a file or run a macro do, read as text for the stored
 	// part (readSheets).
 	sheetActs []gofastcore.Block
@@ -340,10 +339,10 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 // slides use them: all that reading the slides would read of them, read
 // here, each once, and kept for the slides (slideRef.rels,
 // presentation.sheet, presentation.readPaper). What the actions of the
-// layouts and masters do is then known, for the stored part: they are
-// the presentation's, read once there, as go-fast-msbin reads a .ppt
-// file's masters, not on each slide that shows them; and they count
-// once, whichever slides are read.
+// layouts' and masters' placeholders do, which no slide shows, is then
+// known, for the stored part; the actions of their other shapes are on
+// every slide that shows them, with their text. All count once,
+// whichever slides are read.
 func (d *Deck) readSheets() {
 	p := d.p
 	notes := false
@@ -381,8 +380,6 @@ func (d *Deck) readSheets() {
 		d.sheetActs = append(d.sheetActs, p.sheets[key].acts...)
 	}
 	p.mu.Unlock()
-	d.sheetActs = append(d.sheetActs, p.paperActs[0]...)
-	d.sheetActs = append(d.sheetActs, p.paperActs[1]...)
 }
 
 // sections reads the presentation's p:extLst, whose Start is current,
@@ -612,9 +609,11 @@ func isTrue(v []byte) bool { return string(v) == "1" || string(v) == "true" }
 // partLoc returns the place of the bytes from..end of the named part: in
 // the part, named, or in the file itself where the part is read where it
 // stands (a Flat OPC file's); none where the part is made in memory or
-// its name is no path.
+// its name is no path. The part is named as the archive writes it, with
+// its own capitals (opc.Package.Written), so that a reader can open it
+// by that name.
 func partLoc(pkg *opc.Package, name string, from, end int64) gofastcore.Location {
-	l := gofastcore.Location{Path: name, Offset: from, Length: max(end-from, 0)}
+	l := gofastcore.Location{Path: pkg.Written(name), Offset: from, Length: max(end-from, 0)}
 	switch base, ok := pkg.FileOffset(name); {
 	case ok:
 		l.Path, l.Offset = "", l.Offset+base

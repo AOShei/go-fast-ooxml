@@ -131,13 +131,16 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 			}
 		}
 
-		// What the layout and the master put on every slide.
-		// A slide may hide all of it, and a layout its master's.
-		if l := pg.parent; l != nil && pg.showMaster {
+		// What the layout and the master put on every slide. A slide
+		// may switch all of it off (showMasterSp), and a layout its
+		// master's: it is given all the same, hidden, as the file
+		// declares.
+		if l := pg.parent; l != nil {
 			var above []gofastcore.Block
-			if l.master != nil && l.show {
+			if l.master != nil {
 				above = l.master.static
 			}
+			hideAll, hideAbove := !pg.showMaster, !pg.showMaster || !l.show
 			// What every slide repeats is stored once and written with
 			// every slide: it counts against the text the document may
 			// hold each time.
@@ -145,6 +148,13 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 			if above != nil {
 				bytes += l.master.staticBytes
 			}
+			// A slide-number field shows the slide's number, in the
+			// place of the mark it was read with (notesNumber).
+			marks := l.marks
+			if above != nil {
+				marks += l.master.marks
+			}
+			bytes += marks * (len(pg.number) - len(notesNumber))
 			switch n := int64(len(above) + len(l.static)); {
 			case n == 0:
 			case p.repeated.Add(-n) < 0:
@@ -158,12 +168,12 @@ func (pg *page) slide(ctx context.Context, index int, ref slideRef) *unit.Result
 					pg.lost.Merge(l.master.lost)
 				}
 				pg.lost.Merge(l.lost)
-				blocks = appendRepeated(blocks, above)
+				blocks = appendShown(blocks, above, hideAbove, pg.number)
 				// A layout often repeats what its master has, in the same
 				// place; a reader sees it once.
 				for i := range l.static {
-					if above == nil || !l.repeats[i] {
-						blocks = appendRepeated(blocks, l.static[i:i+1])
+					if above == nil || !l.repeats[i] || hideAbove != hideAll {
+						blocks = appendShown(blocks, l.static[i:i+1], hideAll, pg.number)
 					}
 				}
 			}
@@ -283,7 +293,10 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 	// that show it.
 	before := pg.lost.Take()
 	defer func() { l.lost = pg.lost.Take(); pg.lost.Merge(before) }()
-	pg.name, pg.number = l.name, ""
+	// A slide-number field in its own text shows the number of each
+	// slide that shows it: it is read with a mark in its place, which
+	// each slide fills in (appendShown), as the notes master's is.
+	pg.name, pg.number = l.name, notesNumber
 	pg.index(rels)
 	pg.pal = dml.Palette{Theme: l.theme, Map: l.cmap}
 	if master {
@@ -348,9 +361,10 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 	}
 	l.static = kept
 	// These blocks are copied to every slide that shows them.
-	l.staticBytes = 0
+	l.staticBytes, l.marks = 0, 0
 	for i := range l.static {
 		l.staticBytes += blockBytes(&l.static[i])
+		l.marks += strings.Count(l.static[i].Text, notesNumber)
 	}
 	if l.master != nil && len(l.master.static) > 0 && len(l.static) > 0 {
 		above := map[said]bool{}
@@ -613,6 +627,39 @@ func (p *presentation) authorNames() map[string]string {
 // appendRepeated appends blocks a layout or master puts on a slide. A
 // picture gets an Image of its own on each slide, so that its bytes can
 // be left with the first block that shows it and taken from the others.
+// appendShown appends to blocks a copy of what a layout or master puts
+// on a slide (from): its slide-number fields showing the slide's number,
+// in the place of the mark they were read with (notesNumber), and, where
+// the slide switches it off (hide), the reason hidden. Each copy has
+// spans and table regions of its own, so that marking it, here or when
+// a hidden slide's part is finished, leaves the layout's as it is.
+func appendShown(blocks, from []gofastcore.Block, hide bool, number string) []gofastcore.Block {
+	start := len(blocks)
+	blocks = appendRepeated(blocks, from)
+	added := blocks[start:]
+	if len(added) == 0 {
+		return blocks
+	}
+	if filled, _ := numbered(added, number); &filled[0] != &added[0] {
+		copy(added, filled)
+	}
+	for i := range added {
+		b := &added[i]
+		if len(b.Spans) > 0 {
+			b.Spans = slices.Clone(b.Spans)
+		}
+		if t := b.Table; t != nil && len(t.Display) > 0 {
+			tc := *t
+			tc.Display = slices.Clone(t.Display)
+			b.Table = &tc
+		}
+		if hide {
+			b.SetDisplayWhole(gofastcore.DisplayHidden)
+		}
+	}
+	return blocks
+}
+
 func appendRepeated(blocks, from []gofastcore.Block) []gofastcore.Block {
 	for _, b := range from {
 		if b.Image != nil {
@@ -670,9 +717,11 @@ func (pg *page) addPaper(blocks []gofastcore.Block, which int, own [2]bool, room
 		}
 		paper = kept
 	}
-	if which == 0 && p.paperNumbered {
+	if p.paperNumbered[which] {
 		// The notes master's slide-number fields show this slide's
-		// number, as on the slide's own notes page.
+		// number, as on the slide's own notes page; the handout
+		// master's, given with the first slide, the first slide's, as
+		// go-fast-msbin fills a .ppt file's.
 		var more int
 		paper, more = numbered(paper, pg.number)
 		bytes += more
@@ -692,10 +741,11 @@ func (pg *page) addPaper(blocks []gofastcore.Block, which int, own [2]bool, room
 }
 
 // notesNumber stands for the slide's number in what a slide-number field
-// of the notes master shows, while the notes master is read once for all
-// notes pages: each notes page puts its slide's number in its place
-// (numbered), as the slide's own notes page shows it. It is made of
-// characters of a private use area, which cleaning keeps.
+// of a layout, a master, the notes master or the handout master shows,
+// while each is read once for all the slides or pages that show it: each
+// puts its slide's number in its place (numbered), as the slide's own
+// notes page shows it. It is made of characters of a private use area,
+// which cleaning keeps.
 const notesNumber = "\uF8F0\uF8F1\uF8F2"
 
 // numbered returns blocks with number in place of notesNumber, copied
@@ -746,7 +796,7 @@ func moved(n, at, end, grow int) int {
 // fill in, the date and the page number are not read. A header or footer
 // the master switches off (p:hf) is declared hidden. A slide-number field
 // of the notes master's text shows each slide's number (notesNumber); one
-// of the handout master's, the number it was saved with.
+// of the handout master's, given with the first slide, its number.
 func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []int8, bytes int) {
 	p.paperOnce[which].Do(func() {
 		name := p.masters[which]
@@ -763,10 +813,7 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 				th = p.theme(rel.Target)
 			}
 		}
-		pg.name, pg.number = name, ""
-		if which == 0 {
-			pg.number = notesNumber
-		}
+		pg.name, pg.number = name, notesNumber
 		pg.role = [2]role{roleNotesMaster, roleHandout}[which]
 		pg.index(rels)
 		pg.pal = dml.Palette{Theme: th, Map: dml.DefaultMap}
@@ -797,8 +844,8 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 		bytes := 0
 		for i := range blocks {
 			bytes += blockBytes(&blocks[i])
-			if which == 0 && strings.Contains(blocks[i].Text, notesNumber) {
-				p.paperNumbered = true
+			if strings.Contains(blocks[i].Text, notesNumber) {
+				p.paperNumbered[which] = true
 			}
 		}
 		p.paper[which], p.paperFrom[which], p.paperBytes[which] = blocks, from, bytes
@@ -806,8 +853,6 @@ func (p *presentation) readPaper(which int) (blocks []gofastcore.Block, from []i
 			p.notesSheet = &layout{name: name, cmap: dml.DefaultMap, phs: pg.phs}
 		}
 		p.paperExternal[which] = pg.places.Total(pg.rels) + pg.external
-		// What their actions do, for the stored part (Deck.readSheets).
-		p.paperActs[which] = append([]gofastcore.Block(nil), pg.acts...)
 		p.paperPrograms[which] = pg.programs
 		if which == 1 {
 			p.handoutNotText = pg.unread[warn.UnreadActions]

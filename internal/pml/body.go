@@ -194,6 +194,11 @@ func (pg *page) pic(g *group) {
 	s := &pg.s
 	var sh props
 	defer pg.giveActions(&sh)
+	// A master's blocks have their place in the part: the bytes of the
+	// shape's element (inPart), before what its actions do.
+	shapeFirst := len(pg.blocks)
+	from, _ := s.Span()
+	defer pg.inPart(shapeFirst, from)
 	depth := s.Depth()
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
@@ -281,6 +286,11 @@ func (pg *page) frame(g *group) {
 	s := &pg.s
 	var sh props
 	defer pg.giveActions(&sh)
+	// A master's blocks have their place in the part: the bytes of the
+	// shape's element (inPart), before what its actions do.
+	shapeFirst := len(pg.blocks)
+	from, _ := s.Span()
+	defer pg.inPart(shapeFirst, from)
 	choice := -1
 	object := false // it holds an OLE object
 	// A fallback read after its choice holds the same object again: it
