@@ -166,15 +166,15 @@ func TestExcelCellKinds(t *testing.T) {
 		// A formula with a stored result is its result; cells with nothing to show are not cells.
 		xlRow(4, `<c r="A4"><f>SUM(C3:D3)</f><v>1042</v></c>`, `<c r="B4" s="0"/>`, `<c r="C4"><v></v></c>`, xlNum("D4", "0.30000000000000004")) +
 		// Neither the row nor its cells say where they are: they follow on.
-		`<row><c><v>1</v></c><c t="inlineStr"><is><r><t>rich </t></r><r><rPr><b/></rPr><t>text</t></r><rPh sb="0" eb="1"><t>reading</t></rPh></is></c></row>`
+		`<row><c><v>1</v></c><c t="inlineStr"><is><r><t xml:space="preserve">rich </t></r><r><rPr><b/></rPr><t>text</t></r><rPh sb="0" eb="1"><t>reading</t></rPh></is></c></row>`
 	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "Kinds", Data: data})
 	pkg.Rel("xl/workbook.xml", ooxmltest.RelSharedStrings, "sharedStrings.xml")
 	pkg.Add("xl/sharedStrings.xml", ooxmltest.CTSharedStrings, `<sst xmlns="`+ooxmltest.NSSheet+`">`+
-		`<si><t>plain</t></si><si><r><t>two </t></r><r><rPr><i/></rPr><t xml:space="preserve">runs </t></r><rPh sb="0" eb="1"><t>aid</t></rPh></si>`+
+		`<si><t>plain</t></si><si><r><t xml:space="preserve">two </t></r><r><rPr><i/></rPr><t xml:space="preserve">runs </t></r><rPh sb="0" eb="1"><t>aid</t></rPh></si>`+
 		`<si><t>line one_x000D__x000A_line two, an under_x005F_score, and _x263A_</t></si></sst>`)
 	expectSheets(t, excel(t, pkg, nil),
 		`sheet 1 "Kinds"`,
-		`  table A1:D5 inferred [["plain" "two runs" "line one\nline two, an under_score, and ☺" ""] ["inline" "formula text" "TRUE" "FALSE"] ["#DIV/0!" "2026-03-04T14:30:00" "42" "1000"] ["1042" "" "" "0.3"] ["1" "rich text" "" ""]]`,
+		`  table A1:D5 inferred [["plain" "two runs " "line one\nline two, an under_score, and ☺" ""] ["  inline  " "formula text" "TRUE" "FALSE"] ["#DIV/0!" "2026-03-04T14:30:00" "42" "1000"] ["1042" "" "" "0.3"] ["1" "rich text" "" ""]]`,
 	)
 }
 

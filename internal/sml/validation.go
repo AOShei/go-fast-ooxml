@@ -46,7 +46,7 @@ func (sh *sheet) readValidation(s *xmlscan.Scanner) {
 	said := false
 	for i, name := range validationAttrs {
 		if v, ok := s.Attr(xmlscan.NoSpace, name); ok && len(v) > 0 {
-			text, removed := cellText(nil, v)
+			text, removed := trimmedText(nil, v)
 			sh.removed += removed
 			msg.texts[i] = strings.TrimSpace(string(text))
 			said = said || msg.texts[i] != ""
@@ -256,7 +256,7 @@ func listText(dst []byte, source string) ([]byte, int) {
 	if len(source) < 2 || source[0] != '"' || source[len(source)-1] != '"' || strings.Contains(strings.ReplaceAll(source[1:len(source)-1], `""`, ""), `"`) {
 		dst = append(dst, '=')
 		start := len(dst)
-		dst, removed = cellText(dst, []byte(source))
+		dst, removed = trimmedText(dst, []byte(source))
 		if len(dst) == start {
 			return dst[:0], removed
 		}
@@ -271,7 +271,7 @@ func listText(dst []byte, source string) ([]byte, int) {
 		}
 		mark := len(dst)
 		var n int
-		dst, n = cellText(dst, []byte(value))
+		dst, n = trimmedText(dst, []byte(value))
 		removed += n
 		// A value is one line: the file cannot hold a line break in a
 		// value of a list, and one that did would read as two values.
