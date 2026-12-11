@@ -281,7 +281,13 @@ with warnings that say what could not.
   placed as the group around them places its own, without the
   transforms of the groups in them, the actions of those groups given
   before their shapes, and of alternate content every choice read and
-  none of its fallbacks. WordprocessingML 2003 is translated without
+  none of its fallbacks. The Visio reader reads groups to 64 deep as
+  such, and the shapes in groups nested deeper without recursion, as
+  shapes of the group 64 deep, said in `limit.exceeded` with their
+  count: placed as that group places its own shapes,
+  without the transforms of the groups in it; each still takes after the
+  shape of its own master, and a comment on a group in it follows the
+  shapes the group holds. WordprocessingML 2003 is translated without
   recursion, however deep it nests. Neither the stack nor the memory the
   readers take grows with the depth, but for a file of one XML (Flat
   OPC, SpreadsheetML and WordprocessingML 2003): it is indexed first
@@ -1219,10 +1225,12 @@ for much more than it holds: at most about a million blocks and rows of
 shape data are taken in this way over a drawing, and a page past that
 says so with `limit.exceeded`. `Extractor.MaxCells` bounds the cells of
 shape data and recordsets as it does for workbooks. Shapes past 262,144
-on a page or master, groups nested more than 64 deep, rows of a section
-past 16,384, background pages more than 16 behind a page, or that lead
-back to a page already shown, recordsets past 1,024 and columns of a
-recordset past 16,384 are left out, each with `limit.exceeded`.
+on a page or master, rows of a section past 16,384, background pages
+more than 16 behind a page, or that lead back to a page already shown,
+recordsets past 1,024 and columns of a recordset past 16,384 are left
+out, each with `limit.exceeded`. Shapes in groups nested more than 64
+deep are read, placed by the group 64 deep, also with `limit.exceeded`
+(under "What a fixed bound leaves out is said").
 
 **Not read:** ink. Connections between shapes give no text.
 
