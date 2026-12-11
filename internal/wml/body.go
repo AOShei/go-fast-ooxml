@@ -84,6 +84,7 @@ type parser struct {
 
 	tables   int  // tables being read; notes wait until the outermost is out
 	boxes    int  // text boxes being read
+	rubies   int  // rubies being read, one inside another
 	body     bool // the parser reads the main body, where a horizontal line is a thematic break
 	produced int  // text and images emitted so far, for alternate content
 	alts     []alternate
@@ -625,11 +626,23 @@ func (p *parser) wrapper() (transparent, skip bool) {
 			for n := len(p.alts); n > 0 && p.alts[n-1].depth >= depth; n = len(p.alts) {
 				p.alts = p.alts[:n-1]
 			}
+			if len(p.alts) >= maxNesting {
+				// Past the bound, not kept: its branches are read as
+				// below.
+				p.r.lost.Add(warn.CapAltDepth, 1)
+				return true, false
+			}
 			p.alts = append(p.alts, alternate{depth: depth, start: p.produced})
 			return true, false
 		case "Choice", "Fallback":
 			for n := len(p.alts); n > 0 && p.alts[n-1].depth >= depth; n = len(p.alts) {
 				p.alts = p.alts[:n-1]
+			}
+			if n := len(p.alts); n >= maxNesting && p.alts[n-1].depth != depth-1 {
+				// A branch of alternate content nested past the bound,
+				// which is not kept: every choice is read, and no
+				// fallback.
+				return s.Is(ns.MC, "Choice"), s.Is(ns.MC, "Fallback")
 			}
 			if n := len(p.alts); n > 0 {
 				a := &p.alts[n-1]
@@ -702,7 +715,11 @@ func (p *parser) container(emit func(gofastcore.Block)) {
 			p.flush(emit)
 		case "tbl":
 			p.at = at
-			p.table(emit)
+			if p.tables+p.boxes >= maxNesting {
+				p.deepTable(emit)
+			} else {
+				p.table(emit)
+			}
 			p.flush(emit)
 		case "tcPr":
 			p.cellProps()
@@ -950,7 +967,9 @@ func (p *parser) paragraph(emit func(gofastcore.Block)) {
 		case ns.Math:
 			// An equation, in UnicodeMath, the linear form Word shows.
 			display := s.Is(ns.Math, "oMathPara")
-			p.raw = omml.Linear(s, p.raw[:0])
+			var flat int
+			p.raw, flat = omml.LinearFlat(s, p.raw[:0])
+			p.r.lost.Add(warn.CapMathDepth, int64(flat))
 			var t []byte
 			if len(p.raw) > 0 {
 				t = p.cleaned(p.raw)
@@ -1367,7 +1386,13 @@ func (p *parser) run(deleted bool) {
 			p.symbol()
 		case "ruby":
 			p.open() // the run's span covers the base and the guide
+			if p.rubies >= maxNesting {
+				p.plainRuby(deleted)
+				break
+			}
+			p.rubies++
 			p.ruby(deleted)
+			p.rubies--
 		case "footnoteReference":
 			p.noteRef(p.r.footnotes, 0)
 		case "endnoteReference":
@@ -1852,7 +1877,11 @@ func (p *parser) drawing(deleted bool) {
 	var held [4]int
 	hid := held[:0] // a drawing in a text box has its own
 	hide := func(at int) {
-		if n := len(hid); n == 0 || hid[n-1] < at {
+		// The outermost is kept, and no other: an element declared
+		// hidden inside it ends before it, and what is read inside
+		// either is hidden until it ends. One kept for each would take
+		// memory for each level of a file nested deep.
+		if len(hid) == 0 {
 			hid = append(hid, at)
 		}
 	}
@@ -2018,11 +2047,15 @@ func (p *parser) drawing(deleted bool) {
 			// A text box: its paragraphs follow the one it hangs on.
 			outerCell := p.cell
 			p.cell = nil
-			p.boxes++
 			from := len(p.after)
-			p.container(func(b gofastcore.Block) { p.after = append(p.after, b) })
+			if p.tables+p.boxes >= maxNesting {
+				p.plainBox()
+			} else {
+				p.boxes++
+				p.container(func(b gofastcore.Block) { p.after = append(p.after, b) })
+				p.boxes--
+			}
 			mark(from)
-			p.boxes--
 			p.cell = outerCell
 		case s.Is(ns.Chart, "chart"), s.Is(ns.ChartEx, "chart"):
 			from := len(p.after)
@@ -2220,9 +2253,15 @@ func vmlOn(v []byte) bool {
 // vmlHidden reports whether the style attribute of a legacy drawing shape
 // says it is not shown (visibility:hidden).
 func vmlHidden(style []byte) bool {
-	for _, decl := range strings.Split(string(style), ";") {
-		name, value, ok := strings.Cut(decl, ":")
-		if ok && strings.EqualFold(strings.TrimSpace(name), "visibility") && strings.EqualFold(strings.TrimSpace(value), "hidden") {
+	for len(style) > 0 {
+		decl := style
+		if i := bytes.IndexByte(style, ';'); i >= 0 {
+			decl, style = style[:i], style[i+1:]
+		} else {
+			style = nil
+		}
+		name, value, ok := bytes.Cut(decl, []byte(":"))
+		if ok && bytes.EqualFold(bytes.TrimSpace(name), []byte("visibility")) && bytes.EqualFold(bytes.TrimSpace(value), []byte("hidden")) {
 			return true
 		}
 	}

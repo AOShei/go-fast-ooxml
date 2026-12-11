@@ -105,11 +105,19 @@ func TestWordCorpus(t *testing.T) {
 		if warned(doc, gofastcore.WarnInputAmbiguous) {
 			continue // programs read different content from such a file by design
 		}
-		if doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+		if cutOff(doc) {
 			limited++ // cut off on purpose, and says so; not a reading to score
 			continue
 		}
 		ours := doc.Text()
+		if f.Name == "poi/document/deep-table-cell.docx" {
+			// 5,000 tables, each in a cell of the one before, nested
+			// 15,005 elements deep: the text of every level ("Nested
+			// level 0" to "Nested level 4999") is read.
+			if n := len(ooxmltest.Words(ours)); n < 15000 {
+				t.Errorf("%s: %d words, want 15,000", f.Name, n)
+			}
+		}
 		s := wordScore{name: f.Name, recall: 1}
 		// Where python-docx finds no words there is nothing to recall.
 		if py := ooxmltest.Python(t, "python-docx", data, "docx"); py.Error == "" && len(ooxmltest.Words(py.Text)) > 0 {
@@ -188,6 +196,29 @@ func TestWordCorpus(t *testing.T) {
 		}
 	}
 }
+
+// cutOff reports whether a bound of the library or of its XML scanner
+// left text of the document out, as a limit.exceeded on the document or
+// its body says: all of them but those of nesting read whole, the
+// scanner's elements past its bound read as tokens and the reader's
+// tables past its bound read as lines of their cell, which leave nothing
+// out.
+func cutOff(doc *gofastcore.Document) bool {
+	if !warned(doc, gofastcore.WarnLimitExceeded) && !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+		return false
+	}
+	for _, ws := range [][]gofastcore.Warning{doc.Warnings, doc.Parts[0].Warnings} {
+		for _, w := range ws {
+			if w.Code == gofastcore.WarnLimitExceeded && !readWhole.MatchString(w.Message) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// readWhole matches the limit.exceeded messages of nesting read whole.
+var readWhole = regexp.MustCompile(`^(bounds of the XML scanner reached: \d+ elements? nested too deep read without (its|their) end tags? matched to (its|their) start tags?|tables nested more than 64 deep in tables and text boxes were not read as tables: .*)$`)
 
 func ratio(a, b int) float64 {
 	if b == 0 {

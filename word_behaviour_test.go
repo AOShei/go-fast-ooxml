@@ -631,12 +631,15 @@ func TestWordDamageAndLimits(t *testing.T) {
 		t.Errorf("a cut-off body was not reported: %+v", doc.Parts[0].Warnings)
 	}
 
-	// Nesting beyond the limit: the elements past it are read as part of
-	// their ancestor, counted in the document's warning of what the
-	// scanners' bounds cut, and the body is read on (TestDeepNesting).
+	// Nesting beyond the limit: the elements past it are read as
+	// elements whose end tags are counted, not matched, counted in the
+	// document's warning of what the scanners' bounds cut, the tables
+	// past 64 read as lines of the cell around them, the paragraph in
+	// them read, and the body is read on (TestDeepNesting,
+	// TestWordDeepTables).
 	pkg = ooxmltest.Docx(ooxmltest.Para("Kept.") + strings.Repeat(`<w:tbl><w:tr><w:tc>`, 400) + ooxmltest.Para("deep") + strings.Repeat(`</w:tc></w:tr></w:tbl>`, 400) + ooxmltest.Para("Kept after."))
 	doc = word(t, pkg, nil)
-	if got := render(doc); len(got) < 2 || got[0] != `paragraph "Kept."` || got[len(got)-1] != `paragraph "Kept after."` || !warned(doc, gofastcore.WarnLimitExceeded) {
+	if got := render(doc); len(got) != 3 || got[0] != `paragraph "Kept."` || !strings.Contains(got[1], "deep") || got[2] != `paragraph "Kept after."` || !warned(doc, gofastcore.WarnLimitExceeded) {
 		t.Errorf("deep nesting: blocks %v, warnings %+v", got, doc.Warnings)
 	}
 

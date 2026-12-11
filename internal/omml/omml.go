@@ -26,8 +26,26 @@ import (
 // scanner to the element's end. The equations of an m:oMathPara are on
 // lines of their own.
 func Linear(s *xmlscan.Scanner, dst []byte) []byte {
-	w := writer{s: s}
+	w := writer{s: s, base: s.Depth()}
 	return append(dst, w.element()...)
+}
+
+// MaxDepth bounds the elements of an equation read as its structure, so
+// that reading one does not recurse without end: an element inside
+// MaxDepth or more of the equation's elements, the equation's own
+// included, is read with all it holds as the text of its runs (plain),
+// without a structure. A scanner's own bound on nesting
+// (xmlscan.DefaultMaxDepth, the same) keeps an equation it reads within
+// this one; one that gives elements past it (xmlscan.Options.DeepNames)
+// does not.
+const MaxDepth = xmlscan.DefaultMaxDepth
+
+// LinearFlat is Linear, and also returns how many elements inside MaxDepth
+// or more of the equation's elements were read as the text of their runs.
+func LinearFlat(s *xmlscan.Scanner, dst []byte) ([]byte, int) {
+	w := writer{s: s, base: s.Depth()}
+	dst = append(dst, w.element()...)
+	return dst, w.flat
 }
 
 // LinearUnits is Linear, and also returns how many characters PowerPoint
@@ -43,7 +61,7 @@ func Linear(s *xmlscan.Scanner, dst []byte) []byte {
 // holding a power, a delimiter, a sum and a fraction; for the other
 // structures the same rule is applied, unconfirmed.
 func LinearUnits(s *xmlscan.Scanner, dst []byte) ([]byte, int) {
-	w := writer{s: s}
+	w := writer{s: s, base: s.Depth()}
 	dst = append(dst, w.element()...)
 	return dst, w.units
 }
@@ -52,6 +70,8 @@ type writer struct {
 	s *xmlscan.Scanner
 	// units counts the equation as PowerPoint does (LinearUnits).
 	units int
+	base  int // the scanner's depth at the equation's start tag
+	flat  int // elements read past MaxDepth as the text of their runs
 }
 
 // text returns the text of a run, and counts it.
@@ -78,6 +98,49 @@ func utf16Len(b []byte) int {
 // element returns the linear form of the element whose start tag is
 // current, having read to its end.
 func (w *writer) element() string {
+	if w.s.Depth()-w.base >= MaxDepth {
+		return w.plain()
+	}
+	return w.structure()
+}
+
+// plain returns the text of the runs in the element whose start tag is
+// current, at any depth, in the order written, having read to its end
+// without recursion: an element inside MaxDepth of the equation's.
+func (w *writer) plain() string {
+	s := w.s
+	if skipped(s) {
+		s.Skip()
+		return ""
+	}
+	w.flat++
+	switch {
+	case s.Is(ns.Math, "t"), s.Is(ns.Word, "t"):
+		return string(w.text(s.AppendText(nil)))
+	}
+	var b []byte
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			break
+		}
+		switch {
+		case k != xmlscan.Start:
+		case skipped(s):
+			s.Skip()
+		case s.Is(ns.Math, "t"), s.Is(ns.Word, "t"):
+			n := len(b)
+			b = s.AppendText(b)
+			w.text(b[n:])
+		}
+	}
+	return string(b)
+}
+
+// structure returns the linear form of the element whose start tag is
+// current, having read to its end.
+func (w *writer) structure() string {
 	s := w.s
 	switch s.Space() {
 	case ns.Math:

@@ -21,3 +21,4 @@
 ./internal/chart FuzzChart
 ./internal/diagram FuzzDiagram
 ./internal/omml FuzzLinear
+./internal/omml FuzzLinearDeep

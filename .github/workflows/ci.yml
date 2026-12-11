@@ -116,6 +116,7 @@ jobs:
           fuzz FuzzChart 20s ./internal/chart
           fuzz FuzzDiagram 20s ./internal/diagram
           fuzz FuzzLinear 20s ./internal/omml
+          fuzz FuzzLinearDeep 20s ./internal/omml
 
       # A failing input is written to testdata/fuzz on the runner, which
       # is gone when the job ends: print it, so that it can be added as
