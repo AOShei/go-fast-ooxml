@@ -540,9 +540,210 @@ def pyxlsb_cells(path):
     return json.dumps(out)
 
 
+def python_docx_tables(path):
+    """The tables python-docx lists in a Word document (Document.tables:
+    the tables directly in the body, not those nested in a cell, in a
+    content control, in a text box, a header, a footer or a note), as JSON,
+    with merged cells resolved on the grid python-docx reads.
+
+    A table whose rows or cells are not all where python-docx looks (a
+    w:tr or w:tc inside a content control or custom XML element, which
+    python-docx's rows and cells leave out) is "partial": its grid is not
+    the table's, and it has no cells.
+
+    python-docx's own row.cells gives a merged cell once for every grid
+    position it covers, so it is no oracle for merges as it stands. Here
+    each region is given once, from python-docx's reading of the XML: a
+    w:tc's column is its CT_Tc.grid_offset (w:gridBefore and the
+    w:gridSpan of the cells before it), its width its grid_span, and a
+    w:vMerge region runs down to its CT_Tc.bottom. A region's text is
+    python-docx's _Cell.text of its first w:tc, then that of each w:tc
+    merged into it from below, as Word shows the merged cell. A row whose
+    w:trPr marks it deleted (w:del, a tracked deletion) is left out, as the
+    document reads with its changes accepted.
+
+    Per table: "ordinal", its index among all the w:tbl elements of the
+    main document part in document order (nested ones counted), to match it
+    with another reading of the same file; "rows" and "cols", the grid
+    python-docx's cells fill; "cells", one [row, col, row_span, col_span,
+    text, plain] per region, where plain is false when the region holds
+    something python-docx's cell text does not read in full (see _plain).
+    A table python-docx cannot lay out (a w:vMerge whose cell above is not
+    at the same grid column) has "error" instead of cells.
+    """
+    import json
+
+    import docx
+    from docx.oxml.ns import qn
+
+    d = docx.Document(path)
+    body = d.element.body
+    # lxml gives the same proxy object for an element only while one is
+    # referenced, so the elements are kept for their ids to stay theirs.
+    tbls = list(body.iter(qn("w:tbl")))
+    numbered, default = _numbered_styles(d)
+    ordinal = {id(e): i for i, e in enumerate(tbls)}
+    out = []
+    for table in d.tables:
+        tbl = table._tbl
+        t = {"ordinal": ordinal.get(id(tbl), -1)}
+        out.append(t)
+        if not _whole(tbl):
+            t["partial"] = True
+            continue
+        try:
+            t.update(_table_regions(tbl, table, numbered, default))
+        except Exception as e:  # python-docx's own reading fails
+            t["error"] = f"{type(e).__name__}: {e}"
+    return json.dumps(out, ensure_ascii=False)
+
+
+def _table_regions(tbl, table, numbered, default):
+    from docx.oxml.ns import qn
+    from docx.table import _Cell
+
+    trs = list(tbl.tr_lst)
+    deleted = [tr.trPr is not None and tr.trPr.find(qn("w:del")) is not None for tr in trs]
+    kept = {}  # index among all rows -> index among the rows kept
+    for i, gone in enumerate(deleted):
+        if not gone:
+            kept[i] = len(kept)
+    tcs = [tc for tr in trs for tc in tr.tc_lst]  # kept referenced, as above
+    covered = set()  # ids of the w:tc merged into a region above
+    cells, cols = [], 0
+    for i, tr in enumerate(trs):
+        if deleted[i]:
+            continue
+        for tc in tr.tc_lst:
+            if id(tc) in covered:
+                continue
+            col, span = tc.grid_offset, tc.grid_span
+            cols = max(cols, col + span)
+            run = [tc]
+            if tc.vMerge is not None:
+                below = tc
+                for _ in range(tc.bottom - i - 1):
+                    below = below._tc_below
+                    run.append(below)
+            texts, plain, rows = [], True, 0
+            for part in run:
+                covered.add(id(part))
+                r = part._tr_idx
+                if deleted[r]:
+                    continue
+                rows += 1
+                text = _Cell(part, table).text
+                if text:
+                    texts.append(text)
+                plain = plain and _plain(part, numbered, default)
+            if rows == 0:
+                continue
+            cells.append([kept[i], col, rows, span, "\n".join(texts), plain])
+    return {"rows": len(kept), "cols": cols, "cells": cells}
+
+
+# Where python-docx's Table.rows and _Row.cells look: the w:tr directly
+# in the w:tbl and the w:tc directly in each w:tr. Bookmarks and proofing
+# marks there hold no row or cell.
+_WHOLE_TABLE = {"tblPr", "tblGrid", "tr", "bookmarkStart", "bookmarkEnd", "proofErr"}
+_WHOLE_ROW = {"tblPrEx", "trPr", "tc", "bookmarkStart", "bookmarkEnd", "proofErr"}
+
+
+def _whole(tbl):
+    """Whether python-docx sees every row of the w:tbl and every cell of
+    each row."""
+    return _children_in(tbl, _WHOLE_TABLE) and all(_children_in(tr, _WHOLE_ROW) for tr in tbl.tr_lst)
+
+
+def _children_in(e, allowed):
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    for child in e:
+        tag = child.tag if isinstance(child.tag, str) else ""
+        if not (tag.startswith(W) and tag[len(W):] in allowed):
+            return False
+    return True
+
+
+# What python-docx's cell text reads in full: paragraphs directly in the
+# cell (_Cell.paragraphs), their runs and hyperlinks (Paragraph.text), and
+# in a run its text, tabs and breaks (Run.text). Bookmarks, proofing marks
+# and the record of the last layout's page breaks hold no text.
+_PLAIN_CELL = {"tcPr", "p"}
+_PLAIN_PARA = {"pPr", "r", "hyperlink", "bookmarkStart", "bookmarkEnd", "proofErr"}
+# A non-breaking hyphen is left out: python-docx writes it as "-". A page
+# or column break is too (below): python-docx writes it as nothing.
+_PLAIN_RUN = {"rPr", "t", "tab", "br", "cr", "ptab", "lastRenderedPageBreak"}
+
+
+def _numbered_styles(d):
+    """The ids of the paragraph styles that number their paragraphs
+    (w:numPr in the style or a style it is based on), and the id of the
+    default paragraph style."""
+    from docx.oxml.ns import qn
+
+    el = d.styles.element
+    by_id = {s.get(qn("w:styleId")): s for s in el.findall(qn("w:style"))}
+    numbered, default = set(), None
+    for sid, style in by_id.items():
+        if style.get(qn("w:type")) == "paragraph" and style.get(qn("w:default")) in ("1", "true", "on"):
+            default = sid
+        cur, seen = sid, set()
+        while cur in by_id and cur not in seen:
+            seen.add(cur)
+            ppr = by_id[cur].find(qn("w:pPr"))
+            if ppr is not None and ppr.find(qn("w:numPr")) is not None:
+                numbered.add(sid)
+                break
+            based = by_id[cur].find(qn("w:basedOn"))
+            cur = based.get(qn("w:val")) if based is not None else None
+    return numbered, default
+
+
+def _plain(tc, numbered, default):
+    """Whether python-docx's _Cell.text reads everything a w:tc holds as
+    Word shows it: no nested table, content control, field, tracked
+    change, text box, symbol, note reference or non-breaking hyphen; no
+    page or column break; no numbered paragraph (by its own w:numPr or its
+    style's), whose label python-docx does not compute; and no w:t with
+    white space at its ends that Word drops."""
+    from docx.oxml.ns import qn
+
+    if not _children_in(tc, _PLAIN_CELL):
+        return False
+    for p in tc.p_lst:
+        ppr = p.pPr
+        if ppr is not None and ppr.find(qn("w:numPr")) is not None:
+            return False
+        style = ppr.find(qn("w:pStyle")) if ppr is not None else None
+        if (style.get(qn("w:val")) if style is not None else default) in numbered:
+            return False
+        if not _children_in(p, _PLAIN_PARA):
+            return False
+        for link in p.findall(qn("w:hyperlink")):
+            if not _children_in(link, {"r"}):
+                return False
+        for r in p.xpath("w:r | w:hyperlink/w:r"):
+            if not _children_in(r, _PLAIN_RUN):
+                return False
+            for br in r.findall(qn("w:br")):
+                if br.get(qn("w:type")) in ("page", "column"):
+                    return False
+            for t in r.findall(qn("w:t")):
+                # Word drops white space at the ends of a w:t that does
+                # not ask for it to be kept; python-docx keeps it.
+                text = t.text or ""
+                if text != text.strip(" \t\n") and t.get(_XML_SPACE) != "preserve":
+                    return False
+    return True
+
+
+_XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
+
+
 ORACLES = {
     "openpyxl-cells": ("openpyxl", openpyxl_cells, {"xlsx"}),
     "pyxlsb-cells": ("pyxlsb", pyxlsb_cells, {"xlsb"}),
+    "python-docx-tables": ("python-docx", python_docx_tables, {"docx"}),
     "openpyxl-formulas": ("openpyxl", openpyxl_formulas, {"xlsx"}),
     "openpyxl-validations": ("openpyxl", openpyxl_validations, {"xlsx"}),
     "python-pptx-slides": ("python-pptx", python_pptx_slides, {"pptx"}),

@@ -229,6 +229,69 @@ Notes on reading these numbers:
 - One file is cut off at the nesting limit on purpose and is not scored; one
   is an ambiguous archive that programs read differently and is not scored.
 
+### Word tables
+
+`go test -run TestWordTableCorpus -v .` scores the tables of the same files
+against python-docx. python-docx's `row.cells` gives a merged cell once for
+every grid position it covers, so as it stands it is no oracle for merges.
+The adapter `python-docx-tables` (`testdata/gen/tools.py`) reads the grid
+from python-docx's own model of the XML instead: each cell's grid column
+(`CT_Tc.grid_offset`: `w:gridBefore` and the spans before it), its width
+(`grid_span`) and the last row of a vertical merge (`CT_Tc.bottom`). It gives
+each merged region once, with python-docx's text of its first cell followed
+by that of the cells merged into it, as Word shows the merged cell. A row
+deleted with tracked changes is left out.
+
+What is scored, and what is not:
+
+- The tables python-docx lists (`Document.tables`: those directly in the
+  body; not those in a cell, a content control, a text box, a header, a
+  footer or a note), each matched with this library's table at the same
+  `w:tbl` element (its byte offset, `Loc.Offset`, against the offsets
+  `encoding/xml` finds).
+- Not scored, only counted: a table python-docx does not see whole (a row or
+  cell inside a content control, which its rows and cells leave out), and a
+  table python-docx cannot lay out on a grid (it raises an error).
+- Each table's shape (rows and columns) and its merged regions: row, column
+  and both spans must be the same.
+- The text of each plain cell, with white space collapsed and the ligatures
+  U+FB00 to U+FB06 written as their letters, as every go-fast library writes
+  them. A plain cell is one whose content python-docx's `_Cell.text` reads in
+  full, as Word shows it: paragraphs of runs and hyperlinks only, and no
+  numbered paragraph (by its own `w:numPr` or its style's: python-docx
+  computes no labels), field, content control, nested table, tracked change,
+  text box, symbol, note reference, soft hyphen (python-docx leaves it out),
+  non-breaking hyphen (it writes "-"), page or column break (it writes
+  nothing), or white space at the ends of a `w:t` without
+  `xml:space="preserve"` (Word drops it; python-docx keeps it). Other cells
+  are counted, and their agreement is logged, but not scored: there
+  python-docx reads less than the cell holds.
+
+| Measure | Dev (corpus) | Floor | Held out |
+|---|---|---|---|
+| Tables read as a table of the same shape | 128 of 128 | 0.99 | 3,089 of 3,090 (0.9997) |
+| Merged regions found | 266 of 266, none more | 0.99 | 12,613 of 12,613, none more |
+| Plain cells exact, tables without merges | 2,756 of 2,756 | 0.999 | 45,893 of 45,899 (0.9999) |
+| Plain cells exact, tables with merges | 3,122 of 3,122 | 0.999 | 126,522 of 126,522 |
+| Plain cells exact, all tables | 5,878 of 5,878 | 0.999 | 172,415 of 172,421 (0.99997) |
+
+The dev set is the corpus (`testdata/corpus.json`): 175 Word files scored,
+137 tables, of which 5 python-docx does not see whole and 4 it cannot lay
+out; python-docx fails on 11 files. Of the 84 cells that are not plain, 55
+agree all the same; the others hold text python-docx leaves out (content
+controls, smart tags, symbols, list labels, nested tables). Every measure was
+1 when the floors were set; they let one table, two merged regions, and two,
+three and five cells differ before failing.
+
+The held-out set is the 1,411 Word files of the Common Crawl sample in
+`.testdata/bench/ooxml`, listed in its `manifest-docx-heldout.tsv` (held out
+since 2026-12-11; `GOFASTOOXML_HELDOUT_DOCX` names another manifest). Its
+files are scored and counted, never named or inspected, and nothing is tuned
+on them; it has no floor. 1,410 files are scored (one is not: cut off at a
+limit or ambiguous, as in `TestWordCorpus`), with 3,187 tables, of which 22
+python-docx does not see whole and 75 it cannot lay out; python-docx fails on
+one file. Of its 4,070 cells that are not plain, 2,102 agree.
+
 ## Excel accuracy on the corpus
 
 `go test -run TestExcelCorpus -v .` compares every cell of every sound
