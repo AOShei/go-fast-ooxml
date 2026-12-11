@@ -444,6 +444,19 @@ func Python(t testing.TB, tool string, data []byte, ext string) PythonResult {
 	return res
 }
 
+// PythonOK is Python for a file whose name must not be shown: it reports
+// false, where Python fails the test, when the tool could not be run on
+// the file (it timed out or crashed).
+func PythonOK(t testing.TB, tool string, data []byte, ext string) (PythonResult, bool) {
+	t.Helper()
+	bin, ok := PythonBin(t)
+	if !ok {
+		t.Skip("the Python comparison environment is not set up (see bench/README.md)")
+	}
+	res, err := python(bin, Root(t), tool, data, ext)
+	return res, err == nil
+}
+
 var (
 	adaptersOnce sync.Once
 	adaptersSum  string
