@@ -18,6 +18,9 @@ type Color struct{ R, G, B uint8 }
 // nothing.
 type Scheme struct {
 	colors map[string]Color
+	// Name is the theme's name (a:theme name), as the file writes it:
+	// PowerPoint shows it as the name of a master that names none.
+	Name string
 }
 
 // Read reads the colour scheme from a theme part.
@@ -28,6 +31,10 @@ func Read(s *xmlscan.Scanner) *Scheme {
 			continue
 		}
 		switch string(s.Local()) {
+		case "theme":
+			if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok && s.Depth() == 1 {
+				t.Name = string(v)
+			}
 		case "clrScheme":
 			t.readColors(s)
 		case "fmtScheme", "objectDefaults", "extraClrSchemeLst":

@@ -7,6 +7,7 @@ package pml
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -54,6 +55,10 @@ type presentation struct {
 	first                   int            // the number the first slide shows
 	defaults                *dml.ListStyle // the text style under every other
 	authorParts             []string       // the parts that name the authors of comments
+	slideMasters            []string       // the masters the presentation lists, in its order, with Options.UnusedMasters
+	// storing says the layout or master being read is one no slide
+	// uses, for the stored part (Deck.readUnused): read once, at Open.
+	storing bool
 
 	maxCells int64
 	*shared
@@ -233,6 +238,9 @@ type Deck struct {
 	// program, open a file or run a macro do, read as text for the stored
 	// part (readSheets).
 	sheetActs []gofastcore.Block
+	// unused is what the layouts and masters no slide uses hold, for the
+	// stored part (readUnused).
+	unused []gofastcore.Block
 }
 
 // Outline returns the presentation's sections, each with the number of
@@ -260,6 +268,8 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			}
 		case ns.IsRel(rel.Type, ns.RelCommentAuthors, ns.RelAuthors):
 			p.authorParts = append(p.authorParts, rel.Target)
+		case ns.IsRel(rel.Type, ns.RelSlideMaster) && opts.UnusedMasters && !slices.Contains(p.slideMasters, rel.Target) && len(p.slideMasters) < maxUnusedSheets:
+			p.slideMasters = append(p.slideMasters, rel.Target)
 		case ns.IsRel(rel.Type, ns.RelNotesMaster) && p.masters[0] == "":
 			p.masters[0] = rel.Target
 		case ns.IsRel(rel.Type, ns.RelHandoutMaster) && p.masters[1] == "":
@@ -375,11 +385,92 @@ func (d *Deck) readSheets() {
 	if len(d.refs) > 0 && d.refs[0].read && !p.exceeded.Load() {
 		p.readPaper(1) // with the first slide
 	}
+	d.readUnused()
 	p.mu.Lock()
 	for _, key := range p.sheetOrder {
 		d.sheetActs = append(d.sheetActs, p.sheets[key].acts...)
 	}
 	p.mu.Unlock()
+}
+
+// maxUnusedSheets bounds the masters, and the layouts of each, read for
+// the stored part: a file may list as many as it likes.
+const maxUnusedSheets = 1 << 10
+
+// readUnused reads the masters the presentation lists and the layouts
+// each lists that no slide uses (a template's, or those left over), for
+// the stored part, as go-fast-core's stored kind `master`: each one's own
+// text, pictures and tables, as a slide that used it would be given
+// them (header or footer by the half of the slide, with the box and the
+// place of each shape in the part), each block stored as `master` with
+// its name in `name` (p:cSld name, or for a master that names none its
+// theme's name, which PowerPoint shows as the master's). What the
+// actions of its shapes do is with them, as `macro`; those of its
+// placeholders are with the others' (sheetActs). Its placeholders are
+// filled only by a slide and are not given; a slide-number field in its
+// own text shows what the file writes in it. All of it counts once, as
+// the others' does (Summary). A master comes before its layouts. They
+// are read only when Options.UnusedMasters asks for them; otherwise not
+// at all, and nothing of them is counted.
+func (d *Deck) readUnused() {
+	p := d.p
+	if !p.opts.UnusedMasters || p.exceeded.Load() {
+		return
+	}
+	used := map[string]bool{}
+	p.mu.Lock()
+	for key := range p.sheets {
+		used[key] = true
+	}
+	p.mu.Unlock()
+	p.storing = true
+	defer func() { p.storing = false }()
+	var s xmlscan.Scanner
+	give := func(l *layout, name string) {
+		for _, b := range l.static {
+			if b.Attrs[gofastcore.AttrStored] == "" {
+				attrs := map[string]string{gofastcore.AttrStored: gofastcore.StoredMaster}
+				if name != "" {
+					attrs[gofastcore.AttrName] = name
+				}
+				for k, v := range b.Attrs {
+					attrs[k] = v
+				}
+				b.Attrs = attrs
+			}
+			d.unused = append(d.unused, b)
+		}
+		if l.lost != nil {
+			d.lost.Merge(l.lost)
+		}
+	}
+	for _, m := range p.slideMasters {
+		if !p.pkg.Has(m) || p.exceeded.Load() {
+			continue
+		}
+		if !used["master:"+m] {
+			l := p.sheet(m, true)
+			name := l.title
+			if name == "" && l.theme != nil {
+				name = l.theme.Name
+			}
+			give(l, name)
+		}
+		rels, err := p.pkg.RelsWith(m, &s)
+		p.note(opc.RelsName(m), err)
+		n := 0
+		for _, rel := range rels {
+			if rel.External || !ns.IsRel(rel.Type, ns.RelSlideLayout) || used[rel.Target] || !p.pkg.Has(rel.Target) {
+				continue
+			}
+			if n++; n > maxUnusedSheets || p.exceeded.Load() {
+				break
+			}
+			used[rel.Target] = true // a layout listed twice is read once
+			l := p.sheet(rel.Target, false)
+			give(l, l.title)
+		}
+	}
 }
 
 // sections reads the presentation's p:extLst, whose Start is current,
@@ -450,7 +541,7 @@ func (d *Deck) Len() int {
 // has nothing for one: what it stores and shows on no slide is the code of
 // its VBA project and custom XML data.
 func (d *Deck) Stored() int {
-	if d.extra.Empty() && len(d.sheetActs) == 0 {
+	if d.extra.Empty() && len(d.sheetActs) == 0 && len(d.unused) == 0 {
 		return -1
 	}
 	return max(len(d.refs), 1)
@@ -478,6 +569,14 @@ func (d *Deck) Read(ctx context.Context, index int) *unit.Result {
 			if !p.Add(b) {
 				break
 			}
+		}
+		for _, b := range d.unused {
+			// A picture with no text is given all the same.
+			if p.Full() || !p.Room().Take(gofastcore.BlockCost+len(b.Text)) {
+				p.Cut()
+				break
+			}
+			p.Blocks = append(p.Blocks, b)
 		}
 		d.extra.Macros(ctx, d.p.pkg, p)
 		d.extra.XML(ctx, d.p.pkg, p)

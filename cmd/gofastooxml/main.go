@@ -97,6 +97,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// The render flags shared by every go-fast command, defined by core.
 	renderFlags := gofastcore.AddRenderFlags(flags)
 	keys := gofastcore.AddKeyFlag(flags)
+	unused := gofastcore.AddUnusedMastersFlag(flags)
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: gofastooxml [flags] file-or-directory...")
 		fmt.Fprintln(stderr, "Extracts Word, Excel, PowerPoint and Visio files. A directory stands for the Office files in it and below it.")
@@ -124,6 +125,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return fail("unknown format %q: json, markdown or text", *format)
 	}
 	opts := gofastcore.Options{Workers: *workers, Spans: *spans, Password: *password, Keys: keys.Keys()}
+	opts.UnusedMasters = *unused
 	opts.Limits.MaxDecodedBytes, opts.Limits.MaxTextBytes = *maxBytes, *maxText
 	switch *images {
 	case "none":

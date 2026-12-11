@@ -289,6 +289,29 @@ func TestOptions(t *testing.T) {
 		t.Error("-spans gave no spans")
 	}
 
+	// A layout no slide uses, read only with -unused-masters.
+	spare := ooxmltest.Pptx(ooxmltest.Slide{Shapes: ooxmltest.TextShape(2, 10, 10, 200, 40, "Slide text")})
+	spare.Add("ppt/slideLayouts/slideLayout9.xml", ooxmltest.CTSlideLayout,
+		`<p:sldLayout xmlns:a="`+ooxmltest.NSDraw+`" xmlns:r="`+ooxmltest.NSRel+`" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld name="Spare"><p:spTree>`+
+			`<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`+ooxmltest.TextShape(3, 10, 10, 200, 40, "Spare layout text")+`</p:spTree></p:cSld></p:sldLayout>`)
+	spare.Rel("ppt/slideMasters/slideMaster1.xml", ooxmltest.RelSlideLayout, "../slideLayouts/slideLayout9.xml")
+	spare.Rel("ppt/slideLayouts/slideLayout9.xml", ooxmltest.RelSlideMaster, "../slideMasters/slideMaster1.xml")
+	path = filepath.Join(t.TempDir(), "spare.pptx")
+	os.WriteFile(path, spare.Bytes(), 0o644)
+	for _, on := range []bool{false, true} {
+		args := []string{"-quiet", path}
+		if on {
+			args = append([]string{"-unused-masters"}, args...)
+		}
+		stdout, _, _ = command(t, args...)
+		doc := documents(t, stdout)[0]
+		got := len(doc.Parts) == 2 && len(doc.Parts[1].Blocks) == 1 && doc.Parts[1].Blocks[0].Text == "Spare layout text" &&
+			doc.Parts[1].Blocks[0].Attrs[gofastcore.AttrStored] == gofastcore.StoredMaster && doc.Parts[1].Blocks[0].Attrs[gofastcore.AttrName] == "Spare"
+		if got != on || !on && len(doc.Parts) != 1 {
+			t.Errorf("-unused-masters %v: parts %+v", on, doc.Parts)
+		}
+	}
+
 	// Limits.
 	stdout, stderr, status := command(t, "-max-cells", "4", fixture(t, "values.xlsx"))
 	if status != 0 || !documents(t, stdout)[0].Parts[0].Has(gofastcore.WarnLimitExceeded) || !strings.Contains(stderr, "limit.exceeded") {
