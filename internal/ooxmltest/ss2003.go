@@ -271,8 +271,7 @@ func (w *worksheet) rowOrder() []int {
 // XML 1.0 (2.10) has it: set on an element, or inherited from the
 // elements around it; xml:space="default" ends it. A t's white space at
 // its ends is the text's only where it is in force, as Excel uses the
-// attribute ([MS-OI29500] 2.1.678 a), and so is a formula's text result's
-// in v (2.1.660 c): the library reads both so.
+// attribute ([MS-OI29500] 2.1.678 a): the library reads it so.
 type xmlSpace struct{ stack []bool }
 
 // start enters an element and reports whether preserve is in force in it.
@@ -430,10 +429,9 @@ func readWorksheet(part []byte, strs []string) (*worksheet, bool) {
 				cur.typ, _ = attr("t")
 				text = text[:0]
 			case "v":
-				// A formula's text result is taken as a t is; other
-				// values are trimmed below.
-				inV, from = true, len(text)
-				keep = in || cur == nil || cur.typ != "str"
+				// Kept as written; values other than text are trimmed
+				// below.
+				inV, keep, from = true, true, len(text)
 			case "t":
 				inT, keep, from = cur != nil, in, len(text)
 			case "mergeCell":

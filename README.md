@@ -799,14 +799,9 @@ space at the ends of a text element (`t`) is the cell's where
 `xml:space="preserve"` is in force there: on the element, or inherited
 from its run, string, cell, row, `sheetData`, the worksheet or the
 shared strings (`xml:space="default"` ends it). Elsewhere it is
-dropped, as the Word reader drops a `w:t`'s. A formula's text result
-(`v` in a cell of `t="str"`) is taken the same way: its end white space
-is the cell's where `xml:space="preserve"` is in force on the `v` or
-around it ([MS-OI29500] 2.1.660, note c, says Excel uses the attribute
-there as on a `t`), and a result of white space alone without it is the
-empty string. An `.xlsb`'s strings, which have no
+dropped, as the Word reader drops a `w:t`'s. An `.xlsb`'s strings, which have no
 such mark, and a SpreadsheetML 2003 workbook's `Data` are kept as
-written. An
+written, as is a formula's text result (`v`). An
 error's code and a date stored as text (`t="e"`, `t="d"`) are values, not
 text, and white space around them is not kept. Comments and the
 messages and lists of drop-down lists are blocks or labels, with no white

@@ -167,19 +167,6 @@ func spaceValue(v []byte, inherited bool) bool {
 // isXMLSpace reports whether c is white space in XML.
 func isXMLSpace(c byte) bool { return c == ' ' || c == '\n' || c == '\t' || c == '\r' }
 
-// trimSpaceFrom drops the XML white space at the ends of dst[from:], the
-// text of one element. Callers test first, inline, that there is some.
-func trimSpaceFrom(dst []byte, from int) []byte {
-	i, j := from, len(dst)
-	for i < j && isXMLSpace(dst[i]) {
-		i++
-	}
-	for j > i && isXMLSpace(dst[j-1]) {
-		j--
-	}
-	return dst[:from+copy(dst[from:], dst[i:j])]
-}
-
 // readRuns appends the text of a string item (si or is, the element whose
 // Start token is current), as readRichText does, and its runs: one for
 // each run, with the font its properties name, and one for text outside a
@@ -216,7 +203,14 @@ func readRuns(s *xmlscan.Scanner, dst []byte, runs []fontRun, preserve bool) ([]
 			from := len(dst)
 			dst = s.AppendText(dst)
 			if !kept && len(dst) > from && (isXMLSpace(dst[from]) || isXMLSpace(dst[len(dst)-1])) {
-				dst = trimSpaceFrom(dst, from)
+				i, j := from, len(dst)
+				for i < j && isXMLSpace(dst[i]) {
+					i++
+				}
+				for j > i && isXMLSpace(dst[j-1]) {
+					j--
+				}
+				dst = dst[:from+copy(dst[from:], dst[i:j])]
 			}
 		case s.Is(ns.Sheet, "r"):
 			inRun = preserve
