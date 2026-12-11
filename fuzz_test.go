@@ -103,6 +103,21 @@ func FuzzDocx(f *testing.F) {
 	} {
 		f.Add(wrap(ooxmltest.Para("x")+`<w:p><w:r><w:footnoteReference w:id="2"/><w:commentReference w:id="0"/></w:r></w:p>`), formatted, numbering, []byte(note))
 	}
+	// Nesting past the reader's bounds (64 tables and text boxes, 64
+	// rubies, 64 alternate content) and the scanner's (512 elements),
+	// whose deeper levels are read without recursion (deep.go).
+	deep := func(open, inner, close string, n int) string {
+		return strings.Repeat(open, n) + inner + strings.Repeat(close, n)
+	}
+	for _, body := range []string{
+		deep(`<w:tbl><w:tr><w:trPr><w:del w:id="1"/></w:trPr><w:tc>`, `<w:p><w:r><w:t>a</w:t><w:delText>b</w:delText><w:instrText>PAGE</w:instrText></w:r></w:p>`, `</w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>`, 180),
+		deep(`<w:p><w:r><w:pict><v:group style="visibility:hidden"><v:shape><v:textbox><w:txbxContent>`, `<w:p><w:r><w:t>a</w:t><w:tab/></w:r></w:p>`, `</w:txbxContent></v:textbox></v:shape></v:group></w:pict></w:r></w:p>`, 70),
+		`<w:p>` + deep(`<w:r><w:ruby><w:rt><w:r><w:t>g</w:t></w:r></w:rt><w:rubyBase>`, `<w:r><w:t>base</w:t></w:r>`, `</w:rubyBase></w:ruby></w:r>`, 140) + `</w:p>`,
+		deep(`<mc:AlternateContent><mc:Choice Requires="w14">`, ooxmltest.Para("c"), `</mc:Choice><mc:Fallback>`+ooxmltest.Para("f")+`</mc:Fallback></mc:AlternateContent>`, 300),
+		`<w:p><m:oMath>` + deep(`<m:d><m:e>`, `<m:r><m:t>x</m:t></m:r>`, `</m:e></m:d>`, 300) + `</m:oMath></w:p>`,
+	} {
+		f.Add(wrap(body), styles, numbering, []byte(deep(`<w:tbl><w:tr><w:tc>`, ooxmltest.Para("note"), `</w:tc></w:tr></w:tbl>`, 70)))
+	}
 	f.Add([]byte(`<w:document`+ooxmltest.WordNS+`><w:background w:color="000000"><v:background><v:fill type="gradient"/></v:background></w:background><w:body>`+
 		ooxmltest.Para("x")+`<w:sectPr><w:headerReference w:type="first" r:id="rId5"/><w:titlePg/></w:sectPr></w:body></w:document>`), formatted, numbering, []byte(ooxmltest.Para("note")))
 	opts := &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 4 << 20}, Images: gofastcore.ImagesMeta, Spans: true}

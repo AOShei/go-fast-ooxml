@@ -35,7 +35,7 @@ func findGlossary(pkg *opc.Package, rels []opc.Rel) string {
 			continue
 		}
 		var s xmlscan.Scanner
-		c, err := pkg.Scan(rel.Target, &s, scanOptions)
+		c, err := pkg.Scan(rel.Target, &s, bodyOptions)
 		if err != nil {
 			return ""
 		}

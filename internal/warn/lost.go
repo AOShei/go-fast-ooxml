@@ -10,6 +10,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/opc"
 	"github.com/go-fast-docs/go-fast-core/vba"
+	"github.com/go-fast-docs/go-fast-ooxml/internal/omml"
 )
 
 // Cap is a fixed bound of this library that can leave content out. Each
@@ -25,6 +26,11 @@ const (
 	CapListLabel
 	CapNoteSections
 	CapVariables
+	CapTableDepth
+	CapBoxDepth
+	CapRubyDepth
+	CapMathDepth
+	CapAltDepth
 	// PowerPoint.
 	CapSlides
 	CapSlideTableColumns
@@ -117,6 +123,11 @@ var caps = [numCaps]capInfo{
 	CapListLabel:    {"list labels longer than " + itoa(MaxListLabel) + " bytes were cut there", "label", "labels"},
 	CapNoteSections: {"sections past " + itoa(MaxNoteSections) + " number their notes as the document does, not as they say", "section", "sections"},
 	CapVariables:    {"document variables past " + itoa(MaxVariables) + " were not read", "variable", "variables"},
+	CapTableDepth:   {"tables nested more than " + itoa(MaxNesting) + " deep in tables and text boxes were not read as tables: each paragraph in them was read as a line of the cell around them, or in a text box as a paragraph of its own", "table", "tables"},
+	CapBoxDepth:     {"text boxes nested more than " + itoa(MaxNesting) + " deep in tables and text boxes were read as plain text, a paragraph for each of theirs, without their formatting, field codes, links, notes, pictures or what they declare hidden", "text box", "text boxes"},
+	CapRubyDepth:    {"rubies nested more than " + itoa(MaxNesting) + " deep in rubies were read as the text of their runs in the order written, each guide before its base", "ruby", "rubies"},
+	CapMathDepth:    {"elements of an equation inside " + itoa(MaxMathDepth) + " or more of its elements were each read, with all they hold, as the text of their runs, without their structure", "element", "elements"},
+	CapAltDepth:     {"alternate content nested more than " + itoa(MaxNesting) + " deep in alternate content was read by every choice it holds and by none of its fallbacks", "element", "elements"},
 
 	CapSlides:            {"slides past " + itoa(MaxSlides) + " were not read", "slide", "slides"},
 	CapSlideTableColumns: {"table cells past column " + itoa(MaxTableColumns) + " were not read", "cell", "cells"},
@@ -200,6 +211,8 @@ var caps = [numCaps]capInfo{
 const (
 	MaxFieldCode           = 1 << 16
 	MaxFieldDepth          = 64
+	MaxNesting             = 64
+	MaxMathDepth           = omml.MaxDepth
 	MaxListLabel           = 64
 	MaxNoteSections        = 1 << 16
 	MaxVariables           = 1 << 14

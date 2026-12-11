@@ -161,3 +161,89 @@ func subsequence(sub, s string) bool {
 	}
 	return true
 }
+
+// deepOptions give elements past the scanner's bound, as the Word reader
+// scans a body.
+var deepOptions = &xmlscan.Options{Spaces: ns.Spaces, DeepNames: true}
+
+// TestLinearDeep: an equation whose elements nest deeper than MaxDepth
+// (and than the scanner's bound) is read as its structure to MaxDepth and
+// as the text of its runs below, without recursion past it: deleted text
+// and properties are not text there either, and the element read so is
+// counted.
+func TestLinearDeep(t *testing.T) {
+	read := func(xml string) (string, int) {
+		t.Helper()
+		var s xmlscan.Scanner
+		s.ResetBytes([]byte(xml), deepOptions)
+		for s.Next() != xmlscan.Start {
+		}
+		out, flat := omml.LinearFlat(&s, nil)
+		if s.Err() != nil {
+			t.Fatalf("%v", s.Err())
+		}
+		return string(out), flat
+	}
+	// m:d and m:e alternate below the equation, the m:d at odd depths in
+	// it: the 256th m:d is inside 511 elements, read as a structure, the
+	// 257th inside 513, read as text.
+	inner := r("x") + `<w:del w:id="1">` + r("gone") + `</w:del><m:rPr><m:sty m:val="p"/></m:rPr><m:sSup>` + e(r("y")) + `<m:sup>` + r("2") + `</m:sup></m:sSup>`
+	for _, c := range []struct{ n, brackets, flat int }{
+		{100, 100, 0},
+		{omml.MaxDepth / 2, omml.MaxDepth / 2, 2}, // the m:r and the m:sSup in the 256th m:e, each inside 512
+		{5000, omml.MaxDepth / 2, 1},              // the 257th m:d
+	} {
+		xml := head + strings.Repeat(`<m:d><m:e>`, c.n) + inner + strings.Repeat(`</m:e></m:d>`, c.n) + r("z") + `</m:oMath>`
+		got, flat := read(xml)
+		opened := strings.Count(got, "(")
+		text := strings.Trim(strings.ReplaceAll(got, " ", ""), "()")
+		if opened != c.brackets || strings.Count(got, ")") != opened || flat != c.flat || !strings.HasSuffix(got, ")z") {
+			t.Errorf("%d deep: %d brackets, %q (%d read flat), want %d brackets, %d read flat", c.n, opened, got[opened:], flat, c.brackets, c.flat)
+		}
+		switch {
+		case c.flat == 0:
+			// Within the bound: the structure, every bracket.
+			if want := strings.Repeat("(", c.n) + "xy^2" + strings.Repeat(")", c.n) + "z"; got != want {
+				t.Errorf("%d deep: %q", c.n, got[opened:])
+			}
+		case !strings.HasPrefix(text, "xy2") || strings.Contains(got, "gone"):
+			// Past it: the text of the runs, not the deleted text.
+			t.Errorf("%d deep: %q", c.n, got[opened:])
+		}
+	}
+	// A run whose text is the element at the bound.
+	xml := head + strings.Repeat(`<m:d><m:e>`, omml.MaxDepth/2) + `<m:t>v</m:t>` + strings.Repeat(`</m:e></m:d>`, omml.MaxDepth/2) + `</m:oMath>`
+	if got, flat := read(xml); !strings.Contains(got, "v") || flat != 1 {
+		t.Errorf("text at the bound: %q (%d read flat)", got, flat)
+	}
+}
+
+// FuzzLinearDeep: an equation read from a scanner that gives elements
+// past its bound holds every character of its text, in order, as
+// FuzzLinear's does; the seeds nest past MaxDepth.
+func FuzzLinearDeep(f *testing.F) {
+	f.Add(head + strings.Repeat(`<m:d><m:e>`, omml.MaxDepth) + r("a") + `<m:f><m:num>` + r("b") + `</m:num></m:f>` + strings.Repeat(`</m:e></m:d>`, omml.MaxDepth) + `</m:oMath>`)
+	f.Add(head + strings.Repeat(`<m:sSup><m:e>`, omml.MaxDepth/2+1) + r("x") + strings.Repeat(`</m:e><m:sup>`+r("2")+`</m:sup></m:sSup>`, omml.MaxDepth/2+1) + `</m:oMath>`)
+	f.Fuzz(func(t *testing.T, xml string) {
+		var s xmlscan.Scanner
+		s.ResetBytes([]byte(xml), deepOptions)
+		for k := s.Next(); k != xmlscan.Start; k = s.Next() {
+			if k == xmlscan.EOF {
+				return
+			}
+		}
+		out, _ := omml.LinearFlat(&s, nil)
+		if s.Err() != nil || inProps(xml) {
+			return
+		}
+		var text strings.Builder
+		var t2 xmlscan.Scanner
+		t2.ResetBytes([]byte(xml), deepOptions)
+		for t2.Next() != xmlscan.Start {
+		}
+		mathText(&t2, &text)
+		if !subsequence(text.String(), string(out)) {
+			t.Fatalf("%q is not in %q", text.String(), out)
+		}
+	})
+}

@@ -484,6 +484,9 @@ none failed:
 | `FuzzDiagram` | `internal/diagram` | A SmartArt drawing | 14 million |
 | `FuzzLinear` | `internal/omml` | An equation | 95 million |
 
+`FuzzLinearDeep` (`internal/omml`, an equation nested past the bound
+of the elements read as its structure) was added after this run.
+
 The XML reader, the compound-file container, the number-format engine,
 the VBA project reader and the recovery of archives without a directory
 moved to go-fast-core with their fuzz targets (`FuzzXML` in `xmlscan`,

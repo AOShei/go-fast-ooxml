@@ -257,11 +257,27 @@ with warnings that say what could not.
   type declarations and references longer than 16 MiB) is said on the
   document with go-fast-core's words, each with its number ("bounds of
   the XML scanner reached: 76 attributes past the most kept of one tag
-  not read", "1 tag longer than the token limit cut"). Elements nested
-  deeper than 512 are read as part of the element around them, their
-  tags passed over, and the part is read on past them. The text they
-  hold is left out where the reader takes text only from a tag of its
-  own (a deep paragraph's `w:t`), and their number is in that warning.
+  not read", "1 tag longer than the token limit cut"). In a Word
+  document's body, headers, footers, notes, comments and glossary,
+  elements nested deeper than 512 are read as any other, their end tags
+  counted and not matched to their start tags, and their number is in
+  that warning ("57965 elements nested too deep read without their end
+  tags matched to their start tags"); their text is read. The Word
+  reader reads tables and text boxes inside one another as such to 64
+  deep, rubies and alternate content to 64 and the elements of an
+  equation inside 511 of its elements, and reads what is nested deeper
+  without the structure around it, each said in `limit.exceeded` on the
+  body with its count: a paragraph in tables past 64 is a line of the
+  cell around them, one in text boxes past 64 a paragraph of plain text,
+  a ruby past 64 the text of its runs, alternate content past 64 by
+  every choice it holds and none of its fallbacks, an element of an
+  equation inside 512 or more of its elements, with all it holds, the
+  text of its runs. In every other part (a sheet, a slide, a diagram, a
+  chart, a part of Word 2003 XML), elements nested deeper than 512 are
+  read as part of the element around them, their tags passed over, and
+  the part is read on past them; the text they hold is left out where
+  the reader takes text only from a tag of its own, and their number is
+  in that warning.
   A tag longer than 16 MiB (an attribute value that long) keeps its
   element's name and the attributes that fit, the rest of the tag passed
   over, and the element, what it holds and the rest of the part are read

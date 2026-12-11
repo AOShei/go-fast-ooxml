@@ -224,7 +224,7 @@ func extract(ctx context.Context, pkg *opc.Package, main string, opts *gofastcor
 	p := r.newParser(main, byID)
 	p.body = true
 	var body []gofastcore.Block
-	if c, err := pkg.ScanPart(main, &p.s, scanOptions, opc.Spare(r.opts.Workers)); err != nil {
+	if c, err := pkg.ScanPart(main, &p.s, bodyOptions, opc.Spare(r.opts.Workers)); err != nil {
 		r.noteErr(main, err)
 		r.part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the main part could not be opened")
 	} else {
@@ -475,7 +475,7 @@ func (r *reader) loadWith(name string, s *xmlscan.Scanner, read func()) {
 	if r.budget || !r.pkg.Has(name) {
 		return
 	}
-	c, err := r.pkg.Scan(name, s, scanOptions)
+	c, err := r.pkg.Scan(name, s, bodyOptions)
 	if err != nil {
 		r.noteErr(name, err)
 		return
