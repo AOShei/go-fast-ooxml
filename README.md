@@ -462,6 +462,7 @@ with each embedded file after it.
 | `-parts 3`, `-parts 2-5` | Only those parts: sheets, slides or pages by number |
 | `-images meta\|data\|none` | Pictures: a block for each, with its place, size and alternative text (the default); their bytes too; or not at all |
 | `-spans` | Bold, italic and the like, and links, as spans |
+| `-unused-masters` | In a presentation, also read the layouts and masters no slide uses, into the stored part as `master` (see [PowerPoint](#powerpoint-presentations)); `Options.UnusedMasters`. Off by default |
 | `-exclude-display`, `-exclude-display=hidden` | In Markdown and text, leave out text the file declares not shown or drawn with no ink: all of it (also `=true`, `=all`), or what has the reasons named (`hidden`, `no_ink`, joined by `,` or `+`); `=false` or `=` leaves nothing out. JSON always has everything |
 | `-furniture`, `-part-markers` | In Markdown and text: include running headers and footers; put a line before each part saying which it is |
 | `-loc-markers` | In Markdown and text, put a line before each block saying where it is in the source (its part, then page, box, cell range, member, byte offset and length, characters, anchor), as the JSON's `loc` gives them |
@@ -1077,10 +1078,15 @@ master it uses are read when the file is opened, and kept for its
 slide, not read again: reading the whole presentation reads nothing
 more than before.
 
-**Layouts and masters no slide uses.** A layout or master the
-presentation lists (`p:sldMasterIdLst`, and each master's layouts) that
-no slide uses, as a template's are, is read when the file is opened,
-and its own text, pictures and tables are in the stored part, by
+**Layouts and masters no slide uses** are read only when
+`Options.UnusedMasters` asks for them (`-unused-masters`), as
+go-fast-msbin and go-fast-odf read a `.ppt`'s masters and an `.odp`'s
+master pages: off by default, so that a presentation is read as fast as
+without them. Without it they are not read, and nothing of them is
+given or counted, the actions of their shapes neither. With it, a
+layout or master the presentation lists (`p:sldMasterIdLst`, and each
+master's layouts) that no slide uses, as a template's are, is read when
+the file is opened, and its own text, pictures and tables are in the stored part, by
 go-fast-core's stored kind `master`: as a slide that used it would be
 given them (`header` or `footer` by the half of the slide, each block
 with its box and the bytes of its shape's element in the part), a
@@ -1092,9 +1098,10 @@ master's name). What the actions of its shapes do is with them, as
 Each counts once, in `input.active_content` and the other warnings, as
 a used one's does. Its placeholders are filled only by a slide and are
 not given, nor their prompt text; a slide-number field in its own text
-shows what the file writes in it ("‹#›"). Reading them costs time: 28%
+shows what the file writes in it ("‹#›"). Reading them costs time: 27%
 more instructions over the corpus's 116 dev presentations, most of it
-decompressing and scanning parts a slide never reads.
+decompressing and scanning parts a slide never reads; without the
+option nothing of them is read, and reading costs what it did.
 
 ## Visio drawings
 
@@ -1265,8 +1272,8 @@ is not judged.
 
 | `stored` | What |
 |---|---|
-| `master` | What a PowerPoint layout or master no slide uses has of its own: its text, pictures and tables, with its name in `name` (see PowerPoint) |
-| `macro` | What an action that starts a program, opens a file or runs a macro does, a `code` block with no language: where the action is, a PowerPoint master's or layout's on every slide that shows its shape (see PowerPoint); in the stored part for a layout's or master's placeholder, which no slide shows, and for a layout or master no slide uses. The code of a VBA project, in all four formats: a `code` block for each module, `Language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
+| `master` | With `Options.UnusedMasters`: what a PowerPoint layout or master no slide uses has of its own, its text, pictures and tables, with its name in `name` (see PowerPoint) |
+| `macro` | What an action that starts a program, opens a file or runs a macro does, a `code` block with no language: where the action is, a PowerPoint master's or layout's on every slide that shows its shape (see PowerPoint); in the stored part for a layout's or master's placeholder, which no slide shows, and, with `Options.UnusedMasters`, for a layout or master no slide uses. The code of a VBA project, in all four formats: a `code` block for each module, `Language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
 | `custom_xml` | Custom XML data with text, in all four formats: a block for each part, a line for each element with text of its own (`Abstract: …`). Attribute values are not read. Data a content control is bound to is also in the body, where the control shows it |
 | `custom_property` | The custom properties of the document (`docProps/custom.xml`, `o:CustomDocumentProperties` in 2003's XML formats), in all four formats: a block for each, `name: value`, with the name as written in `name`, in the order of the file; at most 256, names to 4 KiB and values to 64 KiB, with `limit.exceeded` on the stored part past that. As go-fast-core asks of every library; before v0.8.0 they were in `Metadata.Extra` (`custom.<name>`) |
 | `document_variable` | Word's document variables, `name: value` |

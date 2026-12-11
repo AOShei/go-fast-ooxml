@@ -3,6 +3,7 @@ package gofastooxml_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -1371,16 +1372,11 @@ func TestPowerPointPlaceholderActionOnTheMaster(t *testing.T) {
 	}
 }
 
-// A layout or master no slide uses (a template's) is in the stored part
-// (A15): its own text, pictures and tables, as a slide that used it
-// would be given them, each block stored as `master` with its name (the
-// layout's p:cSld name; for a master that names none, its theme's),
-// with its box and its place in the part, a slide-number field showing
-// what the file writes in it; what the actions of its shapes do with
-// them, as `macro`. Its placeholders are not given, their prompt text
-// nowhere; what their actions do is in the stored part as a used
-// layout's are. Each counts once in input.active_content.
-func TestPowerPointUnusedLayoutsAndMasters(t *testing.T) {
+// unusedSheetsDeck is a presentation of one slide whose master lists a
+// layout no slide uses, with a placeholder, text, a slide-number field
+// and a button that runs a macro, and that lists a second master, which
+// no slide follows, with a layout of its own; its theme names it.
+func unusedSheetsDeck() *ooxmltest.Package {
 	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))})
 	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Spare"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
 		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr></p:sp>`
@@ -1395,8 +1391,6 @@ func TestPowerPointUnusedLayoutsAndMasters(t *testing.T) {
 			box(4, 36, 500, 300, 30, "", dpara("", plain("Page "), field))+button))
 	pkg.Rel("ppt/slideMasters/slideMaster1.xml", ooxmltest.RelSlideLayout, "../slideLayouts/slideLayout2.xml")
 	pkg.Rel("ppt/slideLayouts/slideLayout2.xml", ooxmltest.RelSlideMaster, "../slideMasters/slideMaster1.xml")
-	// A second master, which no layout of a slide follows, with a layout
-	// of its own; its theme names it.
 	pkg.Add("ppt/slideMasters/slideMaster2.xml", ooxmltest.CTSlideMaster, sheet("sldMaster", "", box(5, 36, 20, 300, 40, "", dpara("", plain("Second master")))))
 	pkg.Add("ppt/theme/theme2.xml", "application/vnd.openxmlformats-officedocument.theme+xml",
 		`<a:theme xmlns:a="`+ooxmltest.NSDraw+`" name="Second Theme"><a:themeElements/></a:theme>`)
@@ -1405,8 +1399,48 @@ func TestPowerPointUnusedLayoutsAndMasters(t *testing.T) {
 	pkg.Rel("ppt/slideMasters/slideMaster2.xml", ooxmltest.RelSlideLayout, "../slideLayouts/slideLayout3.xml")
 	pkg.Rel("ppt/slideLayouts/slideLayout3.xml", ooxmltest.RelSlideMaster, "../slideMasters/slideMaster2.xml")
 	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster", "slideMasters/slideMaster2.xml")
+	return pkg
+}
+
+// Without Options.UnusedMasters, the default, a layout or master no slide
+// uses is not read: the document is the one the slide alone gives, and
+// the actions of its shapes are not read or counted. Reading them costs
+// about 28% more instructions over the corpus's presentations, most of
+// it decompressing them.
+func TestPowerPointUnusedLayoutsAndMastersOff(t *testing.T) {
+	alone := powerpoint(t, deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))}), &gofastcore.Options{Workers: 1})
 	for _, workers := range []int{1, 4} {
-		doc := powerpoint(t, pkg, &gofastcore.Options{Workers: workers})
+		doc := powerpoint(t, unusedSheetsDeck(), &gofastcore.Options{Workers: workers})
+		if len(doc.Parts) != 1 {
+			t.Errorf("%d workers: %d parts, want the slide alone", workers, len(doc.Parts))
+		}
+		if warned(doc, gofastcore.WarnInputActiveContent) {
+			t.Errorf("%d workers: warnings %+v", workers, doc.Warnings)
+		}
+		got, err := json.Marshal(doc.Parts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, _ := json.Marshal(alone.Parts)
+		if string(got) != string(want) || len(doc.Warnings) != len(alone.Warnings) {
+			t.Errorf("%d workers: parts\n%s\nwarnings %+v\nwant the slide alone's\n%s\nwarnings %+v", workers, got, doc.Warnings, want, alone.Warnings)
+		}
+	}
+}
+
+// With Options.UnusedMasters, a layout or master no slide uses (a
+// template's) is in the stored part (A15): its own text, pictures and tables, as a slide that used it
+// would be given them, each block stored as `master` with its name (the
+// layout's p:cSld name; for a master that names none, its theme's),
+// with its box and its place in the part, a slide-number field showing
+// what the file writes in it; what the actions of its shapes do with
+// them, as `macro`. Its placeholders are not given, their prompt text
+// nowhere; what their actions do is in the stored part as a used
+// layout's are. Each counts once in input.active_content.
+func TestPowerPointUnusedLayoutsAndMasters(t *testing.T) {
+	pkg := unusedSheetsDeck()
+	for _, workers := range []int{1, 4} {
+		doc := powerpoint(t, pkg, &gofastcore.Options{Workers: workers, UnusedMasters: true})
 		if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
 			t.Fatalf("%d workers: parts %+v", workers, doc.Parts)
 		}

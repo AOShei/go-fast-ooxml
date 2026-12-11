@@ -613,7 +613,9 @@ func (pg *page) part() {
 		case 2:
 			switch {
 			case s.Is(ns.Pres, "cSld"):
-				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok && pg.sheetRole() {
+				// The name of a layout or master no slide uses, for
+				// the stored part (Deck.readUnused).
+				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok && pg.p.storing && pg.sheetRole() {
 					pg.cSldName, _ = clean.String(v, clean.Prose)
 				}
 			case s.Is(ns.Pres, "clrMapOvr"), s.Is(ns.Pres, "txStyles"):

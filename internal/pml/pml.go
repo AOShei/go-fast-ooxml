@@ -55,7 +55,7 @@ type presentation struct {
 	first                   int            // the number the first slide shows
 	defaults                *dml.ListStyle // the text style under every other
 	authorParts             []string       // the parts that name the authors of comments
-	slideMasters            []string       // the masters the presentation lists, in its order
+	slideMasters            []string       // the masters the presentation lists, in its order, with Options.UnusedMasters
 	// storing says the layout or master being read is one no slide
 	// uses, for the stored part (Deck.readUnused): read once, at Open.
 	storing bool
@@ -268,7 +268,7 @@ func Open(pkg *opc.Package, main string, opts *gofastcore.Options, cfg Config) *
 			}
 		case ns.IsRel(rel.Type, ns.RelCommentAuthors, ns.RelAuthors):
 			p.authorParts = append(p.authorParts, rel.Target)
-		case ns.IsRel(rel.Type, ns.RelSlideMaster) && !slices.Contains(p.slideMasters, rel.Target) && len(p.slideMasters) < maxUnusedSheets:
+		case ns.IsRel(rel.Type, ns.RelSlideMaster) && opts.UnusedMasters && !slices.Contains(p.slideMasters, rel.Target) && len(p.slideMasters) < maxUnusedSheets:
 			p.slideMasters = append(p.slideMasters, rel.Target)
 		case ns.IsRel(rel.Type, ns.RelNotesMaster) && p.masters[0] == "":
 			p.masters[0] = rel.Target
@@ -409,10 +409,12 @@ const maxUnusedSheets = 1 << 10
 // placeholders are with the others' (sheetActs). Its placeholders are
 // filled only by a slide and are not given; a slide-number field in its
 // own text shows what the file writes in it. All of it counts once, as
-// the others' does (Summary). A master comes before its layouts.
+// the others' does (Summary). A master comes before its layouts. They
+// are read only when Options.UnusedMasters asks for them; otherwise not
+// at all, and nothing of them is counted.
 func (d *Deck) readUnused() {
 	p := d.p
-	if p.exceeded.Load() {
+	if !p.opts.UnusedMasters || p.exceeded.Load() {
 		return
 	}
 	used := map[string]bool{}
