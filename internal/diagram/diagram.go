@@ -95,10 +95,12 @@ type cxn struct {
 	parTrans, sibTrans string
 }
 
-// scanOptions read elements nested deeper than the scanner's bound as part
-// of their ancestor, counted in the warning of what the scanners' bounds
-// cut, and read on past them (xmlscan's FlattenDeep).
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
+// scanOptions give elements nested deeper than the scanner's bound as
+// tokens with their names, their end tags counted and not matched to their
+// start tags, counted in the warning of what the scanners' bounds cut
+// (xmlscan's DeepNames): the reader reads them as any other, and the text
+// in them with them.
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, DeepNames: true}
 
 // Read reads the diagram whose data model is the part data. rels are the
 // relationships of the part that shows the diagram, by id: the drawing is

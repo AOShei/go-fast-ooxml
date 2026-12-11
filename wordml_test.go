@@ -233,6 +233,15 @@ func FuzzWordML(f *testing.F) {
 			`<w:tbl><w:tr><w:tc><w:tcPr><w:vmerge w:val="restart"/><w:gridSpan w:val="2"/></w:tcPr>`+wpara("t")+`</w:tc></w:tr></w:tbl>`+
 			`<w:p><w:r><w:pict><v:shape><v:imagedata src="wordml://1.png"/></v:shape><w:binData w:name="wordml://1.png">iVBORw0KGgo=</w:binData></w:pict></w:r></w:p>`+
 			`<w:sectPr><w:hdr w:type="first">`+wpara("hd")+`</w:hdr><w:ftr>`+wpara("ft")+`</w:ftr><w:titlePg/></w:sectPr>`))
+	// Nested past the scanner's bound (512), translated without recursion:
+	// smart tags, tables, links, insertions, notes in notes.
+	deep := func(open, inner, close string, n int) string {
+		return strings.Repeat(open, n) + inner + strings.Repeat(close, n)
+	}
+	f.Add(wordDoc("", deep(`<st1:place>`, wpara("s"), `</st1:place>`, 600)+deep(`<w:tbl><w:tr><w:tc>`, wpara("t"), `</w:tc></w:tr></w:tbl>`, 200)+
+		`<w:p>`+deep(`<w:hlink w:bookmark="b">`, `<w:r><w:t>l</w:t></w:r>`, `</w:hlink>`, 600)+
+		deep(`<aml:annotation aml:id="0" w:type="Word.Insertion"><aml:content>`, `<w:r><w:t>i</w:t></w:r>`, `</aml:content></aml:annotation>`, 300)+
+		`<w:r>`+deep(`<w:footnote><w:p><w:r>`, `<w:t>f</w:t>`, `</w:r></w:p></w:footnote>`, 200)+`</w:r></w:p>`))
 	opts := &gofastcore.Options{Spans: true, Images: gofastcore.ImagesData, Limits: gofastcore.Limits{MaxDecodedBytes: 4 << 20}}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		doc, err := gofastooxml.Extract(context.Background(), bytes.NewReader(data), int64(len(data)), opts)

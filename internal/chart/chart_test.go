@@ -220,6 +220,11 @@ func FuzzChart(f *testing.F) {
 	f.Add(`<cx:chartSpace` + cxNS + `><cx:chartData><cx:data id="0"><cx:strDim type="cat"><cx:lvl ptCount="2"><cx:pt idx="0">a</cx:pt><cx:pt idx="1">b</cx:pt></cx:lvl></cx:strDim>` +
 		`<cx:numDim type="val"><cx:lvl ptCount="2" formatCode="0%"><cx:pt idx="0">0.5</cx:pt><cx:pt idx="5">1</cx:pt></cx:lvl></cx:numDim></cx:data></cx:chartData>` +
 		`<cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="funnel"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>`)
+	// A title's run and a category nested past the scanner's bound (512).
+	f.Add(`<c:chartSpace` + cNS + ` xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><c:chart><c:title><c:tx><c:rich><a:p>` +
+		strings.Repeat(`<mc:AlternateContent><mc:Choice Requires="x">`, 300) + `<a:r><a:t>T</a:t></a:r>` + strings.Repeat(`</mc:Choice></mc:AlternateContent>`, 300) +
+		`</a:p></c:rich></c:tx></c:title><c:plotArea><c:barChart><c:ser><c:tx><c:v>S</c:v></c:tx><c:cat><c:strRef><c:strCache><c:ptCount val="1"/><c:pt idx="0">` +
+		strings.Repeat(`<c:extLst>`, 600) + `<c:v>a</c:v>` + strings.Repeat(`</c:extLst>`, 600) + `</c:pt></c:strCache></c:strRef></c:cat><c:val>` + numCache("0.0", "1") + `</c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>`)
 	f.Fuzz(func(t *testing.T, xml string) {
 		data := ooxmltest.NewPackage().Add("c.xml", "application/xml", xml).Bytes()
 		pkg, err := opc.Open(bytes.NewReader(data), int64(len(data)), opc.Limits{MaxDecodedBytes: 1 << 24, MaxMembers: 10})

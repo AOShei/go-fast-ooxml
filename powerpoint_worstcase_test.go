@@ -26,22 +26,42 @@ func TestPowerPointDeeplyNestedGroups(t *testing.T) {
 			return
 		}
 		ooxmltest.CheckDocument(t, doc)
-		expectSlides(t, doc, `slide 1 ""`, `  paragraph "before the groups"`, `slide 2 ""`, `  paragraph "the next slide"`)
-		// The groups past the scanner's bound are read as part of their
-		// ancestor, the shape at the bottom with them, and counted in the
-		// document's warning of what the scanners' bounds cut; the slide
-		// is read on to its end (TestDeepNesting).
+		// The shape at the bottom is read (it is above the other, so
+		// first). Before, the groups past the scanner's bound were read
+		// as part of their ancestor, and the shape with them was lost.
+		expectSlides(t, doc, `slide 1 ""`, `  paragraph "at the bottom"`, `  paragraph "before the groups"`, `slide 2 ""`, `  paragraph "the next slide"`)
+		// The elements past the scanner's bound are counted in the
+		// document's warning of what the scanners' bounds cut, the slide
+		// read on to its end (TestDeepNesting); the groups that start
+		// deeper than 512 elements (spTree is the third, so the 510th
+		// group on) are read without recursion, said on the slide.
 		var limits []string
-		for _, w := range doc.AllWarnings() {
+		for _, w := range doc.Warnings {
 			if w.Code == gofastcore.WarnLimitExceeded || w.Code == gofastcore.WarnPartFailed {
 				limits = append(limits, w.Message)
 			}
 		}
-		want := deepMessage(deeperThan(t, data, "ppt/slides/slide1.xml", 512))
-		if len(limits) != 1 || limits[0] != want || len(doc.Warnings) == 0 || slideWarned(doc, 0, gofastcore.WarnLimitExceeded) || slideWarned(doc, 1, gofastcore.WarnLimitExceeded) {
+		want := deepNamedMessage(deeperThan(t, data, "ppt/slides/slide1.xml", 512))
+		if len(limits) != 1 || limits[0] != want {
 			t.Errorf("warnings: %q, want %q on the document", limits, want)
 		}
+		limits = limits[:0]
+		for _, w := range doc.Parts[0].Warnings {
+			if w.Code == gofastcore.WarnLimitExceeded {
+				limits = append(limits, w.Severity.String()+" "+w.Message)
+			}
+		}
+		if want := "error " + groupDepthMessage(depth-509); len(limits) != 1 || limits[0] != want || slideWarned(doc, 1, gofastcore.WarnLimitExceeded) {
+			t.Errorf("slide warnings: %q, want %q", limits, want)
+		}
 	})
+}
+
+// groupDepthMessage is the warning of n groups and alternate content
+// read without recursion past 512 elements.
+func groupDepthMessage(n int) string {
+	return fmt.Sprintf("groups and alternate content nested deeper than 512 elements were read without recursion: the shapes in them placed as the group around them places its own, "+
+		"without the transforms of the groups in them; the actions of those groups given before their shapes, at no place; of alternate content every choice read and none of its fallbacks (%d elements)", n)
 }
 
 // The text of a master is on every slide that uses it. A long master and

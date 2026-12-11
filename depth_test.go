@@ -16,11 +16,9 @@ import (
 // TestDeepNesting: elements nested deeper than the scanner's bound (512)
 // are counted in the one limit.exceeded the scanners' bounds raise, and
 // the part is read on. Before, the part ended there ("the document body
-// is cut off") and everything after the deep element was lost. In the
-// parts of a Word document that hold paragraphs they are read as tokens,
-// with their names (xmlscan's DeepNames), and the text in them is read;
-// elsewhere they are read as part of their ancestor (FlattenDeep), and
-// text in an element the reader reads is left out.
+// is cut off") and everything after the deep element was lost. They are
+// read as tokens, with their names (xmlscan's DeepNames), and the text in
+// them is read, in every part (TestDeepParts).
 func TestDeepNesting(t *testing.T) {
 	// expect checks the blocks' warnings: one limit.exceeded at error on
 	// the document, the count of the elements encoding/xml finds deeper
@@ -78,13 +76,14 @@ func TestDeepNesting(t *testing.T) {
 	}
 
 	// A sheet: deep elements inside a cell; the cell's value and the rows
-	// after it are read.
+	// after it are read. Before, they were read as part of their ancestor
+	// (FlattenDeep), and counted as such.
 	deep := strings.Repeat(`<extLst>`, 600) + strings.Repeat(`</extLst>`, 600)
 	rows := xlRow(1, xlStr("A1", "Before")) + `<row r="2">` + xlStr("A2", "Cell") + `<c r="B2">` + deep + `<v>7</v></c></row>` + xlRow(3, xlStr("A3", "After"))
 	pkg := ooxmltest.Xlsx(ooxmltest.Sheet{Name: "S", Data: rows})
 	doc = excel(t, pkg, nil)
 	expectSheets(t, doc, `sheet 1 "S"`, `  table A1:B3 inferred [["Before" ""] ["Cell" "7"] ["After" ""]]`)
-	expect(t, doc, pkg.Bytes(), "xl/worksheets/sheet1.xml", deepMessage)
+	expect(t, doc, pkg.Bytes(), "xl/worksheets/sheet1.xml", deepNamedMessage)
 }
 
 // deeperThan counts the elements of a part nested deeper than max, as
@@ -120,12 +119,6 @@ func deeperThan(t *testing.T, pkg []byte, name string, max int) int {
 			depth--
 		}
 	}
-}
-
-// deepMessage is the warning of n elements nested too deep read as part
-// of their ancestor.
-func deepMessage(n int) string {
-	return "bounds of the XML scanner reached: " + strconv.Itoa(n) + " elements nested too deep read as part of their ancestor"
 }
 
 // deepNamedMessage is the warning of n elements nested too deep read as

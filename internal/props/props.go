@@ -69,10 +69,12 @@ func (r *Result) Warnings() []gofastcore.Warning {
 	return l.Warnings()
 }
 
-// scanOptions read elements nested deeper than the scanner's bound as part
-// of their ancestor, counted in the warning of what the scanners' bounds
-// cut, and read on past them (xmlscan's FlattenDeep).
-var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, FlattenDeep: true}
+// scanOptions give elements nested deeper than the scanner's bound as
+// tokens with their names, their end tags counted and not matched to their
+// start tags, counted in the warning of what the scanners' bounds cut
+// (xmlscan's DeepNames): the reader reads them as any other, and the text
+// in them with them.
+var scanOptions = &xmlscan.Options{Spaces: ns.Spaces, DeepNames: true}
 
 // Read fills a Metadata from the package's core and extended property
 // parts. The parts are found through the package's relationships, then

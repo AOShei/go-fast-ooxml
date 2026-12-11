@@ -686,6 +686,8 @@ func (pg *page) items(g *group) {
 			pg.pic(g)
 		case s.Is(ns.Pres, "graphicFrame"):
 			pg.frame(g)
+		case (s.Is(ns.Pres, "grpSp") || s.Is(ns.MC, "AlternateContent")) && s.Depth() > warn.MaxGroupDepth:
+			pg.flat(g)
 		case s.Is(ns.Pres, "grpSp"):
 			inner := group{m: g.m, hide: g.hide, ids: [3]int64{0, g.ids[0], g.ids[1]}}
 			first, shapes := len(pg.blocks), len(pg.shapes)
@@ -739,6 +741,64 @@ func (pg *page) items(g *group) {
 			pg.alternate(g)
 		default:
 			s.Skip() // connectors, ink
+		}
+	}
+}
+
+// flat reads a group or alternate content that starts deeper in the part
+// than warn.MaxGroupDepth elements, whose Start is current, to its end
+// without recursion: the shapes, pictures and frames in it, at any depth,
+// are read as those of g are, placed by g's transform, the transforms of
+// the groups in it not applied; a group in it that the file marks hidden
+// hides what it holds, and its actions are given where its properties
+// are, before its shapes, at no place; of the alternate content in it
+// every choice is read and none of its fallbacks. The groups and
+// alternate content in it are counted, it among them (CapGroupDepth).
+// The page reads no deeper than the bound, however deep the part nests.
+func (pg *page) flat(g *group) {
+	s := &pg.s
+	n := int64(1)
+	defer func() { pg.lost.Add(warn.CapGroupDepth, n) }()
+	in := group{m: g.m, hide: g.hide, ids: g.ids}
+	hiddenAt := 0 // the depth of the outermost group marked hidden that is open, or 0
+	depth := s.Depth()
+	for {
+		k := s.Next()
+		if k == xmlscan.EOF || k == xmlscan.End && s.Depth() < depth {
+			return
+		}
+		if k == xmlscan.End {
+			if s.Depth() < hiddenAt {
+				hiddenAt, in.hide = 0, g.hide
+			}
+			continue
+		}
+		if k != xmlscan.Start {
+			continue
+		}
+		switch {
+		case s.Is(ns.Pres, "sp"):
+			pg.sp(&in)
+		case s.Is(ns.Pres, "pic"):
+			pg.pic(&in)
+		case s.Is(ns.Pres, "graphicFrame"):
+			pg.frame(&in)
+		case s.Is(ns.Pres, "grpSp"), s.Is(ns.MC, "AlternateContent"):
+			n++
+		case s.Is(ns.MC, "Choice"):
+			// Read for what it holds.
+		case s.Is(ns.Pres, "nvGrpSpPr"):
+			// The group is the element around its properties, open at
+			// the depth their End leaves.
+			var sh props
+			pg.nonVisual(&sh, false)
+			if sh.hide && hiddenAt == 0 {
+				hiddenAt, in.hide = s.Depth(), true
+			}
+			pg.giveActions(&sh)
+		default:
+			// A group's other properties, a fallback, connectors, ink.
+			s.Skip()
 		}
 	}
 }
