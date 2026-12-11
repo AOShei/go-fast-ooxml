@@ -181,6 +181,7 @@ func match(list []placeholder, ref phRef, byNumber bool) *placeholder {
 // need it.
 type layout struct {
 	name   string
+	title  string        // the name the file gives it (p:cSld name)
 	master *layout       // of a layout; nil for a master
 	theme  *theme.Scheme // of the master
 	cmap   dml.ColorMap  // in force for it
@@ -346,6 +347,7 @@ type page struct {
 	// What the part says of itself.
 	hidden     bool // show="0"
 	showMaster bool
+	cSldName   string        // the name the part gives its shapes (p:cSld name)
 	found      *dml.ColorMap // a colour map the part states
 
 	shapes []shape
@@ -388,7 +390,7 @@ type page struct {
 
 // reset makes the page ready to read a part, or to read it again.
 func (pg *page) reset() {
-	pg.hidden, pg.showMaster, pg.found = false, true, nil
+	pg.hidden, pg.showMaster, pg.found, pg.cSldName = false, true, nil, ""
 	pg.shapes, pg.blocks, pg.phs = pg.shapes[:0], pg.blocks[:0], nil
 	pg.acts = pg.acts[:0]
 	pg.ids, pg.texts = pg.ids[:0], pg.texts[:0]
@@ -610,7 +612,11 @@ func (pg *page) part() {
 			}
 		case 2:
 			switch {
-			case s.Is(ns.Pres, "cSld"), s.Is(ns.Pres, "clrMapOvr"), s.Is(ns.Pres, "txStyles"):
+			case s.Is(ns.Pres, "cSld"):
+				if v, ok := s.Attr(xmlscan.NoSpace, "name"); ok && pg.sheetRole() {
+					pg.cSldName, _ = clean.String(v, clean.Prose)
+				}
+			case s.Is(ns.Pres, "clrMapOvr"), s.Is(ns.Pres, "txStyles"):
 				// Read as their content comes.
 			case s.Is(ns.Pres, "clrMap"):
 				m := dml.ReadColorMap(s)

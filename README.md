@@ -1075,8 +1075,26 @@ no slide (a slide's own placeholder takes after its text and look, not
 its actions): they are in the stored part. For that, each slide's relationships and the layout and
 master it uses are read when the file is opened, and kept for its
 slide, not read again: reading the whole presentation reads nothing
-more than before. A layout no slide uses is not read, and its actions
-are not read or counted.
+more than before.
+
+**Layouts and masters no slide uses.** A layout or master the
+presentation lists (`p:sldMasterIdLst`, and each master's layouts) that
+no slide uses, as a template's are, is read when the file is opened,
+and its own text, pictures and tables are in the stored part, by
+go-fast-core's stored kind `master`: as a slide that used it would be
+given them (`header` or `footer` by the half of the slide, each block
+with its box and the bytes of its shape's element in the part), a
+master's before its layouts', each block with `stored=master` and its
+name in `Attrs["name"]` (the layout's or master's `p:cSld name`, or for
+a master that names none its theme's, which PowerPoint shows as the
+master's name). What the actions of its shapes do is with them, as
+`macro`, and what its placeholders' do with the other placeholders'.
+Each counts once, in `input.active_content` and the other warnings, as
+a used one's does. Its placeholders are filled only by a slide and are
+not given, nor their prompt text; a slide-number field in its own text
+shows what the file writes in it ("‹#›"). Reading them costs time: 28%
+more instructions over the corpus's 116 dev presentations, most of it
+decompressing and scanning parts a slide never reads.
 
 ## Visio drawings
 
@@ -1247,7 +1265,8 @@ is not judged.
 
 | `stored` | What |
 |---|---|
-| `macro` | What an action that starts a program, opens a file or runs a macro does, a `code` block with no language: where the action is, a PowerPoint master's or layout's on every slide that shows its shape (see PowerPoint); in the stored part for a layout's or master's placeholder, which no slide shows. The code of a VBA project, in all four formats: a `code` block for each module, `Language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
+| `master` | What a PowerPoint layout or master no slide uses has of its own: its text, pictures and tables, with its name in `name` (see PowerPoint) |
+| `macro` | What an action that starts a program, opens a file or runs a macro does, a `code` block with no language: where the action is, a PowerPoint master's or layout's on every slide that shows its shape (see PowerPoint); in the stored part for a layout's or master's placeholder, which no slide shows, and for a layout or master no slide uses. The code of a VBA project, in all four formats: a `code` block for each module, `Language` `vba`, `name` the module's. Decompressed as [MS-OVBA] describes, and decoded from the project's code page by go-fast-core's `charset`: the Windows code pages 874, 932, 936, 949, 950 and 1250 to 1258, Mac Roman and the other code pages it knows (ISO 8859, KOI8, EUC-JP, GB 18030, UTF-8 and more), as the WHATWG Encoding Standard decodes them. A character a code page does not define, or text in a code page not known, is U+FFFD, counted by `text.unmapped_glyphs`. A project whose compound file is damaged in a way that can be read past is read, with an `input.repaired` warning. All 246 modules of the corpus and the soak set are the same as olevba's (`TestMacrosAsOlevba`, `GOFAST_MACROS_SOAK=1` for the soak set). In Excel also the formulas of Excel 4 macro sheets, `language` `excel4` |
 | `custom_xml` | Custom XML data with text, in all four formats: a block for each part, a line for each element with text of its own (`Abstract: …`). Attribute values are not read. Data a content control is bound to is also in the body, where the control shows it |
 | `custom_property` | The custom properties of the document (`docProps/custom.xml`, `o:CustomDocumentProperties` in 2003's XML formats), in all four formats: a block for each, `name: value`, with the name as written in `name`, in the order of the file; at most 256, names to 4 KiB and values to 64 KiB, with `limit.exceeded` on the stored part past that. As go-fast-core asks of every library; before v0.8.0 they were in `Metadata.Extra` (`custom.<name>`) |
 | `document_variable` | Word's document variables, `name: value` |

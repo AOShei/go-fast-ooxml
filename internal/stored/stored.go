@@ -379,7 +379,20 @@ func (p *Part) Finish() (limited bool) {
 			"%d characters of macro code in code page %s, which it does not define or which is not known here, are U+FFFD", p.undecoded, strings.Join(pages, ", ")))
 	}
 	capped := p.Lost.Say(&p.Part)
-	if len(p.Blocks) == 0 {
+	// Pictures alone (a master's no slide uses) are image_only.
+	text, image := false, false
+	for i := range p.Blocks {
+		if p.Blocks[i].Kind == gofastcore.KindImage {
+			image = true
+		} else {
+			text = true
+		}
+	}
+	switch {
+	case text:
+	case image:
+		p.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, "")
+	default:
 		p.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "")
 	}
 	p.Part.Finish()

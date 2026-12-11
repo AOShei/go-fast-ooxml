@@ -1371,25 +1371,74 @@ func TestPowerPointPlaceholderActionOnTheMaster(t *testing.T) {
 	}
 }
 
-// A layout no slide uses is not read, as before: its actions are not
-// read or counted. Looking in every such layout for actions would cost
-// about 17% more instructions over the corpus's presentations, most of
-// it decompressing them.
-func TestPowerPointUnusedLayoutActions(t *testing.T) {
+// A layout or master no slide uses (a template's) is in the stored part
+// (A15): its own text, pictures and tables, as a slide that used it
+// would be given them, each block stored as `master` with its name (the
+// layout's p:cSld name; for a master that names none, its theme's),
+// with its box and its place in the part, a slide-number field showing
+// what the file writes in it; what the actions of its shapes do with
+// them, as `macro`. Its placeholders are not given, their prompt text
+// nowhere; what their actions do is in the stored part as a used
+// layout's are. Each counts once in input.active_content.
+func TestPowerPointUnusedLayoutsAndMasters(t *testing.T) {
 	pkg := deck(ooxmltest.Slide{Shapes: box(2, 10, 10, 100, 40, "", dpara("", plain("Slide")))})
 	button := `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Button"><a:hlinkClick r:id="" action="ppaction://macro?name=Spare"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>` +
 		ooxmltest.Xfrm(600, 480, 60, 30) + `</p:spPr></p:sp>`
-	pkg.Add("ppt/slideLayouts/slideLayout2.xml", ooxmltest.CTSlideLayout,
-		`<p:sldLayout xmlns:a="`+ooxmltest.NSDraw+`" xmlns:r="`+ooxmltest.NSRel+`" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld name="Spare"><p:spTree>`+
-			`<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`+button+`</p:spTree></p:cSld></p:sldLayout>`)
+	field := `<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>`
+	sheet := func(root, name, shapes string) string {
+		return `<p:` + root + ` xmlns:a="` + ooxmltest.NSDraw + `" xmlns:r="` + ooxmltest.NSRel + `" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld` + name + `><p:spTree>` +
+			`<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` + shapes + `</p:spTree></p:cSld></p:` + root + `>`
+	}
+	pkg.Add("ppt/slideLayouts/slideLayout2.xml", ooxmltest.CTSlideLayout, sheet("sldLayout", ` name="Spare"`,
+		ooxmltest.Shape(2, ph("title", -1), ooxmltest.Xfrm(36, 20, 648, 80), ooxmltest.TextBody(dpara("", plain("Click to edit Master title style"))))+
+			box(3, 36, 20, 300, 40, "", dpara("", plain("Spare top")))+
+			box(4, 36, 500, 300, 30, "", dpara("", plain("Page "), field))+button))
 	pkg.Rel("ppt/slideMasters/slideMaster1.xml", ooxmltest.RelSlideLayout, "../slideLayouts/slideLayout2.xml")
 	pkg.Rel("ppt/slideLayouts/slideLayout2.xml", ooxmltest.RelSlideMaster, "../slideMasters/slideMaster1.xml")
-	doc := powerpoint(t, pkg, nil)
-	if len(doc.Parts) != 1 {
-		t.Errorf("%d parts, want the slide alone", len(doc.Parts))
-	}
-	if warned(doc, gofastcore.WarnInputActiveContent) {
-		t.Errorf("warnings %+v", doc.Warnings)
+	// A second master, which no layout of a slide follows, with a layout
+	// of its own; its theme names it.
+	pkg.Add("ppt/slideMasters/slideMaster2.xml", ooxmltest.CTSlideMaster, sheet("sldMaster", "", box(5, 36, 20, 300, 40, "", dpara("", plain("Second master")))))
+	pkg.Add("ppt/theme/theme2.xml", "application/vnd.openxmlformats-officedocument.theme+xml",
+		`<a:theme xmlns:a="`+ooxmltest.NSDraw+`" name="Second Theme"><a:themeElements/></a:theme>`)
+	pkg.Rel("ppt/slideMasters/slideMaster2.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme", "../theme/theme2.xml")
+	pkg.Add("ppt/slideLayouts/slideLayout3.xml", ooxmltest.CTSlideLayout, sheet("sldLayout", ` name="Second layout"`, box(6, 36, 500, 300, 30, "", dpara("", plain("Second bottom")))))
+	pkg.Rel("ppt/slideMasters/slideMaster2.xml", ooxmltest.RelSlideLayout, "../slideLayouts/slideLayout3.xml")
+	pkg.Rel("ppt/slideLayouts/slideLayout3.xml", ooxmltest.RelSlideMaster, "../slideMasters/slideMaster2.xml")
+	pkg.Rel("ppt/presentation.xml", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster", "slideMasters/slideMaster2.xml")
+	for _, workers := range []int{1, 4} {
+		doc := powerpoint(t, pkg, &gofastcore.Options{Workers: workers})
+		if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
+			t.Fatalf("%d workers: parts %+v", workers, doc.Parts)
+		}
+		var got []string
+		for _, b := range doc.Parts[1].Blocks {
+			got = append(got, b.Kind.String()+" "+b.Text+" stored="+b.Attrs[gofastcore.AttrStored]+" name="+b.Attrs[gofastcore.AttrName]+" "+b.Loc.Path)
+			if b.Loc.Length == 0 || b.Kind != gofastcore.KindCode && b.Loc.BBox == (gofastcore.Rect{}) {
+				t.Errorf("%q: place %+v", b.Text, b.Loc)
+			}
+		}
+		want := []string{
+			"header Spare top stored=master name=Spare ppt/slideLayouts/slideLayout2.xml",
+			"code Action run macro: Spare stored=macro name= ppt/slideLayouts/slideLayout2.xml", // the button is above the footer
+			"footer Page ‹#› stored=master name=Spare ppt/slideLayouts/slideLayout2.xml",
+			"header Second master stored=master name=Second Theme ppt/slideMasters/slideMaster2.xml",
+			"footer Second bottom stored=master name=Second layout ppt/slideLayouts/slideLayout3.xml",
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%d workers: stored\n%s\nwant\n%s", workers, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		n := 0
+		for _, w := range doc.Warnings {
+			if w.Code == gofastcore.WarnInputActiveContent && strings.HasPrefix(w.Message, "1 ") {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%d workers: warnings %+v", workers, doc.Warnings)
+		}
+		if err := doc.Validate(); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

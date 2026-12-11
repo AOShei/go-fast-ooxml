@@ -297,6 +297,11 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 	// slide that shows it: it is read with a mark in its place, which
 	// each slide fills in (appendShown), as the notes master's is.
 	pg.name, pg.number = l.name, notesNumber
+	if p.storing {
+		// No slide shows it: a slide-number field in its text shows
+		// what the file writes in it.
+		pg.number = ""
+	}
 	pg.index(rels)
 	pg.pal = dml.Palette{Theme: l.theme, Map: l.cmap}
 	if master {
@@ -332,7 +337,7 @@ func (pg *page) sheet(l *layout, rels []opc.Rel, master bool) {
 	for _, name := range pg.damaged {
 		p.note(name, errors.New("damaged"))
 	}
-	l.cmap, l.show, l.phs = colors, pg.showMaster, pg.phs
+	l.cmap, l.show, l.phs, l.title = colors, pg.showMaster, pg.phs, pg.cSldName
 	l.external, l.programs, l.unread = pg.places.Total(pg.rels)+pg.external, pg.programs, pg.unread
 	l.acts = append([]gofastcore.Block(nil), pg.acts...)
 	// Its own text, from the top down.
