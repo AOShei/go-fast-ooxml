@@ -178,6 +178,13 @@ func FuzzDiagram(f *testing.F) {
 	f.Add(`<dgm:dataModel`+dgmNS+`><dgm:ptLst>`+pt("d", "doc")+pt("a", "", "A", ">b")+pt("pa", "pres")+`</dgm:ptLst><dgm:cxnLst>`+cx("", "d", "a", 0)+cx("presOf", "a", "pa", 0)+
 		`</dgm:cxnLst><dgm:extLst><a:ext uri="x"><dsp:dataModelExt relId="rId9"/></a:ext></dgm:extLst></dgm:dataModel>`,
 		`<dsp:drawing`+dgmNS+`><dsp:spTree>`+shape("pa", 0, 0, 10, 10, "FFFFFF", "000000", "A")+`</dsp:spTree></dsp:drawing>`)
+	// A point's text and the drawing's shapes nested past the scanner's
+	// bound (512).
+	f.Add(`<dgm:dataModel`+dgmNS+` xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><dgm:ptLst>`+pt("d", "doc")+
+		strings.Replace(strings.Replace(pt("a", "", "A"), `<a:r>`, strings.Repeat(`<mc:AlternateContent><mc:Choice Requires="x">`, 300)+`<a:r>`, 1),
+			`</a:r>`, `</a:r>`+strings.Repeat(`</mc:Choice></mc:AlternateContent>`, 300), 1)+pt("pa", "pres")+`</dgm:ptLst><dgm:cxnLst>`+cx("", "d", "a", 0)+cx("presOf", "a", "pa", 0)+
+		`</dgm:cxnLst></dgm:dataModel>`,
+		`<dsp:drawing`+dgmNS+`><dsp:spTree>`+strings.Repeat(`<dsp:grpSp>`, 600)+shape("pa", 0, 0, 10, 10, "FFFFFF", "000000", "A")+strings.Repeat(`</dsp:grpSp>`, 600)+`</dsp:spTree></dsp:drawing>`)
 	f.Fuzz(func(t *testing.T, model, drawing string) {
 		pkg := ooxmltest.NewPackage().Add("ppt/diagrams/data1.xml", "application/xml", model).Add("ppt/diagrams/drawing1.xml", "application/xml", drawing)
 		data := pkg.Bytes()

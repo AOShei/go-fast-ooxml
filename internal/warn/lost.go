@@ -10,6 +10,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/opc"
 	"github.com/go-fast-docs/go-fast-core/vba"
+	"github.com/go-fast-docs/go-fast-core/xmlscan"
 	"github.com/go-fast-docs/go-fast-ooxml/internal/omml"
 )
 
@@ -39,6 +40,7 @@ const (
 	CapCommentDate
 	CapCommentAuthors
 	CapPlaceholders
+	CapGroupDepth
 	// Visio.
 	CapPages
 	CapShapes
@@ -136,6 +138,7 @@ var caps = [numCaps]capInfo{
 	CapCommentDate:       {"comment dates longer than 64 bytes were not read", "date", "dates"},
 	CapCommentAuthors:    {"comment authors past " + itoa(MaxCommentAuthors) + " were not read; their comments have no author", "author", "authors"},
 	CapPlaceholders:      {"placeholders of a layout or master past " + itoa(MaxPlaceholders) + " were not read; slide placeholders that would inherit from them do not", "placeholder", "placeholders"},
+	CapGroupDepth:        {"groups and alternate content nested deeper than " + itoa(MaxGroupDepth) + " elements were read without recursion: the shapes in them placed as the group around them places its own, without the transforms of the groups in them; the actions of those groups given before their shapes, at no place; of alternate content every choice read and none of its fallbacks", "element", "elements"},
 
 	CapPages:         {"pages past " + itoa(MaxSlides) + " were not read", "page", "pages"},
 	CapShapes:        {"shapes of a page or master past " + itoa(MaxShapes) + " were not read", "shape", "shapes"},
@@ -221,6 +224,7 @@ const (
 	MaxCommentDepth        = 64
 	MaxCommentAuthors      = 1 << 16
 	MaxPlaceholders        = 256
+	MaxGroupDepth          = xmlscan.DefaultMaxDepth
 	MaxShapes              = 1 << 18
 	MaxShapeDepth          = 64
 	MaxShapeRows           = 1 << 14

@@ -257,12 +257,14 @@ with warnings that say what could not.
   type declarations and references longer than 16 MiB) is said on the
   document with go-fast-core's words, each with its number ("bounds of
   the XML scanner reached: 76 attributes past the most kept of one tag
-  not read", "1 tag longer than the token limit cut"). In a Word
-  document's body, headers, footers, notes, comments and glossary,
-  elements nested deeper than 512 are read as any other, their end tags
-  counted and not matched to their start tags, and their number is in
-  that warning ("57965 elements nested too deep read without their end
-  tags matched to their start tags"); their text is read. The Word
+  not read", "1 tag longer than the token limit cut"). In every part (a
+  Word document's, a sheet, shared strings, comments, a drawing, a slide,
+  notes, a layout or master, a chart, a diagram, a Visio page,
+  WordprocessingML 2003), elements nested deeper than 512 are read as
+  any other, their end tags counted and not matched to their start tags,
+  and their number is in that warning ("57965 elements nested too deep
+  read without their end tags matched to their start tags"); their text
+  is read where the reader's own bounds do not cut it. The Word
   reader reads tables and text boxes inside one another as such to 64
   deep, rubies and alternate content to 64 and the elements of an
   equation inside 511 of its elements, and reads what is nested deeper
@@ -272,12 +274,22 @@ with warnings that say what could not.
   a ruby past 64 the text of its runs, alternate content past 64 by
   every choice it holds and none of its fallbacks, an element of an
   equation inside 512 or more of its elements, with all it holds, the
-  text of its runs. In every other part (a sheet, a slide, a diagram, a
-  chart, a part of Word 2003 XML), elements nested deeper than 512 are
-  read as part of the element around them, their tags passed over, and
-  the part is read on past them; the text they hold is left out where
-  the reader takes text only from a tag of its own, and their number is
-  in that warning.
+  text of its runs. The PowerPoint reader reads groups and alternate
+  content that start within 512 elements of a slide, notes page, layout
+  or master as such, and those that start deeper without recursion, said
+  in `limit.exceeded` on the part with their count: the shapes in them
+  placed as the group around them places its own, without the
+  transforms of the groups in them, the actions of those groups given
+  before their shapes, and of alternate content every choice read and
+  none of its fallbacks. WordprocessingML 2003 is translated without
+  recursion, however deep it nests. Neither the stack nor the memory the
+  readers take grows with the depth, but for a file of one XML (Flat
+  OPC, SpreadsheetML and WordprocessingML 2003): it is indexed first
+  (`internal/xmlindex`), which keeps the names of the elements open in
+  what it passes over, and the translation of WordprocessingML 2003
+  keeps those of the elements it copies that are open. Both keep elements
+  of one name open inside one another as one name and a count; elements
+  whose names alternate take some bytes each.
   A tag longer than 16 MiB (an attribute value that long) keeps its
   element's name and the attributes that fit, the rest of the tag passed
   over, and the element, what it holds and the rest of the part are read
