@@ -546,11 +546,12 @@ func (sh *sheet) readRow(row int32, preserve bool) (textBytes int64) {
 				style = sh.wb.styles.style(i)
 			}
 		}
-		// Whether xml:space="preserve" is in force in an inline string's
-		// cell: looked up only for such a cell, and only where it has
-		// attributes besides r, t and s (Excel writes no other on one).
+		// Whether xml:space="preserve" is in force in the cell of an
+		// inline string or of a formula's text result: looked up only for
+		// such a cell, and only where it has attributes besides r, t and s
+		// (Excel writes no other on one).
 		inCell := preserve
-		if typ == 'i' && s.NumAttr() > known(hasRef, hasStyle) {
+		if (typ == 'i' || typ == 't') && s.NumAttr() > known(hasRef, hasStyle) {
 			inCell = spacePreserved(s, preserve)
 		}
 		// The value: v, or an inline string; the formula with
@@ -566,7 +567,11 @@ func (sh *sheet) readRow(row int32, preserve bool) (textBytes int64) {
 			}
 			switch {
 			case s.Is(ns.Sheet, "v"):
-				raw = s.AppendText(raw)
+				if typ == 't' {
+					raw = textResult(s, raw, inCell)
+				} else {
+					raw = s.AppendText(raw)
+				}
 				value = true
 			case s.Is(ns.Sheet, "is"):
 				raw, sh.runs = readRuns(s, raw, sh.runs[:0], inCell)
@@ -676,6 +681,23 @@ func (sh *sheet) symbolText(f symbol.Font, text []byte) string {
 	sh.symbols, missing = f.Translate(sh.symbols[:0], text)
 	sh.unmapped += missing
 	return string(sh.symbols)
+}
+
+// textResult appends the text of a formula's text result, the v whose
+// Start token is current. The white space at its ends is the result's
+// where xml:space="preserve" is in force there, as in a t ([MS-OI29500]
+// 2.1.660 c): on the v, or around it (preserve says whether it is in
+// force in the cell).
+func textResult(s *xmlscan.Scanner, raw []byte, preserve bool) []byte {
+	if s.NumAttr() != 0 {
+		preserve = spacePreserved(s, preserve)
+	}
+	from := len(raw)
+	raw = s.AppendText(raw)
+	if !preserve && len(raw) > from && (isXMLSpace(raw[from]) || isXMLSpace(raw[len(raw)-1])) {
+		raw = trimSpaceFrom(raw, from)
+	}
+	return raw
 }
 
 // known counts a cell's attributes among r, t and s: an inline string's
