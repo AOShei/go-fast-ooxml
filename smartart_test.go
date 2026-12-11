@@ -204,6 +204,9 @@ func TestSmartArtAsLibreOffice(t *testing.T) {
 	if _, err := exec.LookPath("soffice"); err != nil {
 		t.Skip("LibreOffice (soffice) is not installed")
 	}
+	if dir, ok := ooxmltest.CorpusDir(t); !ok {
+		ooxmltest.MissingCorpus(t, dir, "")
+	}
 	var contents [][]byte
 	var names []string
 	for _, f := range ooxmltest.LoadManifest(t, "corpus.json") {
@@ -215,7 +218,10 @@ func TestSmartArtAsLibreOffice(t *testing.T) {
 		}
 	}
 	if os.Getenv("GOFAST_SMARTART_SOAK") != "" {
-		root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "soak")
+		root, ok := ooxmltest.CorpusDir(t, "soak")
+		if !ok {
+			ooxmltest.MissingCorpus(t, root, "")
+		}
 		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || strings.ToLower(filepath.Ext(path)) != ".pptx" {
 				return nil

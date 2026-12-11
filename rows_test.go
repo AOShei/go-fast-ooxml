@@ -519,8 +519,9 @@ func TestRowsTheSameWithAnyWorkers(t *testing.T) {
 			files = append(files, f.AbsPath(t))
 		}
 	}
-	if !testing.Short() {
-		filepath.WalkDir(filepath.Join(ooxmltest.Root(t), "testdata", "corpus"), func(path string, d fs.DirEntry, err error) error {
+	corpus, haveCorpus := ooxmltest.CorpusDir(t)
+	if !testing.Short() && haveCorpus {
+		filepath.WalkDir(corpus, func(path string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && (strings.EqualFold(filepath.Ext(path), ".xlsx") || strings.EqualFold(filepath.Ext(path), ".xlsb")) {
 				files = append(files, path)
 			}
@@ -562,6 +563,9 @@ func TestRowsTheSameWithAnyWorkers(t *testing.T) {
 		checked++
 	}
 	t.Logf("%d workbooks", checked)
+	if !testing.Short() && !haveCorpus {
+		ooxmltest.MissingCorpus(t, corpus, fmt.Sprintf("the %d workbooks of the fixtures", checked))
+	}
 }
 
 // A sheet that gives a row's number twice, the second time with cells to

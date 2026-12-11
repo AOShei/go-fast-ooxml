@@ -93,11 +93,13 @@ func rangeOrigin(ref string) (row, col int) {
 func TestSpreadsheetMLReadsAsXlsx(t *testing.T) {
 	root := ooxmltest.Root(t)
 	var paths []string
-	for _, dir := range []string{"testdata/fixtures", "testdata/corpus"} {
-		if testing.Short() && dir == "testdata/corpus" {
-			continue
-		}
-		filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+	dirs := []string{filepath.Join(root, "testdata", "fixtures")}
+	corpus, haveCorpus := ooxmltest.CorpusDir(t)
+	if !testing.Short() && haveCorpus {
+		dirs = append(dirs, corpus)
+	}
+	for _, dir := range dirs {
+		filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
 				return nil
@@ -173,6 +175,9 @@ func TestSpreadsheetMLReadsAsXlsx(t *testing.T) {
 	close(next)
 	wg.Wait()
 	t.Logf("%d workbooks: %d show the same as SpreadsheetML 2003, %d differ, %d not comparable", len(paths), same, differs, skipped)
+	if !testing.Short() && !haveCorpus {
+		ooxmltest.MissingCorpus(t, corpus, fmt.Sprintf("the %d workbooks of the fixtures", len(paths)))
+	}
 }
 
 // firstDifference describes where two sorted lists first differ, or is

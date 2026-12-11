@@ -341,6 +341,9 @@ func TestChartsAsOracles(t *testing.T) {
 	if _, ok := ooxmltest.PythonBin(t); !ok {
 		t.Skip("the Python comparison environment is not set up")
 	}
+	if dir, ok := ooxmltest.CorpusDir(t); !ok {
+		ooxmltest.MissingCorpus(t, dir, "")
+	}
 	for _, c := range []struct{ format, tool string }{{"pptx", "python-pptx-charts"}, {"xlsx", "openpyxl-charts"}} {
 		var contents [][]byte
 		var names []string
@@ -357,7 +360,10 @@ func TestChartsAsOracles(t *testing.T) {
 		if os.Getenv("GOFAST_CHARTS_SOAK") != "" {
 			// The soak set too (testdata/soak.py): many more charts, and
 			// slower.
-			root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "soak")
+			root, ok := ooxmltest.CorpusDir(t, "soak")
+			if !ok {
+				ooxmltest.MissingCorpus(t, root, "")
+			}
 			filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() || strings.ToLower(filepath.Ext(path)) != "."+c.format {
 					return nil
