@@ -1,6 +1,8 @@
 package sml
 
 import (
+	"bytes"
+
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/clean"
 	"github.com/go-fast-docs/go-fast-core/xmlscan"
@@ -185,6 +187,7 @@ func (sh *sheet) comments() []placed {
 		text, removed := clean(sh.out[:0], raw)
 		sh.out = text
 		sh.removed += removed
+		text = bytes.TrimSpace(text) // a comment is a block: no space at its ends
 		if len(text) == 0 {
 			return
 		}

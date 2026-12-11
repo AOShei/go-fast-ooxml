@@ -57,15 +57,23 @@ func readStrings(s *xmlscan.Scanner, symbolic bool) (t *stringTable, removed int
 	var all strings.Builder
 	var raw, cleaned []byte
 	var runs []fontRun
+	preserve := false // xml:space="preserve" on the part's root
 	for s.Next() != xmlscan.EOF {
-		if s.Kind() != xmlscan.Start || s.Depth() != 2 {
+		if s.Kind() != xmlscan.Start {
+			continue
+		}
+		if s.Depth() == 1 {
+			preserve = spacePreserved(s, false)
+			continue
+		}
+		if s.Depth() != 2 {
 			continue
 		}
 		if !s.Is(ns.Sheet, "si") {
 			s.Skip()
 			continue
 		}
-		raw, runs = readRuns(s, raw[:0], runs[:0])
+		raw, runs = readRuns(s, raw[:0], runs[:0], preserve)
 		var n int
 		if fontsMatter(runs, symbolic) {
 			cleaned, n = cleanRuns(cleaned[:0], raw, runs, true)
@@ -132,12 +140,49 @@ func fontsMatter(runs []fontRun, symbolic bool) bool {
 	return named && symbolic
 }
 
+// spacePreserved reports whether xml:space="preserve" is in force in the
+// element whose Start token is current: what the element says, else what
+// is in force around it (inherited). An element with no attributes, as
+// most are, says nothing: callers test that first, inline.
+func spacePreserved(s *xmlscan.Scanner, inherited bool) bool {
+	if v, ok := s.Attr(xmlscan.SpaceXML, "space"); ok {
+		return spaceValue(v, inherited)
+	}
+	return inherited
+}
+
+// spaceValue is what an xml:space attribute of value v puts in force in
+// its element: "preserve" or "default", else (a value XML does not know)
+// what is in force around it.
+func spaceValue(v []byte, inherited bool) bool {
+	switch string(v) {
+	case "preserve":
+		return true
+	case "default":
+		return false
+	}
+	return inherited
+}
+
+// isXMLSpace reports whether c is white space in XML.
+func isXMLSpace(c byte) bool { return c == ' ' || c == '\n' || c == '\t' || c == '\r' }
+
 // readRuns appends the text of a string item (si or is, the element whose
 // Start token is current), as readRichText does, and its runs: one for
 // each run, with the font its properties name, and one for text outside a
 // run.
-func readRuns(s *xmlscan.Scanner, dst []byte, runs []fontRun) ([]byte, []fontRun) {
+//
+// The white space at the ends of a text element (t) is the string's only
+// where xml:space="preserve" is in force there, on the t or around it (on
+// the run, the item or an element that holds it, inherited: preserve says
+// whether it is in force around the item); elsewhere it is dropped, as an
+// XML reader may (XML 1.0, 2.10) and as the Word reader drops a w:t's.
+func readRuns(s *xmlscan.Scanner, dst []byte, runs []fontRun, preserve bool) ([]byte, []fontRun) {
 	depth := s.Depth()
+	if s.NumAttr() != 0 {
+		preserve = spacePreserved(s, preserve)
+	}
+	inRun := preserve // in force in the current run
 	for s.Next() != xmlscan.EOF && s.Depth() >= depth {
 		if s.Kind() != xmlscan.Start {
 			continue
@@ -147,8 +192,31 @@ func readRuns(s *xmlscan.Scanner, dst []byte, runs []fontRun) ([]byte, []fontRun
 			if s.Depth() == depth+1 { // text outside a run
 				runs = append(runs, fontRun{at: uint32(len(dst))})
 			}
+			around := preserve
+			if s.Depth() != depth+1 {
+				around = inRun
+			}
+			kept := around
+			if s.NumAttr() != 0 {
+				kept = spacePreserved(s, around)
+			}
+			from := len(dst)
 			dst = s.AppendText(dst)
+			if !kept && len(dst) > from && (isXMLSpace(dst[from]) || isXMLSpace(dst[len(dst)-1])) {
+				i, j := from, len(dst)
+				for i < j && isXMLSpace(dst[i]) {
+					i++
+				}
+				for j > i && isXMLSpace(dst[j-1]) {
+					j--
+				}
+				dst = dst[:from+copy(dst[from:], dst[i:j])]
+			}
 		case s.Is(ns.Sheet, "r"):
+			inRun = preserve
+			if s.NumAttr() != 0 {
+				inRun = spacePreserved(s, preserve)
+			}
 			runs = append(runs, fontRun{at: uint32(len(dst))})
 		case s.Is(ns.Sheet, "rPr"):
 			inner := s.Depth()
@@ -197,10 +265,9 @@ func cleanRuns(dst, raw []byte, runs []fontRun, escapes bool) ([]byte, int) {
 
 // fontsOf appends text, a string that cleanRuns made, with each run in its
 // font: one that names no font in cell, the cell's. The codes of a symbol
-// font are translated. What it appends is trimmed at the ends. missing
-// counts codes that have no character.
+// font are translated. What it appends is the text as written, space at
+// its ends included. missing counts codes that have no character.
 func fontsOf(dst []byte, text string, runs []fontRun, cell symbol.Font) ([]byte, int) {
-	start := len(dst)
 	missing := 0
 	for i, r := range runs {
 		from, to := int(r.at), len(text)
@@ -222,19 +289,17 @@ func fontsOf(dst []byte, text string, runs []fontRun, cell symbol.Font) ([]byte,
 		dst, n = f.Translate(dst, []byte(text[from:to]))
 		missing += n
 	}
-	trimmed := bytes.TrimSpace(dst[start:])
-	n := copy(dst[start:], trimmed)
-	return dst[:start+n], missing
+	return dst, missing
 }
 
 // cellText appends text from a cell or a shared string to dst in the
 // shared model's form: escapes decoded, valid UTF-8, no control
-// characters, ligatures expanded, no space at the ends.
+// characters, ligatures expanded. Space at its ends is kept: it is what
+// the cell holds.
 func cellText(dst, raw []byte) ([]byte, int) {
 	if clean.Plain(raw) && bytes.IndexByte(raw, '_') < 0 {
-		return append(dst, bytes.TrimSpace(raw)...), 0
+		return append(dst, raw...), 0
 	}
-	start := len(dst)
 	var removed int
 	if bytes.Contains(raw, []byte("_x")) {
 		var tmp [256]byte
@@ -242,6 +307,14 @@ func cellText(dst, raw []byte) ([]byte, int) {
 	} else {
 		dst, removed = clean.Append(dst, raw, clean.Ligatures)
 	}
+	return dst, removed
+}
+
+// trimmedText is cellText with no space at the ends, for text that is
+// not a cell's: a validation's messages and list values.
+func trimmedText(dst, raw []byte) ([]byte, int) {
+	start := len(dst)
+	dst, removed := cellText(dst, raw)
 	trimmed := bytes.TrimSpace(dst[start:])
 	n := copy(dst[start:], trimmed)
 	return dst[:start+n], removed

@@ -779,10 +779,27 @@ Four things are not as displayed, on purpose:
   account number should not become `1.23457E+11`.
 - **Padding is one space.** Formats can ask for blank space as wide as some
   character, or for a character repeated to fill the cell. Neither is
-  reproduced.
+  reproduced, and the white space a format adds at the ends of a cell's
+  text (the accounting formats' `_(@_)`) is not written (go-fast-core's
+  `numfmt.Format.TextKept`).
 - **A value its format displays as nothing is written out**, with the
   reason `hidden`, except zero: formats blank zeros as a matter of
   course.
+
+**A cell's text is what the cell holds, white space at its ends
+included**: `  au bord  ` is `"  au bord  "`, and a cell of white space
+alone is a cell, as Excel counts it not blank. In an `.xlsx` the white
+space at the ends of a text element (`t`) is the cell's where
+`xml:space="preserve"` is in force there: on the element, or inherited
+from its run, string, cell, row, `sheetData`, the worksheet or the
+shared strings (`xml:space="default"` ends it). Elsewhere it is
+dropped, as the Word reader drops a `w:t`'s. An `.xlsb`'s strings, which have no
+such mark, and a SpreadsheetML 2003 workbook's `Data` are kept as
+written, as is a formula's text result (`v`). An
+error's code and a date stored as text (`t="e"`, `t="d"`) are values, not
+text, and white space around them is not kept. Comments and the
+messages and lists of drop-down lists are blocks or labels, with no white
+space at their ends.
 
 A formula gives its stored result. Formulas are not evaluated, and one
 stored without a result is an empty cell, reported as
