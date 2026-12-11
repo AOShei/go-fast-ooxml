@@ -221,11 +221,13 @@ func TestDeepParts(t *testing.T) {
 // passes over. Both keep a run of one name open inside one another as
 // one, but elements of names that alternate each take some bytes: the
 // memory of a file of one XML grows with the file, and may reach 16
-// bytes for each byte of it. The race detector allocates too (its allocator does not pack
-// small objects together), so the ceilings hold without it.
+// bytes for each byte of it. It runs without the race detector, as
+// TestLargeFileBudgets does: the detector's allocator does not pack small
+// objects together, and under it the 38 readings of a million elements
+// take minutes.
 func TestDeepPartsHostile(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds files of a million elements")
+	if underRace || testing.Short() {
+		t.Skip("builds files of a million elements, read without the race detector")
 	}
 	const elements = 1_000_000
 	for _, c := range deepParts() {
@@ -252,7 +254,7 @@ func TestDeepPartsHostile(t *testing.T) {
 			if strings.HasPrefix(c.name, "Word 2003") || strings.HasPrefix(c.name, "SpreadsheetML 2003") {
 				ceiling = max(ceiling, 16*uint64(len(data)))
 			}
-			if alloc > ceiling && !underRace {
+			if alloc > ceiling {
 				t.Errorf("reading it allocated %d MB, more than %d MB", alloc>>20, ceiling>>20)
 			}
 			if w := c.unread(doc); w != "" {
