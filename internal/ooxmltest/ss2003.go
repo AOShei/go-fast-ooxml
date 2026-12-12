@@ -81,23 +81,7 @@ func SpreadsheetML2003(data []byte) (xmlData []byte, ok bool) {
 		target[r.ID] = t
 	}
 	// Shared strings: the text of each, without its phonetic runs.
-	var sst struct {
-		SI []struct {
-			T string `xml:"t"`
-			R []struct {
-				T string `xml:"t"`
-			} `xml:"r"`
-		} `xml:"si"`
-	}
-	xml.Unmarshal(read("xl/sharedStrings.xml"), &sst)
-	strs := make([]string, len(sst.SI))
-	for i, si := range sst.SI {
-		s := si.T
-		for _, r := range si.R {
-			s += r.T
-		}
-		strs[i] = unescapeX(s)
-	}
+	strs := readSharedStrings(read("xl/sharedStrings.xml"))
 	// Styles: the number format of each cell format.
 	var styles struct {
 		NumFmts []struct {
@@ -283,6 +267,98 @@ func (w *worksheet) rowOrder() []int {
 	return rows
 }
 
+// xmlSpace follows which elements xml:space="preserve" is in force in, as
+// XML 1.0 (2.10) has it: set on an element, or inherited from the
+// elements around it; xml:space="default" ends it. A t's white space at
+// its ends is the text's only where it is in force, as Excel uses the
+// attribute ([MS-OI29500] 2.1.678 a): the library reads it so.
+type xmlSpace struct{ stack []bool }
+
+// start enters an element and reports whether preserve is in force in it.
+func (x *xmlSpace) start(t xml.StartElement) bool {
+	in := len(x.stack) > 0 && x.stack[len(x.stack)-1]
+	for _, a := range t.Attr {
+		if a.Name.Local == "space" && a.Name.Space == "http://www.w3.org/XML/1998/namespace" {
+			switch a.Value {
+			case "preserve":
+				in = true
+			case "default":
+				in = false
+			}
+		}
+	}
+	x.stack = append(x.stack, in)
+	return in
+}
+
+// end leaves the element last entered.
+func (x *xmlSpace) end() {
+	if len(x.stack) > 0 {
+		x.stack = x.stack[:len(x.stack)-1]
+	}
+}
+
+// trimFrom drops the XML white space at the ends of b[from:], the text of
+// one element.
+func trimFrom(b []byte, from int) []byte {
+	kept := bytes.Trim(b[from:], " \t\r\n")
+	return b[:from+copy(b[from:], kept)]
+}
+
+// readSharedStrings reads the text of each shared string: its t, or the t
+// of each of its runs (r), without its phonetic runs; the white space at
+// the ends of each t kept where xml:space="preserve" is in force there.
+func readSharedStrings(part []byte) []string {
+	var strs []string
+	if part == nil {
+		return nil
+	}
+	d := xml.NewDecoder(bytes.NewReader(part))
+	var space xmlSpace
+	var names []string // the elements open in the string, from the si
+	var text []byte
+	inSI, inT, keep, from := false, false, false, 0
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			in := space.start(t)
+			if inSI {
+				names = append(names, t.Name.Local)
+			}
+			switch {
+			case t.Name.Local == "si" && !inSI:
+				inSI, text, names = true, text[:0], names[:0]
+			case inSI && t.Name.Local == "t" && (len(names) == 1 || len(names) == 2 && names[0] == "r"):
+				inT, keep, from = true, in, len(text)
+			}
+		case xml.CharData:
+			if inT {
+				text = append(text, t...)
+			}
+		case xml.EndElement:
+			space.end()
+			switch {
+			case inT:
+				if !keep {
+					text = trimFrom(text, from)
+				}
+				inT = false
+			case inSI && len(names) == 0:
+				strs = append(strs, unescapeX(string(text)))
+				inSI = false
+			}
+			if len(names) > 0 {
+				names = names[:len(names)-1]
+			}
+		}
+	}
+	return strs
+}
+
 // readWorksheet reads a worksheet's cells as SpreadsheetML 2003 types and
 // values, its hidden rows and columns and its merged ranges.
 func readWorksheet(part []byte, strs []string) (*worksheet, bool) {
@@ -290,8 +366,10 @@ func readWorksheet(part []byte, strs []string) (*worksheet, bool) {
 	d := xml.NewDecoder(bytes.NewReader(part))
 	row, col := -1, -1
 	var cur *ssCell
-	var inV, inT bool
-	var text strings.Builder
+	var inV, inT, keep bool
+	var space xmlSpace
+	var text []byte
+	from := 0
 	for {
 		tok, err := d.Token()
 		if err == io.EOF {
@@ -302,6 +380,11 @@ func readWorksheet(part []byte, strs []string) (*worksheet, bool) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if t.Name.Local == "rPh" {
+				d.Skip() // phonetic text, not shown
+				continue
+			}
+			in := space.start(t)
 			attr := func(name string) (string, bool) {
 				for _, a := range t.Attr {
 					if a.Name.Local == name && a.Name.Space == "" {
@@ -344,13 +427,13 @@ func readWorksheet(part []byte, strs []string) (*worksheet, bool) {
 				cur = &ssCell{col: col}
 				cur.style, _ = strconv.Atoi(first(attr("s")))
 				cur.typ, _ = attr("t")
-				text.Reset()
+				text = text[:0]
 			case "v":
-				inV = true
+				// Kept as written; values other than text are trimmed
+				// below.
+				inV, keep, from = true, true, len(text)
 			case "t":
-				inT = cur != nil
-			case "rPh":
-				d.Skip() // phonetic text, not shown
+				inT, keep, from = cur != nil, in, len(text)
 			case "mergeCell":
 				if v, ok := attr("ref"); ok {
 					a, b, _ := strings.Cut(v, ":")
@@ -363,19 +446,21 @@ func readWorksheet(part []byte, strs []string) (*worksheet, bool) {
 			}
 		case xml.CharData:
 			if inV || inT {
-				text.Write(t)
+				text = append(text, t...)
 			}
 		case xml.EndElement:
+			space.end()
 			switch t.Name.Local {
-			case "v":
-				inV = false
-			case "t":
-				inT = false
+			case "v", "t":
+				if (inV || inT) && !keep {
+					text = trimFrom(text, from)
+				}
+				inV, inT = false, false
 			case "c":
 				if cur == nil || row < 0 {
 					continue
 				}
-				v := text.String()
+				v := string(text)
 				switch cur.typ {
 				case "s":
 					i, err := strconv.Atoi(strings.TrimSpace(v))

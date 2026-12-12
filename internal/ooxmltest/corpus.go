@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -88,4 +89,42 @@ func (f File) Read(t testing.TB, optional bool) []byte {
 // AbsPath returns the file's location on disk.
 func (f File) AbsPath(t testing.TB) string {
 	return filepath.Join(Root(t), "testdata", filepath.FromSlash(f.Path))
+}
+
+// CorpusRequired names the environment variable that, set to any value,
+// makes a test whose corpus is missing fail rather than be skipped: for a
+// run that is to cover the corpus, such as the one before a push.
+const CorpusRequired = "GOFASTOOXML_CORPUS_REQUIRED"
+
+// CorpusDir returns testdata/corpus under the repository root, or the
+// directory elem names below it, and whether it is there. A symbolic link
+// is resolved: a walk does not go into a root that is one.
+func CorpusDir(t testing.TB, elem ...string) (string, bool) {
+	t.Helper()
+	dir := filepath.Join(append([]string{Root(t), "testdata", "corpus"}, elem...)...)
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return dir, false
+	}
+	info, err := os.Stat(resolved)
+	return resolved, err == nil && info.IsDir()
+}
+
+// MissingCorpus ends a test whose corpus, dir, is missing or holds too few
+// files: the test is skipped, saying so and what it checked without it
+// (checked, if not empty), or fails where CorpusRequired is set. A test
+// that reads the corpus does not pass on its fixtures alone.
+func MissingCorpus(t testing.TB, dir, checked string) {
+	t.Helper()
+	if rel, err := filepath.Rel(Root(t), dir); err == nil {
+		dir = rel
+	}
+	msg := fmt.Sprintf("%s is missing or not fetched (testdata/fetch.py, testdata/soak.py; in a worktree, link it in: ln -s or cp -al)", dir)
+	if checked != "" {
+		msg += "; checked without it: " + checked
+	}
+	if os.Getenv(CorpusRequired) != "" {
+		t.Fatalf("%s, and %s is set", msg, CorpusRequired)
+	}
+	t.Skip(msg)
 }

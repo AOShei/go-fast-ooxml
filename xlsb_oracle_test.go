@@ -20,15 +20,20 @@ import (
 
 // xlsbFiles lists the Excel binary workbooks of the soak set.
 func xlsbFiles(t *testing.T) []string {
+	t.Helper()
+	soak, ok := ooxmltest.CorpusDir(t, "soak")
+	if !ok {
+		ooxmltest.MissingCorpus(t, soak, "")
+	}
 	var files []string
-	filepath.WalkDir(filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "soak"), func(p string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(soak, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.EqualFold(filepath.Ext(p), ".xlsb") {
 			files = append(files, p)
 		}
 		return nil
 	})
 	if len(files) == 0 {
-		t.Skip("the soak set is not fetched (testdata/soak.py)")
+		ooxmltest.MissingCorpus(t, soak, "nothing: no .xlsb in it")
 	}
 	return files
 }

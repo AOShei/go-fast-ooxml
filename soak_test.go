@@ -177,7 +177,10 @@ func TestSoak(t *testing.T) {
 	if testing.Short() {
 		t.Skip("reads thousands of files")
 	}
-	root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus")
+	root, ok := ooxmltest.CorpusDir(t)
+	if !ok {
+		ooxmltest.MissingCorpus(t, root, "")
+	}
 	extensions := map[string]bool{}
 	for _, e := range []string{"docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xltx", "xltm", "xlsb", "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "vsdx", "vsdm", "vstx", "vstm", "vssx", "vssm", "xml"} {
 		extensions["."+e] = true
@@ -195,8 +198,9 @@ func TestSoak(t *testing.T) {
 		return nil
 	})
 	if len(paths) < 1000 {
-		t.Skipf("%d files under testdata/corpus: fetch the soak set with python3 testdata/soak.py", len(paths))
+		ooxmltest.MissingCorpus(t, filepath.Join(root, "soak"), fmt.Sprintf("nothing: %d files under testdata/corpus, fewer than 1000", len(paths)))
 	}
+	t.Logf("%d files", len(paths))
 	sort.Strings(paths)
 
 	// What the run may hold at once: several documents, each bounded by

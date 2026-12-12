@@ -1527,7 +1527,12 @@ go test ./...
 
 Tests that need LibreOffice, pandoc, the Python comparison tools or the
 downloaded corpus skip themselves when those are absent. To run everything,
-see `bench/README.md` and `python3 testdata/fetch.py`.
+see `bench/README.md` and `python3 testdata/fetch.py`. A test that reads
+`testdata/corpus` and finds it missing checks what it can without it (the
+fixtures), then is skipped, saying so; with `GOFASTOOXML_CORPUS_REQUIRED=1`
+it fails instead, for a run that is to cover the corpus. A git worktree
+has no corpus: link it in, with a symbolic link to the directory or a
+hard-linked copy (`cp -al`).
 
 ```sh
 python3 testdata/soak.py && go test -run TestSoak -v .   # 6,703 files, under a minute
