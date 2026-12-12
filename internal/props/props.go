@@ -5,6 +5,7 @@ package props
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,16 @@ type Result struct {
 	// file: a property the author or a program defined, which
 	// go-fast-core gives as stored data (custom_property).
 	Custom []Prop
+	// Dates are the dates that are not dates that can be read, each kept
+	// as written in Metadata.Extra, in the order of the file.
+	Dates []KeptDate
+}
+
+// KeptDate is a date of the properties that is not a date that can be
+// read: What names it in a message, and Key is its key in
+// Metadata.Extra.
+type KeptDate struct {
+	What, Key string
 }
 
 // Prop is a custom property: its name as the file writes it, and its
@@ -66,7 +77,12 @@ func (r *Result) Warnings() []gofastcore.Warning {
 	l.AddCut(warn.CapPropertyValue, r.ValuesCut, r.ValueBytes)
 	l.AddCut(warn.CapPropertyName, r.NamesCut, r.NameBytes)
 	l.Add(warn.CapCustomProps, r.CustomPast)
-	return l.Warnings()
+	w := l.Warnings()
+	for _, d := range r.Dates {
+		w = append(w, gofastcore.Warning{Code: gofastcore.WarnInputRepaired, Severity: gofastcore.SeverityInfo,
+			Message: fmt.Sprintf("%s is not a date that can be read; it is kept as written in Metadata.Extra[%q]", d.What, d.Key)})
+	}
+	return w
 }
 
 // scanOptions give elements nested deeper than the scanner's bound as
@@ -216,9 +232,9 @@ func readCore(s *xmlscan.Scanner, res *Result) {
 		case space == ns.DC && local == "language":
 			m.Language = v
 		case space == ns.DCTerms && local == "created":
-			m.Created = parseTime(v)
+			m.Created = res.date(v, "created", "the dcterms:created of the core properties")
 		case space == ns.DCTerms && local == "modified":
-			m.Modified = parseTime(v)
+			m.Modified = res.date(v, "modified", "the dcterms:modified of the core properties")
 		case space == ns.DC && local == "description":
 			extra(m, "description", v)
 		case space == ns.CoreProps && local == "lastModifiedBy":
@@ -297,15 +313,29 @@ var timeLayouts = []string{
 	"2006",
 }
 
-// parseTime reads a W3CDTF date, the form the properties use, and returns
-// the zero time for anything else. A value without a zone is taken as UTC.
-func parseTime(v string) time.Time {
+// parseTime reads a W3CDTF date, the form the properties use; ok is false
+// for anything else. A value without a zone is taken as UTC.
+func parseTime(v string) (t time.Time, ok bool) {
 	for _, layout := range timeLayouts {
 		if t, err := time.Parse(layout, v); err == nil {
-			return t.UTC()
+			return t.UTC(), true
 		}
 	}
-	return time.Time{}
+	return time.Time{}, false
+}
+
+// date reads the date v of a property, which what names in a message.
+// One that is not a date that can be read gives the zero time, and is
+// kept as written in Metadata.Extra under key (the local name of the
+// core property's element, in lower case), as go-fast-pdf and
+// go-fast-odf keep theirs; Warnings says so.
+func (res *Result) date(v, key, what string) time.Time {
+	t, ok := parseTime(v)
+	if !ok {
+		extra(&res.Metadata, key, v)
+		res.Dates = append(res.Dates, KeptDate{What: what, Key: key})
+	}
+	return t
 }
 
 // Read2003 fills a Metadata from the properties of a document of Office
@@ -338,9 +368,9 @@ func read2003(s *xmlscan.Scanner, res *Result) {
 		case "Keywords":
 			m.Keywords = []string{v}
 		case "Created":
-			m.Created = parseTime(v)
+			m.Created = res.date(v, "created", "the o:Created of the document properties")
 		case "LastSaved":
-			m.Modified = parseTime(v)
+			m.Modified = res.date(v, "modified", "the o:LastSaved of the document properties")
 		case "Description":
 			extra(m, "description", v)
 		case "LastAuthor":
