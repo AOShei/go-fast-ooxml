@@ -226,6 +226,15 @@ with warnings that say what could not.
   error is `ErrMalformed`. The recovery is go-fast-core's `ziprecover`,
   shared by every go-fast library that reads zip archives, so a cut file
   is read the same way and reported in the same words in each.
+- **A date of the document properties that is not a date that can be
+  read** (`dcterms:created` or `dcterms:modified` not in the W3CDTF form;
+  in Office 2003's XML formats `o:Created` or `o:LastSaved`) is kept as
+  written in `Metadata.Extra`, under `created` or `modified`, and
+  `Metadata.Created` or `Modified` stays empty. The document says so
+  with `input.repaired`, severity info: "the dcterms:created of the core
+  properties is not a date that can be read; it is kept as written in
+  Metadata.Extra["created"]", as go-fast-pdf and go-fast-odf say it of
+  theirs.
 - **A document holds at most `Limits.MaxTextBytes` of text**, 256 MiB by
   default, counted as often as it occurs and together with the files
   embedded in it. A small file can say a long text many times (one string

@@ -21,8 +21,9 @@ func TestParseTime(t *testing.T) {
 		"04/03/2026":                {},
 		"2026-13-40T00:00:00Z":      {},
 	} {
-		if got := parseTime(in); !got.Equal(want) {
-			t.Errorf("parseTime(%q) = %v, want %v", in, got, want)
+		got, ok := parseTime(in)
+		if !got.Equal(want) || ok != !want.IsZero() {
+			t.Errorf("parseTime(%q) = %v, %v, want %v, %v", in, got, ok, want, !want.IsZero())
 		}
 	}
 }
