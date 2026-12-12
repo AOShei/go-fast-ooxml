@@ -37,7 +37,10 @@ func sameAsUnwrap(t *testing.T, label string, data []byte, limit int64) (shortcu
 // names, types and measures it, most of them from the first part of the
 // object.
 func TestNameObjectAsUnwrap(t *testing.T) {
-	root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus")
+	root, ok := ooxmltest.CorpusDir(t)
+	if !ok {
+		ooxmltest.MissingCorpus(t, root, "")
+	}
 	objects, short := 0, 0
 	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

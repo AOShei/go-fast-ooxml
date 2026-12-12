@@ -90,8 +90,15 @@ func TestLargePartsTheSameWithAnyWorkers(t *testing.T) {
 	if testing.Short() {
 		return
 	}
+	corpus, ok := ooxmltest.CorpusDir(t)
+	if !ok {
+		ooxmltest.MissingCorpus(t, corpus, "the generated files")
+	}
 	checked := 0
-	filepath.WalkDir(filepath.Join(ooxmltest.Root(t), "testdata", "corpus"), func(path string, d fs.DirEntry, _ error) error {
+	filepath.WalkDir(corpus, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
 		switch strings.ToLower(filepath.Ext(path)) {
 		case ".docx", ".docm", ".xlsx", ".xlsm", ".xlsb":
 		default:

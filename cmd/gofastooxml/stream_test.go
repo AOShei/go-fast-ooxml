@@ -144,8 +144,8 @@ func TestStreamedJSONIsTheSame(t *testing.T) {
 	for _, f := range ooxmltest.LoadManifest(t, "fixtures.json") {
 		files = append(files, f.AbsPath(t))
 	}
-	if !testing.Short() {
-		root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus")
+	root, haveCorpus := ooxmltest.CorpusDir(t)
+	if !testing.Short() && haveCorpus {
 		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && extensions[strings.ToLower(filepath.Ext(path))] {
 				files = append(files, path)
@@ -182,6 +182,9 @@ func TestStreamedJSONIsTheSame(t *testing.T) {
 		}
 	}
 	t.Logf("%d files, %d variants each", len(files), len(variants))
+	if !testing.Short() && !haveCorpus {
+		ooxmltest.MissingCorpus(t, root, fmt.Sprintf("the %d files of the fixtures", len(files)))
+	}
 }
 
 // The Markdown and text written a part at a time are those of the
@@ -194,8 +197,8 @@ func TestStreamedMarkdownIsTheSame(t *testing.T) {
 	for _, f := range ooxmltest.LoadManifest(t, "fixtures.json") {
 		files = append(files, f.AbsPath(t))
 	}
-	if !testing.Short() {
-		root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus")
+	root, haveCorpus := ooxmltest.CorpusDir(t)
+	if !testing.Short() && haveCorpus {
 		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && extensions[strings.ToLower(filepath.Ext(path))] {
 				files = append(files, path)
@@ -232,6 +235,9 @@ func TestStreamedMarkdownIsTheSame(t *testing.T) {
 		}
 	}
 	t.Logf("%d files, %d variants each", len(files), len(variants))
+	if !testing.Short() && !haveCorpus {
+		ooxmltest.MissingCorpus(t, root, fmt.Sprintf("the %d files of the fixtures", len(files)))
+	}
 }
 
 // The command's own output for one file is the indented JSON of the

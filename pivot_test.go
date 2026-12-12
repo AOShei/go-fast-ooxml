@@ -41,6 +41,9 @@ func TestPivotsAsOpenpyxl(t *testing.T) {
 	if _, ok := ooxmltest.PythonBin(t); !ok {
 		t.Skip("the Python comparison environment is not set up")
 	}
+	if dir, ok := ooxmltest.CorpusDir(t); !ok {
+		ooxmltest.MissingCorpus(t, dir, "")
+	}
 	var contents [][]byte
 	var names []string
 	for _, f := range ooxmltest.LoadManifest(t, "corpus.json") {
@@ -52,7 +55,10 @@ func TestPivotsAsOpenpyxl(t *testing.T) {
 		}
 	}
 	if os.Getenv("GOFAST_PIVOTS_SOAK") != "" {
-		root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "soak")
+		root, ok := ooxmltest.CorpusDir(t, "soak")
+		if !ok {
+			ooxmltest.MissingCorpus(t, root, "")
+		}
 		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			ext := strings.ToLower(filepath.Ext(path))
 			if err != nil || d.IsDir() || ext != ".xlsx" && ext != ".xlsm" {

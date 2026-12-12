@@ -161,6 +161,9 @@ func TestMacrosAsOlevba(t *testing.T) {
 	if _, ok := ooxmltest.PythonBin(t); !ok {
 		t.Skip("the Python comparison environment is not set up")
 	}
+	if dir, ok := ooxmltest.CorpusDir(t); !ok {
+		ooxmltest.MissingCorpus(t, dir, "")
+	}
 	var contents [][]byte
 	var names, formats []string
 	add := func(name string, data []byte) {
@@ -179,7 +182,10 @@ func TestMacrosAsOlevba(t *testing.T) {
 		}
 	}
 	if os.Getenv("GOFAST_MACROS_SOAK") != "" {
-		root := filepath.Join(ooxmltest.Root(t), "testdata", "corpus", "soak")
+		root, ok := ooxmltest.CorpusDir(t, "soak")
+		if !ok {
+			ooxmltest.MissingCorpus(t, root, "")
+		}
 		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			ext := strings.ToLower(filepath.Ext(path))
 			if err != nil || d.IsDir() || len(ext) < 2 || !strings.Contains("dxp", ext[1:2]) {
