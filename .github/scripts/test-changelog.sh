@@ -66,6 +66,14 @@ same "no Unreleased: CHANGELOG.md" <(head -n 9 CHANGELOG.md) '# Changelog
 commit release2
 
 # --- what is refused ---
+for h in '[1.3.0] - 2026-04-04' 'v1.3.0' '1.3.0 (2026-04-04)' 'v1.3.0 (schema 0.4)' 'v1.3.0 (2026-04-04) and more' '## v1.3.0 (2026-04-04)'; do
+	printf -- '- **E entry.**\n' > changelog.d/e.md
+	if "$here/release-changelog.sh" "$h" > /dev/null 2>&1; then fail "a release headed '$h' is made"; fi
+	git checkout -q -- . && git clean -q -fd
+done
+printf -- '- **E entry.**\n' > changelog.d/e.md
+"$here/release-changelog.sh" 'v1.3.0-rc.1 (2026-04-04)' > /dev/null || fail "a release candidate is refused"
+git checkout -q -- . && git clean -q -fd
 if "$here/release-changelog.sh" 'v1.3.0 (2026-04-04)' > /dev/null 2>&1; then fail "a release of nothing is made"; fi
 if "$here/release-changelog.sh" 'v1.2.0 (2026-03-03)' > /dev/null 2>&1; then fail "a release named twice is made"; fi
 git checkout -q -- . && git clean -q -fd
@@ -83,18 +91,24 @@ printf -- '- **D entry.**\n' > changelog.d/d.md
 sed -i 's/^# Changelog$/&\n\n## v1.3.0 (2026-04-04)\n\n- **By hand.**/' CHANGELOG.md
 commit "a release that leaves a file"
 if "$here/check-changelog.sh" HEAD~1 > /dev/null 2>&1; then fail "a release that leaves a file in changelog.d is let through"; fi
+git reset -q --hard HEAD~1
 
-# --- "## [Unreleased]", with text before it, and a heading in brackets ---
+sed -i 's/^# Changelog$/&\n\n## [1.3.0] - 2026-04-04\n\n- **By hand.**/' CHANGELOG.md
+commit "a release headed in another form"
+if "$here/check-changelog.sh" HEAD~1 > /dev/null 2>&1; then fail "a release headed in another form is let through"; fi
+
+# --- "## [Unreleased]", with text before it, and an earlier release
+# whose heading is of another form ---
 repo brackets
 printf '# Changelog\n\nHow this file is kept.\n\n## [Unreleased]\n\n- **Old entry.**\n\n## [1.0.0] - 2026-01-01\n\n- **First.**\n' > CHANGELOG.md
 printf -- '- **New entry.**\n' > changelog.d/new.md
 commit base
-"$here/release-changelog.sh" '[1.1.0] - 2026-02-02' > /dev/null
+"$here/release-changelog.sh" 'v1.1.0 (2026-02-02)' > /dev/null
 same "brackets: CHANGELOG.md" CHANGELOG.md '# Changelog
 
 How this file is kept.
 
-## [1.1.0] - 2026-02-02
+## v1.1.0 (2026-02-02)
 
 - **New entry.**
 - **Old entry.**

@@ -4,8 +4,10 @@
 # Joins the entries of changelog.d (one file per pull request) into
 # CHANGELOG.md under "## HEADING", and removes their files: the directory
 # holds only its README.md afterwards. HEADING is the heading of the
-# release without its "## ", as 'v1.2.3 (2026-12-31)'. DIR is the root of
-# the repository (default: the current directory).
+# release without its "## ": the version as it is tagged and the day of
+# the release, 'v1.2.3 (2026-12-31)', the one form every library of the
+# series uses (changelog.d/README.md); any other is refused. DIR is the
+# root of the repository (default: the current directory).
 #
 # The entries are joined in the order of the names of their files. Where
 # CHANGELOG.md has a "## Unreleased" (or "## [Unreleased]") heading, that heading becomes the
@@ -18,9 +20,10 @@ heading=${1:?usage: release-changelog.sh HEADING [DIR]}
 cd "${2:-.}"
 log=CHANGELOG.md
 [ -f "$log" ] || { echo "release-changelog: no $log here" >&2; exit 1; }
-case $heading in
-'#'* | *$'\n'*) echo "release-changelog: give the heading without its '## ', on one line" >&2; exit 1 ;;
-esac
+if ! [[ $heading =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\ \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$ ]]; then
+	echo "release-changelog: the heading of a release is its version and its day, as 'v1.2.3 (2026-12-31)'; got '$heading'" >&2
+	exit 1
+fi
 if grep -q -x -F -- "## $heading" "$log"; then
 	echo "release-changelog: $log already has '## $heading'" >&2
 	exit 1

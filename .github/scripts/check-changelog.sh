@@ -10,7 +10,8 @@
 # until the next release, the entries under "## Unreleased") must be as
 # it is in BASE, unless the newest release is another: then the change is
 # a release, which joins the files of changelog.d (release-changelog.sh)
-# and must leave none of them.
+# and must leave none of them. Its heading is the version and the day,
+# "## v1.2.3 (2026-12-31)", as in every library of the series.
 set -euo pipefail
 export LC_ALL=C
 
@@ -27,6 +28,11 @@ old=$(git show "$base:CHANGELOG.md" 2> /dev/null || true)
 new=$(git show "$head:CHANGELOG.md")
 
 if [ "$(printf '%s\n' "$old" | release)" != "$(printf '%s\n' "$new" | release)" ]; then
+	named=$(printf '%s\n' "$new" | release)
+	if ! [[ $named =~ ^##\ v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\ \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$ ]]; then
+		echo "::error::The heading of a release is its version and its day, as '## v1.2.3 (2026-12-31)'; CHANGELOG.md has '$named'."
+		exit 1
+	fi
 	left=$(git ls-tree -r --name-only "$head" -- changelog.d | grep '\.md$' | grep -v -x 'changelog.d/README.md' || true)
 	if [ -n "$left" ]; then
 		echo "::error::CHANGELOG.md names a new release, and changelog.d still has entries: join them with .github/scripts/release-changelog.sh"
